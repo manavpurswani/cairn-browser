@@ -1,6 +1,7 @@
 /** Finds Arc's files on this computer, reads them, and backs them up. Read-only on Arc's folder. */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { parseArcMarkdown, parseArcSidebar } from "../shared/arc";
 import type { ImportResult } from "../shared/arc";
@@ -30,7 +31,64 @@ export function arcFolder(): string | null {
 export function readArc(): ImportResult {
   const dir = arcFolder();
   if (!dir) throw new Error("Arc's sidebar file wasn't found.");
-  return parseArcSidebar(JSON.parse(readFileSync(join(dir, "StorableSidebar.json"), "utf8")));
+  const result = parseArcSidebar(JSON.parse(readFileSync(join(dir, "StorableSidebar.json"), "utf8")));
+  const tabs = Object.values(result.items).filter((i) => i.kind === "tab");
+  const icons = arcFavicons(dir, tabs.map((t) => t.url));
+  for (const tab of tabs) {
+    const icon = icons.get(tab.url);
+    if (icon) tab.favicon = icon;
+  }
+  return result;
+}
+
+/**
+ * Site icons from Arc's own Favicons database (standard Chromium schema), so
+ * imported tabs look right before they're ever loaded. Read from a copy, since
+ * Arc may hold the file open. Best effort: any failure just means letters.
+ */
+function arcFavicons(dir: string, urls: string[]): Map<string, string> {
+  const found = new Map<string, string>();
+  const userData = join(dir, "User Data");
+  let profiles: string[] = [];
+  try {
+    profiles = readdirSync(userData).filter((n) => n === "Default" || n.startsWith("Profile "));
+  } catch {
+    return found;
+  }
+  for (const profile of profiles) {
+    const src = join(userData, profile, "Favicons");
+    if (!existsSync(src)) continue;
+    const copy = join(tmpdir(), `cairn-favicons-${process.pid}-${profile.replace(/\W/g, "")}`);
+    try {
+      copyFileSync(src, copy);
+      const db = new DatabaseSync(copy, { readOnly: true });
+      const exact = db.prepare("SELECT fb.image_data AS data FROM icon_mapping im JOIN favicon_bitmaps fb ON fb.icon_id = im.icon_id WHERE im.page_url = ? AND fb.width > 0 ORDER BY (fb.width = 32) DESC, fb.width DESC LIMIT 1");
+      const byHost = db.prepare("SELECT fb.image_data AS data FROM icon_mapping im JOIN favicon_bitmaps fb ON fb.icon_id = im.icon_id WHERE im.page_url LIKE ? AND fb.width > 0 ORDER BY (fb.width = 32) DESC, fb.width DESC LIMIT 1");
+      for (const url of urls) {
+        if (found.has(url)) continue;
+        let row = exact.get(url) as { data?: Uint8Array } | undefined;
+        if (!row?.data) {
+          try {
+            const u = new URL(url);
+            row = byHost.get(`${u.protocol}//${u.host}/%`) as { data?: Uint8Array } | undefined;
+          } catch {
+            row = undefined;
+          }
+        }
+        if (row?.data && row.data.length < 64_000) found.set(url, `data:image/png;base64,${Buffer.from(row.data).toString("base64")}`);
+      }
+      db.close();
+    } catch {
+      // Locked, corrupt or a newer schema: fall back to letters.
+    } finally {
+      try {
+        unlinkSync(copy);
+      } catch {
+        /* already gone */
+      }
+    }
+  }
+  return found;
 }
 
 export function readArcMarkdown(path: string): ImportResult {

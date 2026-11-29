@@ -16,6 +16,7 @@ It brings over:
 - pinned tabs and folders, including tabs you renamed
 - favorites
 - open tabs (split views become their individual tabs)
+- each site's icon, from Arc's own icon cache, so everything looks right before a page loads
 
 It can also copy Arc's small sidebar files to `Documents/Arc backup <date>` first, so you keep a copy whatever happens to Arc's folder.
 
