@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@import "@fontsource-variable/bricolage-grotesque";
+
+/*
+ * Cairn's palette: warm stone grounds and near-black ink, with each space's
+ * tint mixed into the chrome. The accent (from the Setup) is the one colour
+ * that means "act here".
+ */
+:root {
+  --stone: #ece7df;
+  --stone-2: #f6f2ec;
+  --ink: #1f1d1a;
+  --tint: #d4573b;
+  --accent: #d4573b;
+  --r: 10px;
+  --row: 32px;
+  --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --chrome: color-mix(in oklab, var(--tint) 15%, var(--stone));
+  --chrome-deep: color-mix(in oklab, var(--tint) 24%, var(--stone));
+  --surface: var(--stone-2);
+  --ink-2: color-mix(in oklab, var(--ink) 66%, var(--chrome));
+  --ink-3: color-mix(in oklab, var(--ink) 44%, var(--chrome));
+  --hover: color-mix(in oklab, var(--ink) 7%, transparent);
+  --active: color-mix(in oklab, white 72%, transparent);
+  --line: color-mix(in oklab, var(--ink) 12%, transparent);
+  --on-accent: #ffffff;
+  --tint-ground: color-mix(in srgb, var(--tint) 14%, var(--surface));
+  --tint-ink: color-mix(in srgb, var(--tint) 72%, var(--ink));
+  color-scheme: light;
+}
+
+/* Dark comes from the Setup (or the system, through it), set by the app as data-theme. */
+:root[data-theme="dark"] {
+  --stone: #1c1a18;
+  --stone-2: #262320;
+  --ink: #f1ece4;
+  --chrome: color-mix(in oklab, var(--tint) 18%, var(--stone));
+  --chrome-deep: color-mix(in oklab, var(--tint) 28%, var(--stone));
+  --active: color-mix(in oklab, white 11%, transparent);
+  --hover: color-mix(in oklab, white 6%, transparent);
+  --line: color-mix(in oklab, white 10%, transparent);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-chrome: var(--chrome);
+  --color-chrome-deep: var(--chrome-deep);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-tint-ground: var(--tint-ground);
+  --color-tint-ink: var(--tint-ink);
+  --font-display: "Bricolage Grotesque Variable", var(--ui-font);
+  --font-ui: var(--ui-font);
+  --radius-c: var(--r);
+}
+
+@layer base {
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--ui-font);
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--chrome);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+body.overlay {
+  background: transparent;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.row {
+  height: var(--row);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.press:active {
+  transform: scale(0.98);
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  user-select: text;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 8px;
+}
+}

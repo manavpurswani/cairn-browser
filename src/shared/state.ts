@@ -1,0 +1,111 @@
+/** What the main process tells the UI, and what the UI can ask for. One source of truth: main. */
+import type { Library } from "./library";
+import type { PresetId, Setup, SetupChange, SetupProblem } from "./setup";
+import type { Lang } from "./i18n";
+
+export interface LiveTab {
+  url: string;
+  title: string;
+  favicon?: string;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  audible: boolean;
+}
+
+export type Overlay =
+  | { kind: "command"; mode: "new" | "edit"; query: string }
+  | { kind: "sidebar" }
+  | { kind: "find" }
+  | { kind: "permission"; id: number; origin: string; permission: string };
+
+export interface ArcStatus {
+  found: boolean;
+  /** Where the sidebar file is, shown so people know what's being read. */
+  path?: string;
+  counts?: { spaces: number; pinned: number; today: number; favorites: number; folders: number };
+  error?: string;
+}
+
+export interface Prefs {
+  lang: Lang;
+  onboarded: boolean;
+  /** Per-origin answers to permission prompts: "https://meet.google.com media" -> true. */
+  permissions: Record<string, boolean>;
+  /** Last window position and size. */
+  window?: { x: number; y: number; width: number; height: number };
+}
+
+export interface AppState {
+  platform: NodeJS.Platform;
+  /** Resolved light or dark, from the Setup and the system. */
+  dark: boolean;
+  setup: Setup;
+  setupPath: string;
+  problems: SetupProblem[];
+  changes: SetupChange[];
+  library: Library;
+  live: Record<string, LiveTab>;
+  activeTabId: string | null;
+  overlay: Overlay | null;
+  view: "browser" | "settings" | "onboarding";
+  prefs: Prefs;
+  find: { query: string; matches: number; active: number } | null;
+  suggestions: string[];
+  version: string;
+}
+
+export type Action =
+  | { type: "open"; input: string; where: "current" | "new" }
+  | { type: "newTab" }
+  | { type: "activate"; id: string }
+  | { type: "close"; id: string }
+  | { type: "pin"; id: string }
+  | { type: "unpin"; id: string }
+  | { type: "favorite"; id: string }
+  | { type: "unfavorite"; id: string }
+  | { type: "rename"; id: string; name: string }
+  | { type: "newFolder" }
+  | { type: "toggleFolder"; id: string }
+  | { type: "move"; id: string; to: "pinned" | "today" | "favorites"; index: number; folderId?: string }
+  | { type: "clearToday" }
+  | { type: "switchSpace"; id: string }
+  | { type: "newSpace"; name: string; icon: string; tint: string }
+  | { type: "editSpace"; id: string; name: string; icon: string; tint: string }
+  | { type: "deleteSpace"; id: string }
+  | { type: "nav"; op: "back" | "forward" | "reload" | "stop" }
+  | { type: "command"; mode: "new" | "edit" }
+  | { type: "query"; query: string }
+  | { type: "closeOverlay" }
+  | { type: "peekSidebar" }
+  | { type: "find"; query: string; forward?: boolean }
+  | { type: "permission"; id: number; allow: boolean }
+  | { type: "view"; view: AppState["view"] }
+  | { type: "applyPreset"; id: PresetId }
+  | { type: "setSetup"; path: string; value: unknown }
+  | { type: "setSites"; sites: Setup["sites"] }
+  | { type: "resetSetup" }
+  | { type: "revealSetup" }
+  | { type: "exportSetup" }
+  | { type: "importSetup" }
+  | { type: "importArc"; source: "sidebar" | "markdown"; backup: boolean }
+  | { type: "backupArc" }
+  | { type: "reopenArchived"; index: number }
+  | { type: "clearArchive" }
+  | { type: "lang"; lang: Lang }
+  | { type: "finishOnboarding"; preset: PresetId };
+
+export interface ActionResult {
+  ok: boolean;
+  message?: string;
+  counts?: ArcStatus["counts"];
+}
+
+export interface CairnBridge {
+  getState(): Promise<AppState>;
+  act(action: Action): Promise<ActionResult>;
+  arcStatus(): Promise<ArcStatus>;
+  onState(listener: (state: AppState) => void): () => void;
+  /** Which surface this renderer is: the window chrome or the floating overlay. */
+  surface: "chrome" | "overlay";
+}

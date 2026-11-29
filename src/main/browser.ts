@@ -1,0 +1,1108 @@
+/**
+ * The browser: one window whose own page is the chrome (sidebar), one
+ * WebContentsView per live tab, and one transparent overlay view for the
+ * command bar, compact sidebar, find bar and permission prompts.
+ *
+ * All state lives here and is pushed to both UI surfaces. Web pages get no
+ * preload and no IPC: they're sandboxed, context-isolated and in their own
+ * session, so a page can't reach the browser's internals.
+ */
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
+import type { ContextMenuParams, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
+import { join } from "node:path";
+import { arcFolder, arcStatus, backupArc, readArc, readArcMarkdown } from "./arc-files";
+import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
+import { activeSpace, archiveStale, archiveTabs, isTab, locate, newId, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
+import type { Library, Space, TabItem } from "../shared/library";
+import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetup } from "../shared/setup";
+import type { Setup, SetupProblem } from "../shared/setup";
+import { pickLang, translate } from "../shared/i18n";
+import type { Lang, MessageKey } from "../shared/i18n";
+import type { Action, ActionResult, AppState, LiveTab, Overlay, Prefs } from "../shared/state";
+import type { ImportResult } from "../shared/arc";
+
+const SIDEBAR_W = 264;
+const COMPACT_EDGE = 8;
+const GAP = 8;
+const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, round: 16 };
+const MAX_LIVE_TABS = 16;
+const ASK = new Set(["media", "geolocation", "notifications", "clipboard-read", "midi", "midiSysex", "idle-detection", "speaker-selection"]);
+const ALWAYS = new Set(["fullscreen", "clipboard-sanitized-write", "pointerLock", "keyboardLock"]);
+
+interface Paths {
+  setup: string;
+  library: string;
+  prefs: string;
+}
+
+export class Cairn {
+  readonly win: BrowserWindow;
+  private overlay: WebContentsView;
+  private overlayShown = false;
+  private readonly tabSession: Session;
+  private readonly views = new Map<string, WebContentsView>();
+  private readonly lru: string[] = [];
+  private readonly insertedCss = new Map<string, string[]>();
+  private readonly lastTabInSpace = new Map<string, string>();
+  private readonly closed: { url: string; title: string }[] = [];
+  private readonly pendingPermissions = new Map<number, { origin: string; permission: string; callback: (allow: boolean) => void }>();
+  private permissionSeq = 0;
+
+  private setup: Setup;
+  private problems: SetupProblem[];
+  private setupText = "";
+  private library: Library;
+  private prefs: Prefs;
+  private live: Record<string, LiveTab> = {};
+  private activeTabId: string | null = null;
+  private overlayState: Overlay | null = null;
+  private view: AppState["view"];
+  private findState: AppState["find"] = null;
+  private suggestions: string[] = [];
+  private fullscreen = false;
+  private emitQueued = false;
+  private readonly libraryWriter;
+  private readonly prefsWriter;
+  private readonly stopWatching: () => void;
+  private readonly archiveTimer: NodeJS.Timeout;
+
+  constructor(private readonly paths: Paths, private readonly onMenuChange: () => void) {
+    const prefs = readJson(paths.prefs) as Partial<Prefs> | undefined;
+    this.prefs = {
+      lang: prefs?.lang === "es" || prefs?.lang === "en" ? prefs.lang : pickLang(app.getPreferredSystemLanguages()),
+      onboarded: prefs?.onboarded === true,
+      permissions: typeof prefs?.permissions === "object" && prefs.permissions ? prefs.permissions : {},
+      window: prefs?.window,
+    };
+    const rawSetup = readJson(paths.setup);
+    const read = readSetup(rawSetup ?? PRESETS["arc-like"]);
+    this.setup = read.setup;
+    this.problems = rawSetup === undefined ? [] : read.problems;
+    this.setupText = serializeSetup(this.setup);
+    if (rawSetup === undefined) writeAtomic(paths.setup, this.setupText);
+    this.library = readLibrary(readJson(paths.library));
+    this.view = this.prefs.onboarded ? "browser" : "onboarding";
+    this.libraryWriter = debouncedWriter(paths.library);
+    this.prefsWriter = debouncedWriter(paths.prefs);
+    nativeTheme.themeSource = this.setup.theme.mode;
+
+    this.tabSession = session.fromPartition("persist:cairn");
+    this.configureSession();
+
+    const bounds = this.prefs.window;
+    this.win = new BrowserWindow({
+      width: bounds?.width ?? 1280,
+      height: bounds?.height ?? 820,
+      ...(bounds ? { x: bounds.x, y: bounds.y } : {}),
+      minWidth: 640,
+      minHeight: 420,
+      show: false,
+      title: "Cairn",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ece7df",
+      titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
+      ...(process.platform === "darwin" ? { trafficLightPosition: { x: 16, y: 16 } } : { titleBarOverlay: { height: 40, color: "#00000000", symbolColor: "#888888" } }),
+      webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    });
+    this.lockDownUi(this.win.webContents);
+    this.loadSurface(this.win.webContents, "chrome");
+
+    this.overlay = new WebContentsView({
+      webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, transparent: true },
+    });
+    this.overlay.setBackgroundColor("#00000000");
+    this.lockDownUi(this.overlay.webContents);
+    this.loadSurface(this.overlay.webContents, "overlay");
+
+    this.win.once("ready-to-show", () => this.win.show());
+    this.win.on("resize", () => this.layout());
+    this.win.on("enter-full-screen", () => this.layout());
+    this.win.on("leave-full-screen", () => this.layout());
+    this.win.on("close", () => this.beforeClose());
+
+    nativeTheme.on("updated", () => {
+      if (!this.win.isDestroyed()) this.win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ece7df");
+      this.emit();
+    });
+    this.stopWatching = watchFile(paths.setup, () => this.setupText, (text) => this.loadSetupText(text));
+    this.archiveTidy();
+    this.archiveTimer = setInterval(() => this.archiveTidy(), 10 * 60_000);
+
+    // Reopen where you were: the space's most recent tab, loaded lazily.
+    if (this.setup.behavior.restoreSession && this.view === "browser") {
+      const first = this.mostRecentTab(activeSpace(this.library));
+      if (first) this.activate(first);
+    }
+    this.layout();
+  }
+
+  /* ---------- Surfaces ---------- */
+
+  private loadSurface(wc: WebContents, surface: "chrome" | "overlay"): void {
+    const dev = process.env.ELECTRON_RENDERER_URL;
+    if (dev) void wc.loadURL(`${dev}?surface=${surface}`);
+    else void wc.loadFile(join(__dirname, "../renderer/index.html"), { query: { surface } });
+  }
+
+  /** The browser's own UI never navigates, never opens windows, never gets permissions. */
+  private lockDownUi(wc: WebContents): void {
+    wc.on("will-navigate", (e) => e.preventDefault());
+    wc.setWindowOpenHandler(() => ({ action: "deny" }));
+    wc.session.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+  }
+
+  isUi(event: IpcMainInvokeEvent): boolean {
+    return event.sender.id === this.win.webContents.id || event.sender.id === this.overlay.webContents.id;
+  }
+
+  t(key: MessageKey, vars?: Record<string, string | number>): string {
+    return translate(this.prefs.lang, key, vars);
+  }
+
+  get lang(): Lang {
+    return this.prefs.lang;
+  }
+
+  /* ---------- State ---------- */
+
+  state(): AppState {
+    return {
+      platform: process.platform,
+      dark: nativeTheme.shouldUseDarkColors,
+      setup: this.setup,
+      setupPath: this.paths.setup,
+      problems: this.problems,
+      changes: diffSetup(this.setup),
+      library: this.library,
+      live: this.live,
+      activeTabId: this.activeTabId,
+      overlay: this.overlayState,
+      view: this.view,
+      prefs: this.prefs,
+      find: this.findState,
+      suggestions: this.suggestions,
+      version: app.getVersion(),
+    };
+  }
+
+  private emit(): void {
+    if (this.emitQueued) return;
+    this.emitQueued = true;
+    setImmediate(() => {
+      this.emitQueued = false;
+      const state = this.state();
+      for (const wc of [this.win.webContents, this.overlay.webContents]) if (!wc.isDestroyed()) wc.send("cairn:state", state);
+    });
+  }
+
+  private saveLibrary(): void {
+    this.libraryWriter.write(JSON.stringify(this.library));
+    this.emit();
+  }
+
+  private savePrefs(): void {
+    this.prefsWriter.write(JSON.stringify(this.prefs, null, 2));
+  }
+
+  private saveSetup(next: Setup, problems: SetupProblem[] = []): void {
+    this.setup = next;
+    this.problems = problems;
+    this.setupText = serializeSetup(next);
+    writeAtomic(this.paths.setup, this.setupText);
+    this.applySetup();
+  }
+
+  private loadSetupText(text: string): void {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(text);
+    } catch (e) {
+      this.problems = [{ path: "", message: `Your Setup file isn't valid JSON yet (${e instanceof Error ? e.message : "parse error"}). Keeping the last good version.` }];
+      this.emit();
+      return;
+    }
+    const { setup, problems } = readSetup(raw);
+    this.setup = setup;
+    this.problems = problems;
+    this.setupText = text;
+    this.applySetup();
+  }
+
+  private applySetup(): void {
+    nativeTheme.themeSource = this.setup.theme.mode;
+    for (const [id, view] of this.views) this.applySiteRules(id, view.webContents);
+    this.layout();
+    this.emit();
+  }
+
+  /* ---------- Layout ---------- */
+
+  private contentBounds(): Rectangle {
+    const { width, height } = this.win.getContentBounds();
+    if (this.fullscreen) return { x: 0, y: 0, width, height };
+    const compact = this.setup.layout.compact;
+    const side = compact ? COMPACT_EDGE : SIDEBAR_W;
+    const x = this.setup.layout.sidebar === "left" ? side : GAP;
+    return { x, y: GAP, width: Math.max(100, width - side - GAP), height: Math.max(100, height - GAP * 2) };
+  }
+
+  private layout(): void {
+    if (this.win.isDestroyed()) return;
+    const showTab = this.view === "browser" && this.activeTabId !== null;
+    for (const [id, view] of this.views) {
+      const attached = this.win.contentView.children.includes(view);
+      if (showTab && id === this.activeTabId) {
+        if (!attached) this.win.contentView.addChildView(view, 0);
+        view.setBounds(this.contentBounds());
+        view.setBorderRadius(this.fullscreen ? 0 : RADIUS[this.setup.theme.radius]);
+      } else if (attached) {
+        this.win.contentView.removeChildView(view);
+      }
+    }
+    if (this.overlayShown) {
+      const { width, height } = this.win.getContentBounds();
+      if (this.overlayState?.kind === "find") {
+        const b = this.contentBounds();
+        this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 64 });
+      } else {
+        this.overlay.setBounds({ x: 0, y: 0, width, height });
+      }
+    }
+  }
+
+  private showOverlay(next: Overlay): void {
+    this.overlayState = next;
+    if (!this.overlayShown) {
+      this.win.contentView.addChildView(this.overlay);
+      this.overlayShown = true;
+    }
+    this.layout();
+    this.overlay.webContents.focus();
+    this.emit();
+  }
+
+  hideOverlay(): void {
+    if (this.overlayState?.kind === "find") this.activeContents()?.stopFindInPage("clearSelection");
+    if (this.overlayState?.kind === "permission") {
+      const pending = this.pendingPermissions.get(this.overlayState.id);
+      if (pending) this.answerPermission(this.overlayState.id, false, false);
+    }
+    this.overlayState = null;
+    this.findState = null;
+    this.suggestions = [];
+    if (this.overlayShown) {
+      this.win.contentView.removeChildView(this.overlay);
+      this.overlayShown = false;
+    }
+    this.activeContents()?.focus();
+    this.emit();
+    this.nextPermission();
+  }
+
+  /* ---------- Tabs ---------- */
+
+  private activeContents(): WebContents | null {
+    return this.activeTabId ? (this.views.get(this.activeTabId)?.webContents ?? null) : null;
+  }
+
+  private tab(id: string): TabItem | null {
+    const item = this.library.items[id];
+    return isTab(item) ? item : null;
+  }
+
+  private ensureView(id: string): WebContentsView | null {
+    const existing = this.views.get(id);
+    if (existing) return existing;
+    const item = this.tab(id);
+    if (!item) return null;
+    const view = new WebContentsView({
+      webPreferences: {
+        partition: "persist:cairn",
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        navigateOnDragDrop: false,
+        safeDialogs: true,
+        spellcheck: true,
+      },
+    });
+    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ffffff");
+    this.views.set(id, view);
+    this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false };
+    this.wireTab(id, view.webContents);
+    void view.webContents.loadURL(item.url).catch(() => undefined);
+    this.trimLiveTabs();
+    return view;
+  }
+
+  /** Keeps memory bounded: the least recently used background tabs unload (and reload when you return). */
+  private trimLiveTabs(): void {
+    while (this.views.size > MAX_LIVE_TABS) {
+      const victim = this.lru.find((id) => id !== this.activeTabId && this.views.has(id) && !this.views.get(id)?.webContents.isCurrentlyAudible());
+      if (!victim) break;
+      this.unload(victim);
+    }
+  }
+
+  private unload(id: string): void {
+    const view = this.views.get(id);
+    if (!view) return;
+    if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
+    view.webContents.close();
+    this.views.delete(id);
+    delete this.live[id];
+    this.insertedCss.delete(id);
+    const i = this.lru.indexOf(id);
+    if (i >= 0) this.lru.splice(i, 1);
+  }
+
+  private wireTab(id: string, wc: WebContents): void {
+    const update = (patch: Partial<LiveTab>) => {
+      const live = this.live[id];
+      if (!live) return;
+      Object.assign(live, patch);
+      this.emit();
+    };
+    const navState = () => {
+      const item = this.tab(id);
+      const url = wc.getURL();
+      update({ url, canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward() });
+      // Today tabs follow you around; pinned tabs and favorites keep the address you pinned.
+      const where = locate(this.library, id);
+      if (item && where?.zone === "today" && url && /^https?:/.test(url)) {
+        item.url = url;
+        this.saveLibrary();
+      }
+    };
+    wc.on("page-title-updated", (_e, title) => {
+      update({ title });
+      const item = this.tab(id);
+      const where = locate(this.library, id);
+      if (item && where?.zone === "today") {
+        item.title = title;
+        this.saveLibrary();
+      }
+    });
+    wc.on("page-favicon-updated", (_e, favicons) => {
+      const favicon = favicons.find((f) => /^https:/.test(f)) ?? favicons[0];
+      update({ favicon });
+      const item = this.tab(id);
+      if (item && favicon && item.favicon !== favicon) {
+        item.favicon = favicon;
+        this.saveLibrary();
+      }
+    });
+    wc.on("did-start-loading", () => update({ loading: true }));
+    wc.on("did-stop-loading", () => update({ loading: false }));
+    wc.on("did-navigate", navState);
+    wc.on("did-navigate-in-page", navState);
+    wc.on("dom-ready", () => this.applySiteRules(id, wc));
+    wc.on("media-started-playing", () => update({ audible: true }));
+    wc.on("media-paused", () => update({ audible: wc.isCurrentlyAudible() }));
+    wc.on("audio-state-changed", (e) => update({ audible: e.audible }));
+    wc.on("found-in-page", (_e, result) => {
+      if (!this.findState) return;
+      this.findState = { ...this.findState, matches: result.matches, active: result.activeMatchOrdinal };
+      this.emit();
+    });
+    wc.on("enter-html-full-screen", () => {
+      this.fullscreen = true;
+      this.layout();
+    });
+    wc.on("leave-html-full-screen", () => {
+      this.fullscreen = false;
+      this.layout();
+    });
+    wc.on("render-process-gone", () => update({ loading: false, title: this.live[id]?.title ?? "" }));
+    wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
+    wc.on("will-navigate", (e) => this.guardScheme(e, e.url));
+    wc.on("will-frame-navigate", (e) => {
+      if (e.isMainFrame) return;
+      if (!/^(https?|about|data|blob):/i.test(e.url)) e.preventDefault();
+    });
+    wc.setWindowOpenHandler((details) => {
+      if (!/^(https?|about):/i.test(details.url)) return { action: "deny" };
+      // Real popups (sign-in windows) keep window.opener; links that open "in a new tab" become tabs.
+      if (details.disposition === "new-window") {
+        return {
+          action: "allow",
+          overrideBrowserWindowOptions: {
+            width: 520,
+            height: 680,
+            autoHideMenuBar: true,
+            webPreferences: { partition: "persist:cairn", sandbox: true, contextIsolation: true, nodeIntegration: false },
+          },
+        };
+      }
+      this.openUrl(details.url, "new", details.disposition !== "background-tab");
+      return { action: "deny" };
+    });
+  }
+
+  /** Links to apps (mailto:, zoommtg:, …) open the app only after you say so. */
+  private guardScheme(e: { preventDefault: () => void }, url: string): void {
+    if (/^(https?|about|data|blob|file):/i.test(url)) return;
+    e.preventDefault();
+    const appName = app.getApplicationNameForProtocol(url);
+    if (!appName) return;
+    void dialog
+      .showMessageBox(this.win, { type: "question", buttons: [this.t("perm.allow"), this.t("perm.deny")], defaultId: 0, cancelId: 1, message: `${appName}?`, detail: url.slice(0, 200) })
+      .then((r) => {
+        if (r.response === 0) void shell.openExternal(url);
+      });
+  }
+
+  private applySiteRules(id: string, wc: WebContents): void {
+    let host = "";
+    try {
+      host = new URL(wc.getURL()).hostname;
+    } catch {
+      return;
+    }
+    for (const key of this.insertedCss.get(id) ?? []) void wc.removeInsertedCSS(key).catch(() => undefined);
+    this.insertedCss.set(id, []);
+    const rules = this.setup.sites.filter((r) => ruleMatches(r, host));
+    for (const rule of rules) {
+      if (rule.css) void wc.insertCSS(rule.css, { cssOrigin: "user" }).then((key) => this.insertedCss.get(id)?.push(key), () => undefined);
+    }
+    const zoom = rules.find((r) => r.zoom)?.zoom;
+    if (zoom) wc.setZoomFactor(zoom);
+  }
+
+  private contextMenu(wc: WebContents, p: ContextMenuParams): void {
+    const items: MenuItemConstructorOptions[] = [];
+    if (p.linkURL && /^https?:/.test(p.linkURL)) {
+      items.push({ label: this.t("ctx.openNewTab"), click: () => this.openUrl(p.linkURL, "new", false) });
+      items.push({ label: this.t("ctx.copyLink"), click: () => clipboard.writeText(p.linkURL) });
+      items.push({ type: "separator" });
+    }
+    if (p.mediaType === "image" && p.srcURL) {
+      items.push({ label: this.t("ctx.copyImage"), click: () => wc.copyImageAt(p.x, p.y) });
+      items.push({ label: this.t("ctx.saveImage"), click: () => wc.downloadURL(p.srcURL) });
+      items.push({ type: "separator" });
+    }
+    if (p.isEditable) {
+      items.push({ label: this.t("ctx.cut"), role: "cut", enabled: p.editFlags.canCut });
+      items.push({ label: this.t("ctx.copy"), role: "copy", enabled: p.editFlags.canCopy });
+      items.push({ label: this.t("ctx.paste"), role: "paste", enabled: p.editFlags.canPaste });
+      items.push({ label: this.t("ctx.selectAll"), role: "selectAll" });
+      for (const word of p.dictionarySuggestions.slice(0, 4)) items.unshift({ label: word, click: () => wc.replaceMisspelling(word) });
+      items.push({ type: "separator" });
+    } else if (p.selectionText.trim()) {
+      const text = p.selectionText.trim();
+      items.push({ label: this.t("ctx.copy"), role: "copy" });
+      items.push({ label: this.t("ctx.searchFor", { text: text.length > 28 ? `${text.slice(0, 28)}…` : text }), click: () => this.openUrl(text, "new", true) });
+      items.push({ type: "separator" });
+    }
+    if (!p.linkURL && !p.isEditable && !p.selectionText) {
+      items.push({ label: this.t("nav.back"), enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() });
+      items.push({ label: this.t("nav.forward"), enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() });
+      items.push({ label: this.t("nav.reload"), click: () => wc.reload() });
+      items.push({ type: "separator" });
+    }
+    items.push({ label: this.t("ctx.inspect"), click: () => wc.inspectElement(p.x, p.y) });
+    Menu.buildFromTemplate(items).popup({ window: this.win });
+  }
+
+  activate(id: string): void {
+    const item = this.tab(id);
+    if (!item) return;
+    const where = locate(this.library, id);
+    if (where?.space && where.space.id !== this.library.activeSpaceId) this.library.activeSpaceId = where.space.id;
+    this.activeTabId = id;
+    this.lastTabInSpace.set(this.library.activeSpaceId, id);
+    item.lastActive = new Date().toISOString();
+    const i = this.lru.indexOf(id);
+    if (i >= 0) this.lru.splice(i, 1);
+    this.lru.push(id);
+    if (this.view !== "browser" && this.view !== "onboarding") this.view = "browser";
+    this.ensureView(id);
+    this.layout();
+    this.activeContents()?.focus();
+    this.saveLibrary();
+  }
+
+  openUrl(input: string, where: "current" | "new", focus = true): void {
+    const url = resolveInput(input, this.setup.search);
+    if (!url) return;
+    const current = this.activeTabId ? this.tab(this.activeTabId) : null;
+    if (where === "current" && current) {
+      const wc = this.activeContents();
+      if (wc) void wc.loadURL(url).catch(() => undefined);
+      else {
+        current.url = url;
+        this.activate(current.id);
+      }
+      this.view = "browser";
+      this.layout();
+      return;
+    }
+    const space = activeSpace(this.library);
+    const item: TabItem = { id: newId("tab"), kind: "tab", url, title: url, lastActive: new Date().toISOString() };
+    this.library.items[item.id] = item;
+    space.today.unshift(item.id);
+    if (focus) this.activate(item.id);
+    else {
+      this.ensureView(item.id);
+      this.saveLibrary();
+    }
+  }
+
+  closeTab(id: string): void {
+    const item = this.tab(id);
+    const where = locate(this.library, id);
+    if (!item || !where) return;
+    // Closing a pinned tab or favorite only unloads it, like Arc; closing a today tab removes it.
+    if (where.zone === "today") {
+      this.closed.push({ url: this.live[id]?.url || item.url, title: item.title });
+      removeItem(this.library, id);
+    }
+    const wasActive = this.activeTabId === id;
+    this.unload(id);
+    if (wasActive) {
+      this.activeTabId = null;
+      const space = activeSpace(this.library);
+      const next = where.zone === "today" ? space.today.find((t) => t !== id) : undefined;
+      if (next) this.activate(next);
+      else this.layout();
+    }
+    this.saveLibrary();
+  }
+
+  reopenClosed(): void {
+    const last = this.closed.pop();
+    if (last) return this.openUrl(last.url, "new");
+    if (this.library.archive.length) this.reopenArchived(0);
+  }
+
+  private reopenArchived(index: number): void {
+    const entry = this.library.archive[index];
+    if (!entry) return;
+    this.library.archive.splice(index, 1);
+    this.openUrl(entry.url, "new");
+  }
+
+  private mostRecentTab(space: Space): string | null {
+    const remembered = this.lastTabInSpace.get(space.id);
+    if (remembered && this.tab(remembered)) return remembered;
+    const all = [...space.today, ...tabsIn(this.library, space.pinned)].map((id) => this.tab(id)).filter((t): t is TabItem => t !== null);
+    all.sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive));
+    return all[0]?.id ?? null;
+  }
+
+  switchSpace(id: string): void {
+    const space = this.library.spaces.find((s) => s.id === id);
+    if (!space) return;
+    this.library.activeSpaceId = id;
+    const next = this.mostRecentTab(space);
+    if (next) this.activate(next);
+    else {
+      this.activeTabId = null;
+      this.layout();
+      this.saveLibrary();
+    }
+  }
+
+  cycleSpace(step: 1 | -1): void {
+    const i = this.library.spaces.findIndex((s) => s.id === this.library.activeSpaceId);
+    const next = this.library.spaces[(i + step + this.library.spaces.length) % this.library.spaces.length];
+    this.switchSpace(next.id);
+  }
+
+  /** Next or previous tab in sidebar order (favorites, pinned, today). */
+  cycleTab(step: 1 | -1): void {
+    const space = activeSpace(this.library);
+    const order = [...this.library.favorites, ...tabsIn(this.library, space.pinned), ...space.today];
+    if (!order.length) return;
+    const i = this.activeTabId ? order.indexOf(this.activeTabId) : -1;
+    this.activate(order[(i + step + order.length) % order.length]);
+  }
+
+  /** Cmd+1..9: the nth favorite, then pinned tabs, like Arc. */
+  activateNth(n: number): void {
+    const space = activeSpace(this.library);
+    const order = [...this.library.favorites, ...tabsIn(this.library, space.pinned)];
+    const id = n === 9 ? order[order.length - 1] : order[n - 1];
+    if (id) this.activate(id);
+  }
+
+  private archiveTidy(): void {
+    const keep = new Set(this.activeTabId ? [this.activeTabId] : []);
+    for (const [id, view] of this.views) if (view.webContents.isCurrentlyAudible()) keep.add(id);
+    const archived = archiveStale(this.library, this.setup.behavior.archiveAfterHours, new Date(), keep);
+    for (const id of archived) this.unload(id);
+    if (archived.length) this.saveLibrary();
+  }
+
+  /** Arc's "Clear": today's tabs in this space go to the archive. */
+  private clearToday(): void {
+    for (const id of archiveTabs(this.library, new Date(), this.library.activeSpaceId)) this.unload(id);
+    if (this.activeTabId && !this.library.items[this.activeTabId]) this.activeTabId = null;
+    this.layout();
+    this.saveLibrary();
+  }
+
+  togglePin(id = this.activeTabId): void {
+    if (!id) return;
+    const where = locate(this.library, id);
+    if (!where) return;
+    if (where.zone === "today") this.move(id, "pinned", 0);
+    else this.move(id, "today", 0);
+  }
+
+  private move(id: string, to: "pinned" | "today" | "favorites", index: number, folderId?: string): void {
+    const where = locate(this.library, id);
+    const item = this.library.items[id];
+    if (!where || !item) return;
+    if (to !== "pinned" && item.kind === "folder") return;
+    if (folderId) {
+      const folder = this.library.items[folderId];
+      if (folder?.kind !== "folder" || folderId === id) return;
+      if (item.kind === "folder" && this.contains(id, folderId)) return;
+    }
+    where.list.splice(where.list.indexOf(id), 1);
+    const space = activeSpace(this.library);
+    const target = folderId ? (this.library.items[folderId] as { children: string[] }).children : to === "favorites" ? this.library.favorites : to === "pinned" ? space.pinned : space.today;
+    target.splice(Math.max(0, Math.min(index, target.length)), 0, id);
+    // Pinning keeps the current address as the tab's home.
+    const live = this.live[id];
+    if (isTab(item) && live && to !== "today" && /^https?:/.test(live.url)) {
+      item.url = live.url;
+      item.title = live.title || item.title;
+    }
+    this.saveLibrary();
+  }
+
+  private contains(folderId: string, target: string, depth = 0): boolean {
+    if (depth > 32) return true;
+    const folder = this.library.items[folderId];
+    if (folder?.kind !== "folder") return false;
+    return folder.children.some((c) => c === target || this.contains(c, target, depth + 1));
+  }
+
+  /* ---------- Find, command bar, compact ---------- */
+
+  openCommand(mode: "new" | "edit"): void {
+    const query = mode === "edit" && this.activeTabId ? (this.live[this.activeTabId]?.url ?? this.tab(this.activeTabId)?.url ?? "") : "";
+    this.suggestions = [];
+    this.showOverlay({ kind: "command", mode, query });
+  }
+
+  newTab(): void {
+    if (this.setup.behavior.newTab === "command-bar") return this.openCommand("new");
+    this.activeTabId = null;
+    this.view = "browser";
+    this.layout();
+    this.emit();
+  }
+
+  openFind(): void {
+    if (!this.activeContents()) return;
+    this.findState = { query: "", matches: 0, active: 0 };
+    this.showOverlay({ kind: "find" });
+  }
+
+  toggleCompact(): void {
+    const next = structuredClone(this.setup);
+    next.layout.compact = !next.layout.compact;
+    this.saveSetup(next);
+  }
+
+  private async suggest(query: string): Promise<void> {
+    if (!this.setup.behavior.searchSuggestions || query.trim().length < 2 || /^[a-z]+:\/\//i.test(query)) {
+      this.suggestions = [];
+      return this.emit();
+    }
+    const q = encodeURIComponent(query.trim());
+    const endpoint: Partial<Record<Setup["search"]["engine"], string>> = {
+      duckduckgo: `https://duckduckgo.com/ac/?q=${q}&type=list`,
+      google: `https://suggestqueries.google.com/complete/search?client=firefox&q=${q}`,
+      brave: `https://search.brave.com/api/suggest?q=${q}`,
+    };
+    const url = endpoint[this.setup.search.engine];
+    if (!url) return;
+    try {
+      const res = await net.fetch(url, { credentials: "omit" } as RequestInit);
+      const body = (await res.json()) as unknown;
+      const list = Array.isArray(body) && Array.isArray(body[1]) ? body[1].filter((s): s is string => typeof s === "string") : [];
+      if (this.overlayState?.kind === "command") {
+        this.suggestions = list.slice(0, 5);
+        this.emit();
+      }
+    } catch {
+      this.suggestions = [];
+    }
+  }
+
+  /* ---------- Permissions ---------- */
+
+  private configureSession(): void {
+    const s = this.tabSession;
+    app.userAgentFallback = app.userAgentFallback.replace(/cairn\/[\d.]+/i, `Cairn/${app.getVersion()}`);
+    s.setUserAgent(app.userAgentFallback);
+    // Linux would download spellcheck dictionaries from Google's CDN; macOS and Windows use the system's.
+    if (process.platform === "linux") s.setSpellCheckerEnabled(false);
+    s.setPermissionCheckHandler((_wc, permission, origin) => ALWAYS.has(permission) || this.prefs.permissions[`${origin} ${permission}`] === true);
+    s.setPermissionRequestHandler((wc, permission, callback, details) => {
+      if (ALWAYS.has(permission)) return callback(true);
+      if (!ASK.has(permission)) return callback(false);
+      let origin = "";
+      try {
+        origin = new URL(details.requestingUrl || wc.getURL()).origin;
+      } catch {
+        return callback(false);
+      }
+      const key = `${origin} ${permission}`;
+      if (key in this.prefs.permissions) return callback(this.prefs.permissions[key]);
+      const id = ++this.permissionSeq;
+      this.pendingPermissions.set(id, { origin, permission, callback });
+      this.nextPermission();
+    });
+    s.setDisplayMediaRequestHandler(
+      (_request, callback) => {
+        void desktopCapturer.getSources({ types: ["screen"] }).then((sources) => callback(sources[0] ? { video: sources[0] } : {}), () => callback({}));
+      },
+      { useSystemPicker: true },
+    );
+    s.on("will-download", (_e, item) => {
+      item.setSavePath(join(app.getPath("downloads"), item.getFilename()));
+      item.once("done", (_ev, state) => {
+        if (state === "completed" && process.platform === "darwin") app.dock?.downloadFinished(item.getSavePath());
+      });
+    });
+  }
+
+  private nextPermission(): void {
+    if (this.overlayState) return;
+    const next = this.pendingPermissions.entries().next();
+    if (next.done) return;
+    const [id, p] = next.value;
+    this.showOverlay({ kind: "permission", id, origin: p.origin, permission: p.permission });
+  }
+
+  private answerPermission(id: number, allow: boolean, remember: boolean): void {
+    const pending = this.pendingPermissions.get(id);
+    if (!pending) return;
+    this.pendingPermissions.delete(id);
+    if (remember) {
+      this.prefs.permissions[`${pending.origin} ${pending.permission}`] = allow;
+      this.savePrefs();
+    }
+    pending.callback(allow);
+  }
+
+  /* ---------- Import ---------- */
+
+  private mergeImport(result: ImportResult): ActionResult {
+    const fresh = this.library.spaces.length === 1 && Object.keys(this.library.items).length === 0;
+    Object.assign(this.library.items, result.items);
+    const spaces: Space[] = result.spaces.map((s) => ({ id: newId("space"), name: s.name, icon: s.icon, tint: s.tint, pinned: s.pinned, today: s.today }));
+    if (fresh && spaces.length) this.library.spaces = spaces;
+    else this.library.spaces.push(...spaces);
+    const known = new Set(this.library.favorites.map((id) => this.tab(id)?.url));
+    for (const id of result.favorites) {
+      const url = this.tab(id)?.url;
+      if (url && !known.has(url)) this.library.favorites.push(id);
+      else delete this.library.items[id];
+    }
+    if (fresh && spaces[0]) this.library.activeSpaceId = spaces[0].id;
+    this.activeTabId = null;
+    this.saveLibrary();
+    this.layout();
+    const tabs = result.counts.pinned + result.counts.today + result.counts.favorites;
+    return { ok: true, message: this.t("import.done", { spaces: result.counts.spaces, tabs }), counts: result.counts };
+  }
+
+  /* ---------- Actions from the UI ---------- */
+
+  async act(a: Action): Promise<ActionResult> {
+    switch (a.type) {
+      case "open":
+        this.hideOverlay();
+        this.openUrl(a.input, a.where);
+        break;
+      case "newTab":
+        this.newTab();
+        break;
+      case "activate":
+        if (this.overlayState?.kind === "command" || this.overlayState?.kind === "sidebar") this.hideOverlay();
+        this.view = "browser";
+        this.activate(a.id);
+        break;
+      case "close":
+        this.closeTab(a.id);
+        break;
+      case "pin":
+      case "unpin":
+        this.togglePin(a.id);
+        break;
+      case "favorite":
+        this.move(a.id, "favorites", this.library.favorites.length);
+        break;
+      case "unfavorite":
+        this.move(a.id, "pinned", 0);
+        break;
+      case "rename": {
+        const item = this.library.items[a.id];
+        const name = a.name.trim().slice(0, 80);
+        if (item?.kind === "folder" && name) item.name = name;
+        if (item?.kind === "tab") item.rename = name || undefined;
+        this.saveLibrary();
+        break;
+      }
+      case "newFolder": {
+        const folder = { id: newId("folder"), kind: "folder" as const, name: this.t("sidebar.folder"), children: [], open: true };
+        this.library.items[folder.id] = folder;
+        activeSpace(this.library).pinned.unshift(folder.id);
+        this.saveLibrary();
+        return { ok: true, message: folder.id };
+      }
+      case "toggleFolder": {
+        const item = this.library.items[a.id];
+        if (item?.kind === "folder") item.open = !item.open;
+        this.saveLibrary();
+        break;
+      }
+      case "move":
+        this.move(a.id, a.to, a.index, a.folderId);
+        break;
+      case "clearToday":
+        this.hideOverlay();
+        this.clearToday();
+        break;
+      case "switchSpace":
+        this.switchSpace(a.id);
+        break;
+      case "newSpace": {
+        const space: Space = { id: newId("space"), name: a.name.trim().slice(0, 60) || this.t("sidebar.newSpace"), icon: [...a.icon.trim()].slice(0, 2).join(""), tint: /^#[0-9a-f]{6}$/i.test(a.tint) ? a.tint : SPACE_TINTS[this.library.spaces.length % SPACE_TINTS.length], pinned: [], today: [] };
+        this.library.spaces.push(space);
+        this.switchSpace(space.id);
+        break;
+      }
+      case "editSpace": {
+        const space = this.library.spaces.find((s) => s.id === a.id);
+        if (space) {
+          space.name = a.name.trim().slice(0, 60) || space.name;
+          space.icon = [...a.icon.trim()].slice(0, 2).join("");
+          if (/^#[0-9a-f]{6}$/i.test(a.tint)) space.tint = a.tint;
+        }
+        this.saveLibrary();
+        break;
+      }
+      case "deleteSpace": {
+        if (this.library.spaces.length <= 1) return { ok: false, message: this.t("space.deleteLast") };
+        const space = this.library.spaces.find((s) => s.id === a.id);
+        if (!space) break;
+        for (const id of [...space.pinned, ...space.today]) {
+          for (const tabId of tabsIn(this.library, [id])) this.unload(tabId);
+          removeItem(this.library, id);
+        }
+        this.library.spaces = this.library.spaces.filter((s) => s.id !== a.id);
+        if (this.library.activeSpaceId === a.id) this.switchSpace(this.library.spaces[0].id);
+        this.saveLibrary();
+        break;
+      }
+      case "nav": {
+        const wc = this.activeContents();
+        if (!wc) break;
+        if (a.op === "back" && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+        if (a.op === "forward" && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+        if (a.op === "reload") wc.reload();
+        if (a.op === "stop") wc.stop();
+        break;
+      }
+      case "command":
+        this.openCommand(a.mode);
+        break;
+      case "query":
+        if (this.overlayState?.kind === "command") this.overlayState = { ...this.overlayState, query: a.query };
+        void this.suggest(a.query);
+        break;
+      case "closeOverlay":
+        this.hideOverlay();
+        break;
+      case "peekSidebar":
+        if (this.setup.layout.compact && !this.overlayState) this.showOverlay({ kind: "sidebar" });
+        break;
+      case "find": {
+        const wc = this.activeContents();
+        if (!wc || !this.findState) break;
+        this.findState = { ...this.findState, query: a.query };
+        if (a.query) wc.findInPage(a.query, { forward: a.forward ?? true, findNext: a.forward !== undefined });
+        else {
+          wc.stopFindInPage("clearSelection");
+          this.findState = { query: "", matches: 0, active: 0 };
+        }
+        this.emit();
+        break;
+      }
+      case "permission": {
+        this.answerPermission(a.id, a.allow, true);
+        this.overlayState = null;
+        this.hideOverlay();
+        break;
+      }
+      case "view":
+        this.hideOverlay();
+        this.view = a.view;
+        this.layout();
+        this.emit();
+        break;
+      case "applyPreset": {
+        const next = structuredClone(PRESETS[a.id]);
+        next.sites = this.setup.sites;
+        this.saveSetup(next);
+        break;
+      }
+      case "setSetup": {
+        const raw = JSON.parse(serializeSetup(this.setup)) as Record<string, unknown>;
+        const keys = a.path.split(".");
+        const last = keys.pop() as string;
+        let node = raw;
+        for (const k of keys) node = (node[k] ?? (node[k] = {})) as Record<string, unknown>;
+        node[last] = a.value;
+        const { setup, problems } = readSetup(raw);
+        this.saveSetup(setup, problems.filter((p) => p.path === a.path));
+        if (problems.some((p) => p.path === a.path)) return { ok: false, message: problems.find((p) => p.path === a.path)?.message };
+        break;
+      }
+      case "setSites": {
+        const { setup, problems } = readSetup({ ...JSON.parse(serializeSetup(this.setup)), sites: a.sites });
+        this.saveSetup(setup, problems);
+        break;
+      }
+      case "resetSetup": {
+        const next = structuredClone(PRESETS[this.setup.basedOn]);
+        this.saveSetup(next);
+        break;
+      }
+      case "revealSetup":
+        shell.showItemInFolder(this.paths.setup);
+        break;
+      case "exportSetup": {
+        const r = await dialog.showSaveDialog(this.win, { defaultPath: `${this.setup.name.replace(/[^\w -]/g, "")}.json`, filters: [{ name: "Cairn Setup", extensions: ["json"] }] });
+        if (!r.canceled && r.filePath) writeAtomic(r.filePath, serializeSetup(this.setup));
+        break;
+      }
+      case "importSetup": {
+        const r = await dialog.showOpenDialog(this.win, { properties: ["openFile"], filters: [{ name: "Cairn Setup", extensions: ["json"] }] });
+        if (r.canceled || !r.filePaths[0]) break;
+        const raw = readJson(r.filePaths[0]);
+        if (raw === undefined) return { ok: false, message: "Not a JSON file." };
+        const { setup, problems } = readSetup(raw);
+        this.saveSetup(setup, problems);
+        break;
+      }
+      case "importArc": {
+        try {
+          let backupPath = "";
+          if (a.source === "sidebar") {
+            if (a.backup) backupPath = backupArc();
+            const result = this.mergeImport(readArc());
+            return backupPath ? { ...result, message: `${result.message} ${this.t("import.backedUp", { path: backupPath })}` } : result;
+          }
+          const r = await dialog.showOpenDialog(this.win, { properties: ["openFile"], filters: [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }] });
+          if (r.canceled || !r.filePaths[0]) return { ok: false };
+          return this.mergeImport(readArcMarkdown(r.filePaths[0]));
+        } catch (e) {
+          return { ok: false, message: this.t("import.failed", { error: e instanceof Error ? e.message : String(e) }) };
+        }
+      }
+      case "backupArc":
+        try {
+          return { ok: true, message: this.t("import.backedUp", { path: backupArc() }) };
+        } catch (e) {
+          return { ok: false, message: e instanceof Error ? e.message : String(e) };
+        }
+      case "reopenArchived":
+        this.reopenArchived(a.index);
+        this.view = "browser";
+        this.layout();
+        break;
+      case "clearArchive":
+        this.library.archive = [];
+        this.saveLibrary();
+        break;
+      case "lang":
+        this.prefs.lang = a.lang;
+        this.savePrefs();
+        this.onMenuChange();
+        this.emit();
+        break;
+      case "finishOnboarding":
+        if (!this.prefs.onboarded) {
+          const next = structuredClone(PRESETS[a.preset]);
+          next.sites = this.setup.sites;
+          this.saveSetup(next);
+        }
+        this.prefs.onboarded = true;
+        this.savePrefs();
+        this.view = "browser";
+        this.layout();
+        this.emit();
+        break;
+    }
+    return { ok: true };
+  }
+
+  /* ---------- Menu targets ---------- */
+
+  copyUrl(): void {
+    const url = this.activeTabId ? this.live[this.activeTabId]?.url : undefined;
+    if (url) clipboard.writeText(url);
+  }
+
+  devtools(): void {
+    this.activeContents()?.toggleDevTools();
+  }
+
+  zoom(step: -1 | 0 | 1): void {
+    const wc = this.activeContents();
+    if (!wc) return;
+    wc.setZoomFactor(step === 0 ? 1 : Math.min(3, Math.max(0.3, wc.getZoomFactor() + step * 0.1)));
+  }
+
+  nav(op: "back" | "forward" | "reload"): void {
+    void this.act({ type: "nav", op });
+  }
+
+  closeActive(): void {
+    if (this.overlayState) return this.hideOverlay();
+    if (this.view === "settings") return void this.act({ type: "view", view: "browser" });
+    if (this.activeTabId) this.closeTab(this.activeTabId);
+  }
+
+  openSettings(): void {
+    void this.act({ type: "view", view: "settings" });
+  }
+
+  focusAddressOrCommand(): void {
+    this.openCommand("edit");
+  }
+
+  hasArc(): boolean {
+    return arcFolder() !== null;
+  }
+
+  arcStatus() {
+    return arcStatus();
+  }
+
+  openExternalUrl(url: string): void {
+    if (/^https?:/i.test(url)) this.openUrl(url, "new");
+  }
+
+  private beforeClose(): void {
+    if (!this.win.isFullScreen() && !this.win.isMinimized()) {
+      this.prefs.window = this.win.getBounds();
+    }
+    if (!this.setup.behavior.restoreSession) archiveTabs(this.library, new Date());
+    this.libraryWriter.write(JSON.stringify(this.library));
+    this.libraryWriter.flush();
+    this.prefsWriter.write(JSON.stringify(this.prefs, null, 2));
+    this.prefsWriter.flush();
+    this.stopWatching();
+    clearInterval(this.archiveTimer);
+  }
+}

@@ -1,0 +1,55 @@
+import { app, ipcMain } from "electron";
+import { join } from "node:path";
+import { Cairn } from "./browser";
+import { buildMenu } from "./menu";
+import type { Action } from "../shared/state";
+
+app.setName("Cairn");
+// Tests and screenshots can point Cairn at a throwaway profile.
+if (process.env.CAIRN_USER_DATA) app.setPath("userData", process.env.CAIRN_USER_DATA);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let cairn: Cairn | null = null;
+const pendingUrls: string[] = [];
+
+app.on("open-url", (e, url) => {
+  e.preventDefault();
+  if (cairn) cairn.openExternalUrl(url);
+  else pendingUrls.push(url);
+});
+
+app.on("second-instance", (_e, argv) => {
+  if (!cairn) return;
+  if (cairn.win.isMinimized()) cairn.win.restore();
+  cairn.win.focus();
+  for (const arg of argv.slice(1)) if (/^https?:\/\//i.test(arg)) cairn.openExternalUrl(arg);
+});
+
+// Pages never get <webview> or Node, whatever they ask for.
+app.on("web-contents-created", (_e, wc) => {
+  wc.on("will-attach-webview", (ev) => ev.preventDefault());
+});
+
+void app.whenReady().then(() => {
+  const dir = app.getPath("userData");
+  const instance: Cairn = new Cairn(
+    { setup: join(dir, "setup.json"), library: join(dir, "library.json"), prefs: join(dir, "prefs.json") },
+    () => buildMenu(instance),
+  );
+  cairn = instance;
+  buildMenu(instance);
+  // Test hook for the screenshot harness; only exists with a throwaway profile.
+  if (process.env.CAIRN_USER_DATA) (globalThis as { __cairnAct?: (a: Action) => unknown }).__cairnAct = (a: Action) => instance.act(a);
+
+  ipcMain.handle("cairn:state", (e) => (instance.isUi(e) ? instance.state() : null));
+  ipcMain.handle("cairn:act", (e, action: Action) => (instance.isUi(e) ? instance.act(action) : { ok: false }));
+  ipcMain.handle("cairn:arc", (e) => (instance.isUi(e) ? instance.arcStatus() : { found: false }));
+
+  for (const url of pendingUrls.splice(0)) instance.openExternalUrl(url);
+  for (const arg of process.argv.slice(1)) if (/^https?:\/\//i.test(arg)) instance.openExternalUrl(arg);
+
+  instance.win.on("closed", () => app.quit());
+});
+
+app.on("window-all-closed", () => app.quit());

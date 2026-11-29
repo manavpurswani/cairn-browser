@@ -1,0 +1,487 @@
+import { m } from "framer-motion";
+import { ArrowLeft, ArrowRight, ChevronRight, Folder, FolderPlus, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { DragEvent, ReactNode } from "react";
+import { activeSpace, isTab, SPACE_TINTS } from "../../../shared/library";
+import type { Space } from "../../../shared/library";
+import { act, hostOf, useApp, useT } from "../use-cairn";
+import { Favicon } from "./Favicon";
+
+type Zone = "favorites" | "pinned" | "today";
+interface Drop {
+  zone: Zone;
+  index: number;
+  folderId?: string;
+  into?: boolean;
+}
+
+const DRAG_TYPE = "application/x-cairn-item";
+
+/** The list an item sits in right now, so a drag within the same list lands where it looks like it will. */
+function useLists() {
+  const { library } = useApp();
+  const space = activeSpace(library);
+  return (zone: Zone, folderId?: string): string[] => {
+    if (folderId) {
+      const f = library.items[folderId];
+      return f?.kind === "folder" ? f.children : [];
+    }
+    return zone === "favorites" ? library.favorites : zone === "pinned" ? space.pinned : space.today;
+  };
+}
+
+export function Sidebar({ floating = false }: { floating?: boolean }) {
+  const state = useApp();
+  const t = useT();
+  const { library, setup } = state;
+  const space = activeSpace(library);
+  const [drop, setDrop] = useState<Drop | null>(null);
+  const [menu, setMenu] = useState<{ id: string; y: number } | null>(null);
+  const [editing, setEditing] = useState<Space | "new" | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const switchedByClick = useRef(0);
+  const prevSpace = useRef(space.id);
+  const direction = useRef(1);
+  const lists = useLists();
+
+  if (prevSpace.current !== space.id) {
+    const from = library.spaces.findIndex((s) => s.id === prevSpace.current);
+    const to = library.spaces.findIndex((s) => s.id === space.id);
+    direction.current = to >= from ? 1 : -1;
+    prevSpace.current = space.id;
+  }
+  const animateSwitch = Date.now() - switchedByClick.current < 600;
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    const id = e.dataTransfer.getData(DRAG_TYPE);
+    const target = drop;
+    setDrop(null);
+    if (!id || !target) return;
+    let index = target.index;
+    if (target.into && target.folderId) {
+      void act({ type: "move", id, to: "pinned", index: 0, folderId: target.folderId });
+      return;
+    }
+    const list = lists(target.zone, target.folderId);
+    const from = list.indexOf(id);
+    if (from >= 0 && from < index) index -= 1;
+    void act({ type: "move", id, to: target.zone, index, folderId: target.folderId });
+  };
+
+  const dropProps = (zone: Zone, index: number, folderId?: string) => ({
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const after = e.clientY > rect.top + rect.height / 2;
+      setDrop({ zone, index: after ? index + 1 : index, folderId });
+    },
+    onDrop,
+  });
+
+  const row = (id: string, zone: Zone, index: number, depth: number, folderId?: string): ReactNode => {
+    const item = library.items[id];
+    if (!item) return null;
+    if (item.kind === "folder") {
+      const inside = drop?.into && drop.folderId === id;
+      return (
+        <li key={id}>
+          <DropLine show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
+          <div
+            draggable
+            onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, id)}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+              e.preventDefault();
+              const rect = e.currentTarget.getBoundingClientRect();
+              const y = (e.clientY - rect.top) / rect.height;
+              if (y > 0.25 && y < 0.75) setDrop({ zone, index, folderId: id, into: true });
+              else setDrop({ zone, index: y >= 0.75 ? index + 1 : index, folderId });
+            }}
+            onDrop={onDrop}
+            onClick={() => void act({ type: "toggleFolder", id })}
+            onDoubleClick={() => setRenaming(id)}
+            className={`row flex cursor-default items-center gap-2 rounded-c pr-2 text-ink-2 hover:bg-hover ${inside ? "bg-hover ring-2 ring-accent/60" : ""}`}
+            style={{ paddingLeft: 8 + depth * 14 }}
+          >
+            <ChevronRight size={13} className={item.open ? "rotate-90" : ""} aria-hidden />
+            <Folder size={15} aria-hidden />
+            {renaming === id ? <RenameInput value={item.name} onDone={(name) => { setRenaming(null); if (name !== null) void act({ type: "rename", id, name }); }} /> : <span className="flex-1 truncate font-medium">{item.name}</span>}
+          </div>
+          {item.open && <ul>{item.children.map((c, i) => row(c, "pinned", i, depth + 1, id))}{item.children.length === 0 && <li className="row flex items-center text-ink-3" style={{ paddingLeft: 36 + depth * 14 }}>…</li>}</ul>}
+        </li>
+      );
+    }
+    const live = state.live[id];
+    const active = state.activeTabId === id;
+    const title = item.rename || live?.title || item.title || hostOf(item.url);
+    return (
+      <li key={id}>
+        <DropLine show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
+        <div
+          role="button"
+          tabIndex={0}
+          aria-current={active ? "page" : undefined}
+          draggable
+          onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, id)}
+          {...dropProps(zone, index, folderId)}
+          onClick={() => void act({ type: "activate", id })}
+          onKeyDown={(e) => e.key === "Enter" && void act({ type: "activate", id })}
+          onAuxClick={(e) => e.button === 1 && void act({ type: "close", id })}
+          onDoubleClick={() => zone !== "today" && setRenaming(id)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setMenu({ id, y: e.clientY });
+          }}
+          className={`row group flex cursor-default items-center gap-2 rounded-c pr-1 ${active ? "bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "hover:bg-hover"} ${zone !== "today" && !live ? "text-ink-2" : ""}`}
+          style={{ paddingLeft: 8 + depth * 14 }}
+        >
+          <Favicon src={live?.favicon ?? item.favicon} url={item.url} />
+          {renaming === id ? (
+            <RenameInput value={item.rename || item.title} onDone={(name) => { setRenaming(null); if (name !== null) void act({ type: "rename", id, name }); }} />
+          ) : (
+            <span className="flex-1 truncate">{title}</span>
+          )}
+          {live?.audible && <Volume2 size={13} className="shrink-0 text-ink-2" aria-label="Playing audio" />}
+          <button
+            type="button"
+            aria-label={t("tab.close")}
+            onClick={(e) => {
+              e.stopPropagation();
+              void act({ type: "close", id });
+            }}
+            className={`grid size-6 shrink-0 place-items-center rounded-[6px] text-ink-2 hover:bg-hover ${active ? "" : "invisible group-hover:visible"}`}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      </li>
+    );
+  };
+
+  const favorites = setup.layout.favorites;
+  const macPad = state.platform === "darwin" && (setup.layout.sidebar === "left" || floating);
+  const activeLive = state.activeTabId ? state.live[state.activeTabId] : undefined;
+  const activeItem = state.activeTabId ? library.items[state.activeTabId] : undefined;
+  const address = activeLive?.url ?? (isTab(activeItem) ? activeItem.url : "");
+
+  return (
+    <aside
+      className={`relative flex h-full w-[264px] shrink-0 flex-col bg-chrome ${floating ? "rounded-r-[14px] shadow-2xl ring-1 ring-line" : ""}`}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
+      }}
+      onDragEnd={() => setDrop(null)}
+    >
+      <div className={`drag flex h-11 shrink-0 items-center justify-end gap-0.5 pr-2 ${macPad ? "pl-[84px]" : "pl-2"}`}>
+        <IconButton label={t("nav.back")} disabled={!activeLive?.canGoBack} onClick={() => void act({ type: "nav", op: "back" })}>
+          <ArrowLeft size={15} />
+        </IconButton>
+        <IconButton label={t("nav.forward")} disabled={!activeLive?.canGoForward} onClick={() => void act({ type: "nav", op: "forward" })}>
+          <ArrowRight size={15} />
+        </IconButton>
+        <IconButton label={activeLive?.loading ? t("nav.stop") : t("nav.reload")} disabled={!activeLive} onClick={() => void act({ type: "nav", op: activeLive?.loading ? "stop" : "reload" })}>
+          {activeLive?.loading ? <X size={15} /> : <RotateCw size={14} />}
+        </IconButton>
+      </div>
+
+      {setup.layout.address === "sidebar" && (
+        <button
+          type="button"
+          onClick={() => void act({ type: "command", mode: address ? "edit" : "new" })}
+          className="no-drag press mx-2 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-c bg-hover px-3 text-left text-ink-2 hover:text-ink"
+        >
+          {address.startsWith("https:") && <Lock size={12} aria-hidden className="shrink-0" />}
+          <span className="truncate">{address ? hostOf(address) : t("sidebar.address")}</span>
+        </button>
+      )}
+
+      {favorites !== "off" && (library.favorites.length > 0 || drop?.zone === "favorites") && (
+        <div
+          className={`mx-2 mb-1 shrink-0 ${favorites === "grid" ? "grid grid-cols-4 gap-1.5" : ""}`}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+            e.preventDefault();
+            if (drop?.zone !== "favorites") setDrop({ zone: "favorites", index: library.favorites.length });
+          }}
+          onDrop={onDrop}
+        >
+          {favorites === "grid"
+            ? library.favorites.map((id, i) => {
+                const item = library.items[id];
+                if (!isTab(item)) return null;
+                const live = state.live[id];
+                const active = state.activeTabId === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    draggable
+                    title={item.rename || live?.title || item.title}
+                    onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, id)}
+                    onDragOver={(e) => {
+                      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDrop({ zone: "favorites", index: i });
+                    }}
+                    onDrop={onDrop}
+                    onClick={() => void act({ type: "activate", id })}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setMenu({ id, y: e.clientY });
+                    }}
+                    className={`press grid h-11 place-items-center rounded-c ${active ? "bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "bg-hover hover:bg-active"} ${drop?.zone === "favorites" && drop.index === i ? "ring-2 ring-accent" : ""}`}
+                  >
+                    <Favicon src={live?.favicon ?? item.favicon} url={item.url} size={18} />
+                  </button>
+                );
+              })
+            : <ul>{library.favorites.map((id, i) => row(id, "favorites", i, 0))}</ul>}
+        </div>
+      )}
+
+      <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2" onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}>
+        <m.div key={space.id} initial={animateSwitch ? { x: direction.current * 28 } : false} animate={{ x: 0 }} transition={{ duration: 0.2, ease: "easeOut" }}>
+          <div className="row mt-1 flex items-center gap-1.5 px-2">
+            <button type="button" onClick={() => setEditing(space)} className="no-drag flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] text-left font-semibold text-ink-2 hover:text-ink" aria-label={t("space.edit")}>
+              {space.icon && <span aria-hidden>{space.icon}</span>}
+              <span className="truncate">{space.name}</span>
+            </button>
+            <IconButton label={t("sidebar.newFolder")} onClick={() => void act({ type: "newFolder" }).then((r) => r.message && setRenaming(r.message))}>
+              <FolderPlus size={14} />
+            </IconButton>
+          </div>
+
+          <ul onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.pinned.length) return;
+            e.preventDefault();
+            setDrop({ zone: "pinned", index: 0 });
+          }} onDrop={onDrop} className="min-h-2">
+            {space.pinned.map((id, i) => row(id, "pinned", i, 0))}
+            <li><DropLine show={drop?.zone === "pinned" && drop.index === space.pinned.length && !drop.folderId} /></li>
+          </ul>
+
+          <div className="mx-2 my-2 flex items-center gap-2">
+            <div className="h-px flex-1 bg-line" />
+            <span className="text-[11px] font-medium text-ink-3">{t("sidebar.today")}</span>
+            <div className="h-px flex-1 bg-line" />
+            {space.today.length > 0 && (
+              <button type="button" onClick={() => void act({ type: "clearToday" })} className="rounded-[6px] px-1.5 text-[11px] text-ink-3 hover:bg-hover hover:text-ink">
+                {t("sidebar.clear")}
+              </button>
+            )}
+          </div>
+
+          <button type="button" onClick={() => void act({ type: "newTab" })} className="row press flex w-full items-center gap-2 rounded-c px-2 text-ink-2 hover:bg-hover hover:text-ink">
+            <Plus size={15} aria-hidden />
+            {t("sidebar.newTab")}
+          </button>
+          <ul onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.today.length) return;
+            e.preventDefault();
+            setDrop({ zone: "today", index: 0 });
+          }} onDrop={onDrop} className="min-h-8">
+            {space.today.map((id, i) => row(id, "today", i, 0))}
+            <li><DropLine show={drop?.zone === "today" && drop.index === space.today.length} /></li>
+          </ul>
+          {space.today.length === 0 && (
+            <p className="px-2 pt-1 text-[12px] leading-snug text-ink-3">
+              {setup.behavior.archiveAfterHours > 0 ? t("sidebar.emptyToday", { hours: setup.behavior.archiveAfterHours }) : t("sidebar.emptyTodayNever")}
+            </p>
+          )}
+        </m.div>
+      </div>
+
+      <SpaceSwitcher onSwitch={() => (switchedByClick.current = Date.now())} onNew={() => setEditing("new")} />
+
+      {menu && <TabMenu id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
+      {editing && <SpaceEditor space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+    </aside>
+  );
+}
+
+function DropLine({ show }: { show: boolean }) {
+  return <div aria-hidden className={`mx-2 h-0.5 rounded-full ${show ? "bg-accent" : "bg-transparent"}`} />;
+}
+
+export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick} className="no-drag press grid size-7 place-items-center rounded-[7px] text-ink-2 hover:bg-hover hover:text-ink disabled:opacity-35 disabled:hover:bg-transparent">
+      {children}
+    </button>
+  );
+}
+
+function RenameInput({ value, onDone }: { value: string; onDone: (name: string | null) => void }) {
+  const [text, setText] = useState(value);
+  return (
+    <input
+      autoFocus
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onBlur={() => onDone(text)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") onDone(text);
+        if (e.key === "Escape") onDone(null);
+      }}
+      className="h-6 min-w-0 flex-1 rounded-[5px] bg-surface px-1.5 outline-none ring-2 ring-accent"
+    />
+  );
+}
+
+function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () => void }) {
+  const { library, setup } = useApp();
+  const t = useT();
+  const names = setup.layout.spaceSwitcher === "names";
+  return (
+    <div className="flex h-11 shrink-0 items-center gap-1 border-t border-line px-2">
+      <div className={`flex min-w-0 flex-1 items-center gap-1 ${names ? "overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_82%,transparent)] [&::-webkit-scrollbar]:hidden" : "flex-wrap"}`} role="tablist" aria-label="Spaces">
+        {library.spaces.map((s) => {
+          const active = s.id === library.activeSpaceId;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              title={s.name}
+              onClick={() => {
+                onSwitch();
+                void act({ type: "switchSpace", id: s.id });
+              }}
+              className={`press flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-[7px] text-[12px] ${names ? "px-2.5" : "w-7"} ${active ? "bg-active font-semibold text-ink" : "text-ink-2 hover:bg-hover"}`}
+            >
+              {s.icon ? <span aria-hidden>{s.icon}</span> : !names && <span aria-hidden className="size-2.5 rounded-full" style={{ background: s.tint }} />}
+              {(names || false) && <span className="max-w-24 truncate">{s.name}</span>}
+              {!names && <span className="sr-only">{s.name}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <IconButton label={t("sidebar.newSpace")} onClick={onNew}>
+        <Plus size={15} />
+      </IconButton>
+      <IconButton label={t("sidebar.settings")} onClick={() => void act({ type: "view", view: "settings" })}>
+        <Settings2 size={15} />
+      </IconButton>
+    </div>
+  );
+}
+
+function Popover({ y, onClose, children, anchor = "point" }: { y?: number; onClose: () => void; children: ReactNode; anchor?: "point" | "bottom" }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("mousedown", down);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("mousedown", down);
+      window.removeEventListener("keydown", key);
+    };
+  }, [onClose]);
+  const top = anchor === "point" && y !== undefined ? Math.min(y, window.innerHeight - 240) : undefined;
+  return (
+    <m.div
+      ref={ref}
+      role="menu"
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.12, ease: "easeOut" }}
+      className="absolute left-2 right-2 z-20 rounded-[12px] bg-surface p-1 shadow-xl ring-1 ring-line"
+      style={anchor === "bottom" ? { bottom: 48 } : { top }}
+    >
+      {children}
+    </m.div>
+  );
+}
+
+function MenuItem({ onClick, children, danger }: { onClick: () => void; children: ReactNode; danger?: boolean }) {
+  return (
+    <button type="button" role="menuitem" onClick={onClick} className={`flex h-8 w-full items-center rounded-[8px] px-2.5 text-left hover:bg-hover ${danger ? "text-[#c0392b]" : ""}`}>
+      {children}
+    </button>
+  );
+}
+
+function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose: () => void; onRename: () => void }) {
+  const { library } = useApp();
+  const t = useT();
+  const item = library.items[id];
+  const space = activeSpace(library);
+  if (!isTab(item)) return null;
+  const isFav = library.favorites.includes(id);
+  const isToday = space.today.includes(id);
+  const run = (fn: () => void) => () => {
+    fn();
+    onClose();
+  };
+  return (
+    <Popover y={y} onClose={onClose}>
+      {!isFav && <MenuItem onClick={run(() => void act({ type: isToday ? "pin" : "unpin", id }))}>{isToday ? t("tab.pin") : t("tab.unpin")}</MenuItem>}
+      <MenuItem onClick={run(() => void act({ type: isFav ? "unfavorite" : "favorite", id }))}>{isFav ? t("tab.unfavorite") : t("tab.favorite")}</MenuItem>
+      {!isToday && <MenuItem onClick={run(onRename)}>{t("tab.rename")}</MenuItem>}
+      <MenuItem onClick={run(() => void navigator.clipboard.writeText(item.url))}>{t("tab.copyLink")}</MenuItem>
+      <MenuItem onClick={run(() => void act({ type: "close", id }))}>{t("tab.close")}</MenuItem>
+    </Popover>
+  );
+}
+
+function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => void }) {
+  const { library } = useApp();
+  const t = useT();
+  const [name, setName] = useState(space?.name ?? "");
+  const [icon, setIcon] = useState(space?.icon ?? "");
+  const [tint, setTint] = useState(space?.tint ?? SPACE_TINTS[library.spaces.length % SPACE_TINTS.length]);
+  const [error, setError] = useState("");
+  const save = () => {
+    void act(space ? { type: "editSpace", id: space.id, name, icon, tint } : { type: "newSpace", name, icon, tint });
+    onClose();
+  };
+  return (
+    <Popover onClose={onClose} anchor="bottom">
+      <form
+        className="grid gap-2 p-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <div className="flex gap-1.5">
+          <input aria-label={t("space.icon")} placeholder="🙂" value={icon} onChange={(e) => setIcon(e.target.value)} className="h-8 w-10 rounded-[8px] bg-hover text-center outline-none focus:ring-2 focus:ring-accent" />
+          <input autoFocus aria-label={t("space.name")} placeholder={t("space.name")} value={name} onChange={(e) => setName(e.target.value)} className="h-8 min-w-0 flex-1 rounded-[8px] bg-hover px-2 outline-none focus:ring-2 focus:ring-accent" />
+        </div>
+        <div className="flex justify-between px-0.5" role="radiogroup" aria-label="Tint">
+          {SPACE_TINTS.map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={tint === c} aria-label={c} onClick={() => setTint(c)} className={`press size-5 rounded-full ${tint === c ? "ring-2 ring-ink ring-offset-2 ring-offset-[var(--surface)]" : ""}`} style={{ background: c }} />
+          ))}
+        </div>
+        {error && <p className="px-1 text-[12px] text-[#c0392b]">{error}</p>}
+        <div className="flex gap-1.5">
+          {space && (
+            <button
+              type="button"
+              onClick={() =>
+                void act({ type: "deleteSpace", id: space.id }).then((r) => {
+                  if (r.ok) onClose();
+                  else setError(r.message ?? "");
+                })
+              }
+              className="press h-8 rounded-[8px] px-2.5 text-[#c0392b] hover:bg-hover"
+            >
+              {t("space.delete")}
+            </button>
+          )}
+          <button type="submit" className="press ml-auto h-8 rounded-[8px] bg-accent px-3 font-semibold text-on-accent">
+            {space ? t("space.save") : t("space.create")}
+          </button>
+        </div>
+      </form>
+    </Popover>
+  );
+}

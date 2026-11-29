@@ -1,0 +1,297 @@
+import { m } from "framer-motion";
+import { ArrowLeft, FileJson, FolderOpen, Plus, RotateCcw, Upload, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { PRESET_IDS, PRESETS } from "../../../shared/setup";
+import type { Setup, SiteRule } from "../../../shared/setup";
+import type { MessageKey } from "../../../shared/i18n";
+import type { ArcStatus } from "../../../shared/state";
+import { act, hostOf, useApp, useT } from "../use-cairn";
+import { Button, Field, Segmented, Toggle } from "./Controls";
+import { PresetPreview } from "./PresetPreview";
+
+const ACCENTS = ["#d4573b", "#2f6fdf", "#3aa676", "#c28a1e", "#8a5cf6", "#d0457f", "#3c3a36"];
+const ENGINES: Setup["search"]["engine"][] = ["duckduckgo", "startpage", "brave", "google", "kagi", "ecosia"];
+const ENGINE_LABEL: Record<string, string> = { duckduckgo: "DuckDuckGo", startpage: "Startpage", brave: "Brave", google: "Google", kagi: "Kagi", ecosia: "Ecosia" };
+
+function Section({ title, hint, children, id }: { title: string; hint?: string; children: ReactNode; id?: string }) {
+  return (
+    <section id={id} className="mt-10 first:mt-0">
+      <h2 className="font-display text-[20px] font-semibold tracking-[-0.01em]">{title}</h2>
+      {hint && <p className="mt-1 max-w-xl text-[13px] text-ink-2">{hint}</p>}
+      <div className="mt-3 rounded-c bg-chrome/50 px-4 ring-1 ring-line">{children}</div>
+    </section>
+  );
+}
+
+export function Settings() {
+  const state = useApp();
+  const t = useT();
+  const { setup } = state;
+  const set = (path: string, value: unknown) => void act({ type: "setSetup", path, value });
+  const opt = <K extends string | number>(path: string, values: readonly K[]) =>
+    values.map((v) => ({ value: v, label: t(`opt.${path}.${v}` as MessageKey) }));
+  const presetName = t(`preset.${setup.basedOn}` as MessageKey);
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="drag sticky top-0 z-10 flex h-12 items-center bg-surface/90 px-6 backdrop-blur">
+        <button type="button" onClick={() => void act({ type: "view", view: "browser" })} className="no-drag press flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-ink-2 hover:bg-hover hover:text-ink">
+          <ArrowLeft size={15} /> {t("settings.back")}
+        </button>
+      </div>
+      <div className="mx-auto max-w-2xl px-6 pt-2 pb-16 select-text">
+        <h1 className="font-display text-[32px] font-semibold tracking-[-0.02em]">{t("settings.title")}</h1>
+
+        <SetupFileCard />
+
+        <Section title={t("settings.presets")}>
+          <div className="grid grid-cols-2 gap-3 py-4 sm:grid-cols-3">
+            {PRESET_IDS.map((id) => {
+              const on = setup.basedOn === id;
+              return (
+                <button key={id} type="button" onClick={() => void act({ type: "applyPreset", id })} aria-pressed={on} className={`press rounded-[14px] p-2 text-left ${on ? "bg-surface ring-2 ring-accent" : "hover:bg-hover"}`}>
+                  <PresetPreview setup={PRESETS[id]} />
+                  <p className="mt-2 px-0.5 font-semibold">{t(`preset.${id}` as MessageKey)}</p>
+                  <p className="px-0.5 text-[12px] leading-snug text-ink-3">{t(`preset.${id}.hint` as MessageKey)}</p>
+                </button>
+              );
+            })}
+          </div>
+        </Section>
+
+        <Section title={t("settings.layout")}>
+          <Field label={t("opt.layout.sidebar")}>
+            <Segmented label={t("opt.layout.sidebar")} value={setup.layout.sidebar} options={opt("layout.sidebar", ["left", "right"] as const)} onChange={(v) => set("layout.sidebar", v)} />
+          </Field>
+          <Field label={t("opt.layout.compact")} hint={t("opt.layout.compact.hint")}>
+            <Toggle label={t("opt.layout.compact")} checked={setup.layout.compact} onChange={(v) => set("layout.compact", v)} />
+          </Field>
+          <Field label={t("opt.layout.favorites")}>
+            <Segmented label={t("opt.layout.favorites")} value={setup.layout.favorites} options={opt("layout.favorites", ["grid", "list", "off"] as const)} onChange={(v) => set("layout.favorites", v)} />
+          </Field>
+          <Field label={t("opt.layout.address")}>
+            <Segmented label={t("opt.layout.address")} value={setup.layout.address} options={opt("layout.address", ["sidebar", "hidden"] as const)} onChange={(v) => set("layout.address", v)} />
+          </Field>
+          <Field label={t("opt.layout.spaceSwitcher")}>
+            <Segmented label={t("opt.layout.spaceSwitcher")} value={setup.layout.spaceSwitcher} options={opt("layout.spaceSwitcher", ["icons", "names"] as const)} onChange={(v) => set("layout.spaceSwitcher", v)} />
+          </Field>
+        </Section>
+
+        <Section title={t("settings.behavior")}>
+          <Field label={t("opt.behavior.archiveAfterHours")}>
+            <Segmented label={t("opt.behavior.archiveAfterHours")} value={setup.behavior.archiveAfterHours} options={opt("behavior.archiveAfterHours", [6, 12, 24, 168, 0] as const)} onChange={(v) => set("behavior.archiveAfterHours", v)} />
+          </Field>
+          <Field label={t("opt.behavior.newTab")}>
+            <Segmented label={t("opt.behavior.newTab")} value={setup.behavior.newTab} options={opt("behavior.newTab", ["command-bar", "start-page"] as const)} onChange={(v) => set("behavior.newTab", v)} />
+          </Field>
+          <Field label={t("opt.behavior.restoreSession")}>
+            <Toggle label={t("opt.behavior.restoreSession")} checked={setup.behavior.restoreSession} onChange={(v) => set("behavior.restoreSession", v)} />
+          </Field>
+          <Field label={t("opt.behavior.searchSuggestions")} hint={t("opt.behavior.searchSuggestions.hint")}>
+            <Toggle label={t("opt.behavior.searchSuggestions")} checked={setup.behavior.searchSuggestions} onChange={(v) => set("behavior.searchSuggestions", v)} />
+          </Field>
+        </Section>
+
+        <Section title={t("settings.theme")}>
+          <Field label={t("opt.theme.mode")}>
+            <Segmented label={t("opt.theme.mode")} value={setup.theme.mode} options={opt("theme.mode", ["system", "light", "dark"] as const)} onChange={(v) => set("theme.mode", v)} />
+          </Field>
+          <Field label={t("opt.theme.accent")}>
+            <div className="flex items-center gap-1.5" role="radiogroup" aria-label={t("opt.theme.accent")}>
+              {ACCENTS.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={setup.theme.accent === c} aria-label={c} onClick={() => set("theme.accent", c)} className={`press size-6 rounded-full ${setup.theme.accent === c ? "ring-2 ring-ink ring-offset-2 ring-offset-[var(--chrome)]" : ""}`} style={{ background: c }} />
+              ))}
+              <label className="press relative size-6 cursor-pointer overflow-hidden rounded-full ring-1 ring-line" title={setup.theme.accent} style={{ background: ACCENTS.includes(setup.theme.accent) ? "conic-gradient(red, yellow, lime, aqua, blue, magenta, red)" : setup.theme.accent }}>
+                <input type="color" value={setup.theme.accent} onChange={(e) => set("theme.accent", e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label={t("opt.theme.accent")} />
+              </label>
+            </div>
+          </Field>
+          <Field label={t("opt.theme.radius")}>
+            <Segmented label={t("opt.theme.radius")} value={setup.theme.radius} options={opt("theme.radius", ["square", "soft", "round"] as const)} onChange={(v) => set("theme.radius", v)} />
+          </Field>
+          <Field label={t("opt.theme.density")}>
+            <Segmented label={t("opt.theme.density")} value={setup.theme.density} options={opt("theme.density", ["comfortable", "compact"] as const)} onChange={(v) => set("theme.density", v)} />
+          </Field>
+          <Field label={t("opt.theme.font")}>
+            <Segmented label={t("opt.theme.font")} value={setup.theme.font} options={opt("theme.font", ["system", "rounded", "mono"] as const)} onChange={(v) => set("theme.font", v)} />
+          </Field>
+        </Section>
+
+        <Section title={t("settings.search")}>
+          <Field label={t("opt.search.engine")}>
+            <Segmented label={t("opt.search.engine")} value={setup.search.engine} options={ENGINES.map((e) => ({ value: e, label: ENGINE_LABEL[e] }))} onChange={(v) => set("search.engine", v)} />
+          </Field>
+        </Section>
+
+        <SitesSection />
+        <ImportSection />
+        <ArchiveSection />
+
+        <Section title={t("settings.language")}>
+          <Field label={t("settings.language")}>
+            <Segmented label={t("settings.language")} value={state.prefs.lang} options={[{ value: "en" as const, label: "English" }, { value: "es" as const, label: "Español" }]} onChange={(v) => void act({ type: "lang", lang: v })} />
+          </Field>
+        </Section>
+
+        <section className="mt-10">
+          <h2 className="font-display text-[20px] font-semibold">{t("settings.privacy")}</h2>
+          <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-ink-2">{t("settings.privacyBody")}</p>
+          <p className="mt-4 font-mono text-[11px] text-ink-3">Cairn {state.version} · {presetName}</p>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function SetupFileCard() {
+  const { setup, setupPath, changes, problems } = useApp();
+  const t = useT();
+  const presetName = t(`preset.${setup.basedOn}` as MessageKey);
+  const fileName = setupPath.split(/[\\/]/).pop();
+  return (
+    <section className="mt-6 overflow-hidden rounded-c bg-tint-ground ring-1 ring-line">
+      <div className="flex items-start gap-3 p-4">
+        <FileJson size={20} className="mt-0.5 shrink-0 text-tint-ink" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-[18px] font-semibold">{t("settings.setup")}: {setup.name}</p>
+          <p className="mt-0.5 text-[12.5px] text-ink-2">{t("settings.setupHint")}</p>
+          <p className="mt-1 truncate font-mono text-[11px] text-ink-3" title={setupPath}>{fileName}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2 px-4 pb-4">
+        <Button onClick={() => void act({ type: "revealSetup" })}><span className="flex items-center gap-1.5"><FolderOpen size={14} /> {t("settings.reveal")}</span></Button>
+        <Button onClick={() => void act({ type: "exportSetup" })}><span className="flex items-center gap-1.5"><Upload size={14} /> {t("settings.export")}</span></Button>
+        <Button onClick={() => void act({ type: "importSetup" })}>{t("settings.import")}</Button>
+      </div>
+      {problems.length > 0 && (
+        <div className="border-t border-line bg-surface/60 px-4 py-3" role="status">
+          <p className="text-[12.5px] font-semibold">{t("settings.problems")}</p>
+          <ul className="mt-1 space-y-0.5 font-mono text-[11.5px] text-ink-2">
+            {problems.slice(0, 6).map((p, i) => <li key={i}>{p.path || "file"}: {p.message}</li>)}
+          </ul>
+        </div>
+      )}
+      <div className="border-t border-line bg-surface/60 px-4 py-3">
+        <div className="flex items-center justify-between">
+          <p className="text-[12.5px] font-semibold">{t("settings.changes")} <span className="font-normal text-ink-3">· {t("settings.basedOn", { preset: presetName })}</span></p>
+          {changes.length > 0 && (
+            <button type="button" onClick={() => void act({ type: "resetSetup" })} className="press flex items-center gap-1 rounded-[6px] px-1.5 text-[12px] text-ink-2 hover:bg-hover">
+              <RotateCcw size={12} /> {t("settings.reset", { preset: presetName })}
+            </button>
+          )}
+        </div>
+        {changes.length === 0 ? (
+          <p className="mt-1 text-[12.5px] text-ink-3">{t("settings.noChanges", { preset: presetName })}</p>
+        ) : (
+          <ul className="mt-1.5 space-y-0.5 font-mono text-[11.5px]">
+            {changes.map((c) => (
+              <m.li key={c.path} initial={{ x: -6 }} animate={{ x: 0 }} transition={{ duration: 0.15, ease: "easeOut" }} className="flex gap-2">
+                <span className="text-ink-2">{c.path}</span>
+                <span className="text-ink-3 line-through">{String(c.from)}</span>
+                <span className="text-tint-ink">{String(c.to)}</span>
+              </m.li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function SitesSection() {
+  const { setup } = useApp();
+  const t = useT();
+  const [draft, setDraft] = useState<SiteRule[]>(setup.sites);
+  useEffect(() => setDraft(setup.sites), [setup.sites]);
+  const commit = (sites: SiteRule[]) => void act({ type: "setSites", sites });
+  return (
+    <Section title={t("settings.sites")} hint={t("settings.sitesHint")}>
+      <div className="divide-y divide-line">
+        {draft.map((rule, i) => (
+          <div key={i} className="grid gap-2 py-3">
+            <div className="flex items-center gap-2">
+              <input aria-label={t("settings.siteMatch")} value={rule.match} placeholder="youtube.com" onChange={(e) => setDraft(draft.map((r, j) => (j === i ? { ...r, match: e.target.value } : r)))} onBlur={() => commit(draft)} className="h-8 min-w-0 flex-1 rounded-[8px] bg-surface px-2 font-mono text-[12px] outline-none focus:ring-2 focus:ring-accent" />
+              <label className="flex items-center gap-1 text-[12px] text-ink-2">
+                {t("settings.siteZoom")}
+                <input type="number" min={0.5} max={3} step={0.1} value={rule.zoom ?? ""} placeholder="1" onChange={(e) => setDraft(draft.map((r, j) => (j === i ? { ...r, zoom: e.target.value ? Number(e.target.value) : undefined } : r)))} onBlur={() => commit(draft)} className="h-8 w-16 rounded-[8px] bg-surface px-2 font-mono text-[12px] outline-none focus:ring-2 focus:ring-accent" />
+              </label>
+              <button type="button" aria-label={t("settings.remove")} onClick={() => commit(draft.filter((_, j) => j !== i))} className="press grid size-8 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
+                <X size={14} />
+              </button>
+            </div>
+            <textarea aria-label={t("settings.siteCss")} value={rule.css ?? ""} rows={3} placeholder={"#secondary { display: none; }"} spellCheck={false} onChange={(e) => setDraft(draft.map((r, j) => (j === i ? { ...r, css: e.target.value } : r)))} onBlur={() => commit(draft)} className="w-full resize-y rounded-[8px] bg-surface px-2 py-1.5 font-mono text-[12px] outline-none focus:ring-2 focus:ring-accent" />
+          </div>
+        ))}
+      </div>
+      <div className="py-3">
+        <Button onClick={() => setDraft([...draft, { match: "", css: "" }])}><span className="flex items-center gap-1.5"><Plus size={14} /> {t("settings.addSite")}</span></Button>
+      </div>
+    </Section>
+  );
+}
+
+export function useArcStatus(): ArcStatus | null {
+  const [status, setStatus] = useState<ArcStatus | null>(null);
+  useEffect(() => {
+    void window.cairn.arcStatus().then(setStatus);
+  }, []);
+  return status;
+}
+
+function ImportSection() {
+  const t = useT();
+  const arc = useArcStatus();
+  const [backup, setBackup] = useState(true);
+  const [message, setMessage] = useState("");
+  return (
+    <Section title={t("settings.import.title")} hint={t("onboard.arcGone")}>
+      <div className="py-3">
+        <p className="text-[13px] text-ink-2">
+          {arc === null ? "…" : arc.found && arc.counts ? t("onboard.arcFound", { spaces: arc.counts.spaces, pinned: arc.counts.pinned, favorites: arc.counts.favorites, today: arc.counts.today }) : t("onboard.arcNone")}
+        </p>
+        {arc?.found && (
+          <label className="mt-2 flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} className="accent-[var(--accent)]" />
+            {t("onboard.arcBackup")}
+          </label>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {arc?.found && <Button primary onClick={() => void act({ type: "importArc", source: "sidebar", backup }).then((r) => setMessage(r.message ?? ""))}>{t("onboard.arcImport")}</Button>}
+          <Button onClick={() => void act({ type: "importArc", source: "markdown", backup: false }).then((r) => setMessage(r.message ?? ""))}>{t("onboard.arcMarkdown")}</Button>
+        </div>
+        <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
+      </div>
+    </Section>
+  );
+}
+
+function ArchiveSection() {
+  const { library, prefs } = useApp();
+  const t = useT();
+  const fmt = new Intl.DateTimeFormat(prefs.lang === "es" ? "es-419" : "en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <Section title={t("settings.archive")}>
+      {library.archive.length === 0 ? (
+        <p className="py-3 text-[13px] text-ink-3">{t("settings.archiveEmpty")}</p>
+      ) : (
+        <>
+          <ul className="max-h-72 divide-y divide-line overflow-y-auto">
+            {library.archive.slice(0, 100).map((a, i) => (
+              <li key={`${a.archivedAt}-${i}`}>
+                <button type="button" onClick={() => void act({ type: "reopenArchived", index: i })} className="flex w-full items-center gap-3 py-2 text-left hover:text-accent">
+                  <span className="min-w-0 flex-1 truncate">{a.title || a.url}</span>
+                  <span className="shrink-0 text-[12px] text-ink-3">{hostOf(a.url)}</span>
+                  <span className="w-28 shrink-0 text-right font-mono text-[11px] tabular-nums text-ink-3">{fmt.format(new Date(a.archivedAt))}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="py-3">
+            <Button onClick={() => void act({ type: "clearArchive" })}>{t("settings.archiveClear")}</Button>
+          </div>
+        </>
+      )}
+    </Section>
+  );
+}

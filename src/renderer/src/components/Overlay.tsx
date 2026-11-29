@@ -1,0 +1,260 @@
+import { m } from "framer-motion";
+import { Archive, ArrowRight, ChevronDown, ChevronUp, Globe, Search, Settings2, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { isTab } from "../../../shared/library";
+import { resolveInput } from "../../../shared/setup";
+import type { MessageKey } from "../../../shared/i18n";
+import { act, hostOf, useApp, useT } from "../use-cairn";
+import { Favicon } from "./Favicon";
+import { Sidebar } from "./Sidebar";
+
+export function OverlayRoot() {
+  const { overlay, setup } = useApp();
+  if (!overlay) return null;
+  if (overlay.kind === "command") return <CommandBar key={`${overlay.mode}`} />;
+  if (overlay.kind === "find") return <FindBar />;
+  if (overlay.kind === "permission") return <PermissionPrompt />;
+  const right = setup.layout.sidebar === "right";
+  return (
+    <div className="fixed inset-0" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
+      <m.div
+        className={`absolute top-0 bottom-0 ${right ? "right-0" : "left-0"}`}
+        initial={{ x: right ? 24 : -24 }}
+        animate={{ x: 0 }}
+        transition={{ duration: 0.16, ease: "easeOut" }}
+        onMouseLeave={() => void act({ type: "closeOverlay" })}
+      >
+        <Sidebar floating />
+      </m.div>
+    </div>
+  );
+}
+
+interface Result {
+  key: string;
+  icon: ReactNode;
+  label: string;
+  hint?: string;
+  run: () => void;
+}
+
+const ENGINE_NAMES: Record<string, string> = { duckduckgo: "DuckDuckGo", startpage: "Startpage", brave: "Brave Search", google: "Google", kagi: "Kagi", ecosia: "Ecosia", custom: "" };
+
+function CommandBar() {
+  const state = useApp();
+  const t = useT();
+  const overlay = state.overlay?.kind === "command" ? state.overlay : null;
+  const [query, setQuery] = useState(overlay?.query ?? "");
+  const [cursor, setCursor] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const editing = overlay?.mode === "edit";
+
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+
+  useEffect(() => {
+    if (!state.setup.behavior.searchSuggestions) return;
+    const timer = setTimeout(() => void act({ type: "query", query }), 120);
+    return () => clearTimeout(timer);
+  }, [query, state.setup.behavior.searchSuggestions]);
+
+  const results = useMemo<Result[]>(() => {
+    const q = query.trim();
+    const lower = q.toLowerCase();
+    const out: Result[] = [];
+    const where = editing ? "current" : "new";
+    if (q) {
+      const url = resolveInput(q, state.setup.search);
+      const isSearch = url !== q && !url.startsWith("https://" + q) && !url.startsWith("http://" + q);
+      out.push({
+        key: "go",
+        icon: isSearch ? <Search size={15} /> : <Globe size={15} />,
+        label: isSearch ? q : hostOf(url) + (new URL(url).pathname.length > 1 ? new URL(url).pathname : ""),
+        hint: isSearch ? t("command.search", { engine: ENGINE_NAMES[state.setup.search.engine] || hostOf(state.setup.search.customUrl ?? "") }) : t("command.go"),
+        run: () => void act({ type: "open", input: q, where }),
+      });
+      for (const s of state.suggestions.filter((s) => s.toLowerCase() !== lower).slice(0, 4)) {
+        out.push({ key: `s:${s}`, icon: <Search size={15} className="opacity-60" />, label: s, run: () => void act({ type: "open", input: s, where }) });
+      }
+    }
+    // Open tabs, every space: switch instead of opening a duplicate.
+    const tabs = Object.values(state.library.items).filter(isTab);
+    const matches = q
+      ? tabs.filter((tab) => (tab.rename ?? "").toLowerCase().includes(lower) || (state.live[tab.id]?.title ?? tab.title).toLowerCase().includes(lower) || tab.url.toLowerCase().includes(lower))
+      : [...tabs].sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive));
+    for (const tab of matches.filter((x) => x.id !== state.activeTabId).slice(0, q ? 5 : 6)) {
+      out.push({
+        key: `t:${tab.id}`,
+        icon: <Favicon src={state.live[tab.id]?.favicon ?? tab.favicon} url={tab.url} />,
+        label: tab.rename || state.live[tab.id]?.title || tab.title,
+        hint: t("command.switch"),
+        run: () => void act({ type: "activate", id: tab.id }),
+      });
+    }
+    if (q) {
+      state.library.archive
+        .map((a, index) => ({ a, index }))
+        .filter(({ a }) => a.title.toLowerCase().includes(lower) || a.url.toLowerCase().includes(lower))
+        .slice(0, 3)
+        .forEach(({ a, index }) => out.push({ key: `a:${index}`, icon: <Archive size={15} className="opacity-60" />, label: a.title || a.url, hint: t("command.archived"), run: () => void act({ type: "reopenArchived", index }) }));
+    }
+    const actions: { key: MessageKey; run: () => void; icon: ReactNode }[] = [
+      { key: "command.action.settings", icon: <Settings2 size={15} />, run: () => void act({ type: "view", view: "settings" }) },
+      { key: "command.action.compact", icon: <Sparkles size={15} />, run: () => void act({ type: "setSetup", path: "layout.compact", value: !state.setup.layout.compact }).then(() => act({ type: "closeOverlay" })) },
+      { key: "command.action.clearToday", icon: <Archive size={15} />, run: () => void act({ type: "clearToday" }) },
+      { key: "command.action.importArc", icon: <ArrowRight size={15} />, run: () => void act({ type: "view", view: "settings" }) },
+    ];
+    for (const a of actions) {
+      const label = t(a.key);
+      if (!q || label.toLowerCase().includes(lower)) out.push({ key: a.key, icon: a.icon, label, hint: t("command.actions"), run: a.run });
+    }
+    return out;
+  }, [query, state, editing, t]);
+
+  const safeCursor = Math.min(cursor, Math.max(0, results.length - 1));
+
+  return (
+    <div className="fixed inset-0 bg-black/25" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
+      <div className="mx-auto mt-[14vh] w-[min(640px,calc(100vw-32px))] overflow-hidden rounded-[16px] bg-surface shadow-2xl ring-1 ring-line" role="dialog" aria-label={t("command.placeholder")}>
+        <div className="flex items-center gap-3 border-b border-line px-4">
+          <Search size={18} className="shrink-0 text-ink-3" aria-hidden />
+          <input
+            ref={input}
+            value={query}
+            placeholder={t("command.placeholder")}
+            spellCheck={false}
+            aria-autocomplete="list"
+            aria-controls="command-results"
+            aria-activedescendant={results[safeCursor] ? `r-${safeCursor}` : undefined}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCursor(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setCursor((c) => Math.min(c + 1, results.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setCursor((c) => Math.max(c - 1, 0));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                results[safeCursor]?.run();
+              } else if (e.key === "Escape") {
+                void act({ type: "closeOverlay" });
+              }
+            }}
+            className="h-14 min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-ink-3"
+          />
+        </div>
+        <ul id="command-results" role="listbox" className="max-h-[52vh] overflow-y-auto p-1.5">
+          {results.map((r, i) => (
+            <li
+              key={r.key}
+              id={`r-${i}`}
+              role="option"
+              aria-selected={i === safeCursor}
+              onMouseMove={() => i !== safeCursor && setCursor(i)}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                r.run();
+              }}
+              className={`flex h-10 cursor-default items-center gap-3 rounded-[10px] px-3 ${i === safeCursor ? "bg-accent text-on-accent" : ""}`}
+            >
+              <span className="grid size-5 shrink-0 place-items-center">{r.icon}</span>
+              <span className="min-w-0 flex-1 truncate">{r.label}</span>
+              {r.hint && <span className={`shrink-0 text-[12px] ${i === safeCursor ? "opacity-80" : "text-ink-3"}`}>{r.hint}</span>}
+            </li>
+          ))}
+        </ul>
+        {!state.setup.behavior.searchSuggestions && query.trim().length > 1 && (
+          <p className="border-t border-line px-4 py-2 text-[12px] text-ink-3">{t("command.suggestionsOff")}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FindBar() {
+  const { find } = useApp();
+  const t = useT();
+  const [query, setQuery] = useState(find?.query ?? "");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const go = (forward: boolean) => void act({ type: "find", query, forward });
+  return (
+    <div className="fixed inset-0 p-1">
+      <div className="flex h-14 items-center gap-1 rounded-[12px] bg-surface pr-1.5 pl-3 shadow-xl ring-1 ring-line">
+        <input
+          ref={input}
+          value={query}
+          placeholder={t("find.placeholder")}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            void act({ type: "find", query: e.target.value });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") go(!e.shiftKey);
+            if (e.key === "Escape") void act({ type: "closeOverlay" });
+          }}
+          className="h-9 min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-ink-3"
+        />
+        <span className="w-16 shrink-0 text-right font-mono text-[12px] tabular-nums text-ink-3" aria-live="polite">
+          {query ? (find && find.matches > 0 ? t("find.count", { active: find.active, total: find.matches }) : t("find.none")) : ""}
+        </span>
+        <button type="button" aria-label="Previous" onClick={() => go(false)} className="press grid size-8 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
+          <ChevronUp size={16} />
+        </button>
+        <button type="button" aria-label="Next" onClick={() => go(true)} className="press grid size-8 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
+          <ChevronDown size={16} />
+        </button>
+        <button type="button" aria-label="Close" onClick={() => void act({ type: "closeOverlay" })} className="press grid size-8 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
+          <X size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const PERMISSION_KEYS: Record<string, MessageKey> = {
+  media: "perm.media",
+  geolocation: "perm.geolocation",
+  notifications: "perm.notifications",
+  "clipboard-read": "perm.clipboard-read",
+  midi: "perm.midi",
+  midiSysex: "perm.midi",
+};
+
+function PermissionPrompt() {
+  const { overlay } = useApp();
+  const t = useT();
+  if (overlay?.kind !== "permission") return null;
+  const what = PERMISSION_KEYS[overlay.permission] ? t(PERMISSION_KEYS[overlay.permission]) : t("perm.other", { permission: overlay.permission });
+  return (
+    <div className="fixed inset-0 bg-black/10">
+      <m.div
+        role="alertdialog"
+        aria-label={t("perm.ask", { origin: hostOf(overlay.origin), what })}
+        initial={{ y: -8 }}
+        animate={{ y: 0 }}
+        transition={{ duration: 0.16, ease: "easeOut" }}
+        className="mx-auto mt-6 w-[min(420px,calc(100vw-32px))] rounded-[14px] bg-surface p-4 shadow-2xl ring-1 ring-line"
+      >
+        <p className="text-[14px] leading-snug">
+          <span className="font-semibold">{hostOf(overlay.origin)}</span> {t("perm.ask", { origin: "", what }).trim()}
+        </p>
+        <div className="mt-3 flex justify-end gap-2">
+          <button type="button" onClick={() => void act({ type: "permission", id: overlay.id, allow: false })} className="press h-8 rounded-[8px] px-3 hover:bg-hover">
+            {t("perm.deny")}
+          </button>
+          <button type="button" autoFocus onClick={() => void act({ type: "permission", id: overlay.id, allow: true })} className="press h-8 rounded-[8px] bg-accent px-3 font-semibold text-on-accent">
+            {t("perm.allow")}
+          </button>
+        </div>
+      </m.div>
+    </div>
+  );
+}
