@@ -17,7 +17,9 @@ export type Overlay =
   | { kind: "command"; mode: "new" | "edit"; query: string }
   | { kind: "sidebar" }
   | { kind: "find" }
-  | { kind: "permission"; id: number; origin: string; permission: string };
+  | { kind: "permission"; id: number; origin: string; permission: string }
+  /** A small, non-blocking card over the page; it never takes focus. */
+  | { kind: "notice"; notice: "passkey"; tabId: string };
 
 export interface ArcStatus {
   found: boolean;

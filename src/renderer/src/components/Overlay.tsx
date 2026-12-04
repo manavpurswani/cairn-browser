@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { Archive, ArrowRight, ChevronDown, ChevronUp, Globe, Search, Settings2, Sparkles, X } from "lucide-react";
+import { Archive, ArrowRight, ChevronDown, ChevronUp, Globe, KeyRound, Search, Settings2, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isTab } from "../../../shared/library";
@@ -15,6 +15,7 @@ export function OverlayRoot() {
   if (overlay.kind === "command") return <CommandBar key={`${overlay.mode}`} />;
   if (overlay.kind === "find") return <FindBar />;
   if (overlay.kind === "permission") return <PermissionPrompt />;
+  if (overlay.kind === "notice") return <Notice />;
   const right = setup.layout.sidebar === "right";
   return (
     <div className="fixed inset-0" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
@@ -254,6 +255,31 @@ function PermissionPrompt() {
             {t("perm.allow")}
           </button>
         </div>
+      </m.div>
+    </div>
+  );
+}
+
+/** Non-blocking card over the page. It sits in its own small view, so the page stays clickable around it. */
+function Notice() {
+  const t = useT();
+  return (
+    <div className="fixed inset-0 p-1">
+      <m.div
+        role="status"
+        initial={{ opacity: 0, y: -6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="flex gap-3 rounded-[12px] bg-surface p-3.5 shadow-xl ring-1 ring-line"
+      >
+        <KeyRound size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="text-[14px] font-semibold leading-snug">{t("notice.passkey.title")}</p>
+          <p className="mt-1 text-[13px] leading-snug text-ink-2">{t("notice.passkey.body")}</p>
+        </div>
+        <button type="button" aria-label={t("notice.dismiss")} onClick={() => void act({ type: "closeOverlay" })} className="press -mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
+          <X size={16} />
+        </button>
       </m.div>
     </div>
   );

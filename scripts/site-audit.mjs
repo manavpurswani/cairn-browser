@@ -133,6 +133,23 @@ const CHECKS = {
     const overlayAgain = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { prompt: overlay?.permission, first, after, promptedAgain: overlayAgain };
   },
+  async passkey(page, app) {
+    // Google's passkey step can't be reached without a real account, so load its address directly
+    // and check the notice follows the tab in and out of it.
+    await page.goto("https://accounts.google.com/v3/signin/challenge/pk?hl=en", { waitUntil: "domcontentloaded" }).catch(() => undefined);
+    await sleep(2000);
+    const landed = page.url();
+    // Google redirects a cold visit away from the step, so feed the step's address to the notice logic.
+    if (!landed.includes("/challenge/pk")) await app.evaluate(() => globalThis.__cairnNotice("https://accounts.google.com/v3/signin/challenge/pk/presend"));
+    await sleep(600);
+    const during = await app.evaluate(() => globalThis.__cairnState().overlay);
+    const card = app.windows().find((w) => w.url().includes("surface=overlay"));
+    await card?.screenshot({ path: join(shots, "passkey-notice.png") }).catch(() => undefined);
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    await sleep(800);
+    const after = await app.evaluate(() => globalThis.__cairnState().overlay);
+    return { landed, during, after };
+  },
   async media(page, app) {
     // Asks for the camera from a real https origin and checks Cairn's own prompt appears, then denies it.
     await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
