@@ -20,6 +20,7 @@ import { pickLang, translate } from "../shared/i18n";
 import type { Lang, MessageKey } from "../shared/i18n";
 import type { Action, ActionResult, AppState, LiveTab, Overlay, Prefs } from "../shared/state";
 import type { ImportResult } from "../shared/arc";
+import { isPasskeyStep } from "../shared/passkey";
 
 const SIDEBAR_W = 264;
 const COMPACT_EDGE = 8;
@@ -28,6 +29,7 @@ const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, 
 const MAX_LIVE_TABS = 16;
 const ASK = new Set(["media", "geolocation", "notifications", "clipboard-read", "midi", "midiSysex", "idle-detection", "speaker-selection"]);
 const ALWAYS = new Set(["fullscreen", "clipboard-sanitized-write", "pointerLock", "keyboardLock"]);
+
 
 interface Paths {
   setup: string;
@@ -263,6 +265,9 @@ export class Cairn {
       if (this.overlayState?.kind === "find") {
         const b = this.contentBounds();
         this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 64 });
+      } else if (this.overlayState?.kind === "notice") {
+        const b = this.contentBounds();
+        this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 128 });
       } else {
         this.overlay.setBounds({ x: 0, y: 0, width, height });
       }
@@ -276,8 +281,20 @@ export class Cairn {
       this.overlayShown = true;
     }
     this.layout();
-    this.overlay.webContents.focus();
+    // Notices sit over the page without taking the keyboard from it.
+    if (next.kind !== "notice") this.overlay.webContents.focus();
     this.emit();
+  }
+
+  /** Shows or hides the passkey notice for the active tab as it moves through sign-in. */
+  syncNotice(id: string, url: string): void {
+    if (id !== this.activeTabId) return;
+    const showing = this.overlayState?.kind === "notice" && this.overlayState.tabId === id;
+    if (isPasskeyStep(url)) {
+      if (!this.overlayState) this.showOverlay({ kind: "notice", notice: "passkey", tabId: id });
+    } else if (showing) {
+      this.hideOverlay();
+    }
   }
 
   hideOverlay(): void {
@@ -368,6 +385,7 @@ export class Cairn {
       const item = this.tab(id);
       const url = wc.getURL();
       update({ url, canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward() });
+      this.syncNotice(id, url);
       // Today tabs follow you around; pinned tabs and favorites keep the address you pinned.
       const where = locate(this.library, id);
       if (item && where?.zone === "today" && url && /^https?:/.test(url)) {
@@ -508,6 +526,7 @@ export class Cairn {
   activate(id: string): void {
     const item = this.tab(id);
     if (!item) return;
+    if (this.overlayState?.kind === "notice" && this.overlayState.tabId !== id) this.hideOverlay();
     const where = locate(this.library, id);
     if (where?.space && where.space.id !== this.library.activeSpaceId) this.library.activeSpaceId = where.space.id;
     this.activeTabId = id;
@@ -783,7 +802,7 @@ export class Cairn {
   }
 
   private nextPermission(): void {
-    if (this.overlayState) return;
+    if (this.overlayState && this.overlayState.kind !== "notice") return;
     const next = this.pendingPermissions.entries().next();
     if (next.done) return;
     const [id, p] = next.value;
