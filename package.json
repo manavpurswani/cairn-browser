@@ -84,7 +84,8 @@
         "NSCameraUsageDescription": "Websites you allow can use the camera, for example for video calls.",
         "NSMicrophoneUsageDescription": "Websites you allow can use the microphone, for example for video calls.",
         "NSLocationUsageDescription": "Websites you allow can see your location."
-      }
+      },
+      "identity": null
     },
     "linux": {
       "target": [
@@ -100,6 +101,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "afterPack": "scripts/adhoc-sign.cjs"
   }
 }

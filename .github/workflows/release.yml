@@ -1,0 +1,44 @@
+name: release
+# Manual run: builds the macOS app and keeps it as a workflow artifact (a test build).
+# Tag push (v*): builds it and attaches it to a DRAFT GitHub release, published by hand.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build (ad-hoc signed until there is an Apple Developer ID)
+        run: npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify the bundle is sealed
+        run: |
+          codesign --verify --deep --strict --verbose=2 dist/mac-arm64/Cairn.app
+          codesign -dv dist/mac-arm64/Cairn.app 2>&1 | grep -E 'Signature|Sealed'
+      - name: Checksums
+        run: cd dist && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cairn-mac
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          retention-days: 14
+      - if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "Cairn ${GITHUB_REF_NAME#v}" --notes-file RELEASE_NOTES.md dist/*.dmg dist/*.zip dist/SHA256SUMS.txt
