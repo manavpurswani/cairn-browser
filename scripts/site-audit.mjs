@@ -1,0 +1,154 @@
+// Daily-driver audit: opens real sites in Cairn on a throwaway profile and
+// records what each page sees, with a screenshot of every tab.
+//
+//   npm run build && node scripts/site-audit.mjs [check ...]
+//
+// Screenshots and a JSON report go to .playwright-shots/ (gitignored).
+// Never signs in to anything: checks stop at the first step that needs a
+// real account, so no credentials are typed.
+import { _electron as electron } from "playwright";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const shots = join(root, ".playwright-shots");
+mkdirSync(shots, { recursive: true });
+const profile = mkdtempSync(join(tmpdir(), "cairn-audit-"));
+writeFileSync(join(profile, "prefs.json"), JSON.stringify({ lang: "en", onboarded: true, permissions: {} }));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Each check gets the tab's Playwright page and returns findings. */
+const CHECKS = {
+  async identity(page) {
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    return page.evaluate(async () => ({
+      ua: navigator.userAgent,
+      brands: navigator.userAgentData?.brands,
+      full: await navigator.userAgentData?.getHighEntropyValues(["fullVersionList", "platform"]).catch(() => null),
+      webdriver: navigator.webdriver,
+    }));
+  },
+  async google(page) {
+    await page.goto("https://accounts.google.com/ServiceLogin?hl=en", { waitUntil: "domcontentloaded" });
+    const field = page.locator("#identifierId, input[name=identifier], input[type=email]").first();
+    await field.waitFor({ timeout: 20000 });
+    // A made-up address: enough to reach Google's browser check, which runs before the password step.
+    await field.fill("cairn.audit.nobody.4821@gmail.com");
+    await page.keyboard.press("Enter");
+    await sleep(7000);
+    const text = await page.evaluate(() => document.body.innerText.slice(0, 1500));
+    return {
+      url: page.url(),
+      blocked: /may not be secure|browser or app/i.test(text),
+      text: text.replace(/\s+/g, " ").slice(0, 400),
+    };
+  },
+  async gmail(page) {
+    await page.goto("https://mail.google.com/mail/?hl=en", { waitUntil: "domcontentloaded" });
+    await sleep(4000);
+    return { url: page.url(), title: await page.title() };
+  },
+  async docs(page) {
+    await page.goto("https://docs.google.com/document/u/0/?hl=en", { waitUntil: "domcontentloaded" });
+    await sleep(5000);
+    const text = await page.evaluate(() => document.body.innerText.slice(0, 600));
+    return { url: page.url(), title: await page.title(), unsupported: /not supported|unsupported browser|upgrade your browser/i.test(text) };
+  },
+  async youtube(page) {
+    await page.goto("https://www.youtube.com/watch?v=jNQXAC9IVRw&hl=en", { waitUntil: "domcontentloaded" });
+    await sleep(3000);
+    // Consent wall in some regions.
+    await page.locator("button:has-text('Reject all'), button:has-text('Accept all')").first().click({ timeout: 3000 }).catch(() => undefined);
+    await page.waitForSelector("#movie_player video", { timeout: 20000 });
+    await page.evaluate(() => {
+      const v = document.querySelector("#movie_player video");
+      v.muted = true;
+      return v.play().catch(() => undefined);
+    });
+    await sleep(8000);
+    return page.evaluate(() => {
+      const v = document.querySelector("#movie_player video");
+      return {
+        url: location.href,
+        error: v.error?.message,
+        currentTime: v.currentTime,
+        paused: v.paused,
+        readyState: v.readyState,
+        width: v.videoWidth,
+        h264: MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"'),
+        vp9: MediaSource.isTypeSupported('video/webm; codecs="vp9"'),
+        av1: MediaSource.isTypeSupported('video/mp4; codecs="av01.0.05M.08"'),
+        aac: MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"'),
+      };
+    });
+  },
+  async meet(page) {
+    await page.goto("https://meet.google.com/?hl=en", { waitUntil: "domcontentloaded" });
+    await sleep(5000);
+    const text = await page.evaluate(() => document.body.innerText.slice(0, 800));
+    return { url: page.url(), title: await page.title(), unsupported: /not supported|unsupported|switch to/i.test(text), text: text.replace(/\s+/g, " ").slice(0, 300) };
+  },
+  async arc(_page, app) {
+    // Reads this machine's real Arc profile into the throwaway Cairn profile; Arc's files are only read.
+    const result = await app.evaluate(() => globalThis.__cairnAct({ type: "importArc", source: "sidebar", backup: false }));
+    await app.evaluate(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+    await sleep(2500);
+    const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
+    await chrome?.screenshot({ path: join(shots, "arc-sidebar.png") });
+    const state = await app.evaluate(() => globalThis.__cairnState());
+    const lib = state.library;
+    const tabs = Object.values(lib.items).filter((i) => i.kind === "tab");
+    return {
+      ok: result.ok,
+      counts: result.counts,
+      spaces: lib.spaces.length,
+      favorites: lib.favorites.length,
+      tabs: tabs.length,
+      withFavicon: tabs.filter((t) => t.favicon).length,
+      nonHttp: tabs.filter((t) => !/^https?:/.test(t.url)).map((t) => t.url.split(":")[0]),
+    };
+  },
+  async media(page, app) {
+    // Asks for the camera from a real https origin and checks Cairn's own prompt appears, then denies it.
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    void page.evaluate(() => navigator.mediaDevices.getUserMedia({ video: true }).then(() => "granted", (e) => e.name)).catch(() => undefined);
+    await sleep(1500);
+    const overlay = await app.evaluate(() => globalThis.__cairnState?.().overlay ?? null);
+    await app.evaluate(() => globalThis.__cairnAct?.({ type: "closeOverlay" }));
+    return { overlay };
+  },
+};
+
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(CHECKS);
+const env = { ...process.env, CAIRN_USER_DATA: profile };
+delete env.ELECTRON_RENDERER_URL;
+const app = await electron.launch({ args: [join(root, "out/main/index.js")], env });
+await app.firstWindow();
+await sleep(1500);
+
+const report = {};
+for (const name of wanted) {
+  const before = new Set(app.windows());
+  await app.evaluate((_e, url) => globalThis.__cairnAct({ type: "open", input: url, where: "new" }), "https://example.com/");
+  let page;
+  for (let i = 0; i < 40 && !page; i++) {
+    page = app.windows().find((w) => !before.has(w));
+    if (!page) await sleep(250);
+  }
+  if (!page) {
+    report[name] = { error: "tab page never appeared" };
+    continue;
+  }
+  try {
+    report[name] = await CHECKS[name](page, app);
+  } catch (e) {
+    report[name] = { error: String(e).slice(0, 300), url: page.url() };
+  }
+  await page.screenshot({ path: join(shots, `${name}.png`) }).catch(() => undefined);
+  console.log(name, JSON.stringify(report[name], null, 1));
+}
+writeFileSync(join(shots, "report.json"), JSON.stringify(report, null, 2));
+await app.close();

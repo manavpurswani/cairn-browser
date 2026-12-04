@@ -806,7 +806,8 @@ export class Cairn {
       if (url && !known.has(url)) this.library.favorites.push(id);
       else delete this.library.items[id];
     }
-    if (fresh && spaces[0]) this.library.activeSpaceId = spaces[0].id;
+    // Land on what was just imported, even when it was added beside existing spaces.
+    if (spaces[0]) this.library.activeSpaceId = spaces[0].id;
     this.activeTabId = null;
     this.saveLibrary();
     this.layout();

@@ -39,8 +39,12 @@ void app.whenReady().then(() => {
   );
   cairn = instance;
   buildMenu(instance);
-  // Test hook for the screenshot harness; only exists with a throwaway profile.
-  if (process.env.CAIRN_USER_DATA) (globalThis as { __cairnAct?: (a: Action) => unknown }).__cairnAct = (a: Action) => instance.act(a);
+  // Test hooks for the audit and screenshot scripts; they only exist with a throwaway profile.
+  if (process.env.CAIRN_USER_DATA) {
+    const hooks = globalThis as { __cairnAct?: (a: Action) => unknown; __cairnState?: () => unknown };
+    hooks.__cairnAct = (a: Action) => instance.act(a);
+    hooks.__cairnState = () => instance.state();
+  }
 
   ipcMain.handle("cairn:state", (e) => (instance.isUi(e) ? instance.state() : null));
   ipcMain.handle("cairn:act", (e, action: Action) => (instance.isUi(e) ? instance.act(action) : { ok: false }));
