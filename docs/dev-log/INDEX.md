@@ -1,0 +1,2 @@
+Append-only — add a line when a new entry is written, never edit an existing line.
+2026-12-04-01: Cairn 0.1 built (Electron + castLabs, Arc importer verified) and the release pipeline added: icon, ad-hoc seal so downloads open via Open Anyway, draft releases from tags. Nothing released yet; launch plan targets ~Dec 10, before Arc shuts down on Dec 22. Local signing fails in the iCloud-synced folder; build in CI.
