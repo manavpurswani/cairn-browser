@@ -743,7 +743,16 @@ export class Cairn {
     s.setUserAgent(app.userAgentFallback);
     // Linux would download spellcheck dictionaries from Google's CDN; macOS and Windows use the system's.
     if (process.platform === "linux") s.setSpellCheckerEnabled(false);
-    s.setPermissionCheckHandler((_wc, permission, origin) => ALWAYS.has(permission) || this.prefs.permissions[`${origin} ${permission}`] === true);
+    // Checks arrive as "https://site.com/" (with a slash); answers are saved as "https://site.com".
+    // Without normalizing, a page you allowed still reads its permission as denied (Meet re-asks forever).
+    s.setPermissionCheckHandler((_wc, permission, origin) => {
+      if (ALWAYS.has(permission)) return true;
+      try {
+        return this.prefs.permissions[`${new URL(origin).origin} ${permission}`] === true;
+      } catch {
+        return false;
+      }
+    });
     s.setPermissionRequestHandler((wc, permission, callback, details) => {
       if (ALWAYS.has(permission)) return callback(true);
       if (!ASK.has(permission)) return callback(false);

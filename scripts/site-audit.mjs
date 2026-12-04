@@ -111,6 +111,28 @@ const CHECKS = {
       nonHttp: tabs.filter((t) => !/^https?:/.test(t.url)).map((t) => t.url.split(":")[0]),
     };
   },
+  async camera(page, app) {
+    // Allows camera+mic on Cairn's prompt, then checks the page actually got them and sees the permission as granted.
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    const gum = page.evaluate(() =>
+      navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then((s) => {
+        const kinds = s.getTracks().map((t) => t.kind);
+        s.getTracks().forEach((t) => t.stop());
+        return kinds;
+      }, (e) => `${e.name}: ${e.message}`),
+    );
+    await sleep(1500);
+    const overlay = await app.evaluate(() => globalThis.__cairnState().overlay);
+    if (overlay?.kind === "permission") await app.evaluate((_e, id) => globalThis.__cairnAct({ type: "permission", id, allow: true }), overlay.id);
+    const first = await Promise.race([gum, sleep(15000).then(() => "timeout")]);
+    const after = await page.evaluate(async () => ({
+      camera: (await navigator.permissions.query({ name: "camera" })).state,
+      microphone: (await navigator.permissions.query({ name: "microphone" })).state,
+      devices: (await navigator.mediaDevices.enumerateDevices()).map((d) => `${d.kind}:${d.label ? "labelled" : "blank"}`),
+    }));
+    const overlayAgain = await app.evaluate(() => globalThis.__cairnState().overlay);
+    return { prompt: overlay?.permission, first, after, promptedAgain: overlayAgain };
+  },
   async media(page, app) {
     // Asks for the camera from a real https origin and checks Cairn's own prompt appears, then denies it.
     await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
