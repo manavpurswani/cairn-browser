@@ -4,7 +4,7 @@ Cairn is a calm, local-only browser. Its whole shape (layout, behaviour, theme) 
 
 **macOS (Apple Silicon)**
 
-1. Download `Cairn-<version>-arm64.dmg` below and drag Cairn to Applications.
+1. Download `Cairn-mac-arm64.dmg` below and drag Cairn to Applications.
 2. Open it. macOS will say it can't verify the developer, because this preview isn't signed with an Apple Developer ID yet.
 3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Cairn. You only do this once.
 
