@@ -1,10 +1,9 @@
 import { m, useReducedMotion } from "framer-motion";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { AdsDemo, HeroDemo, HistoryDemo, ImportDemo, PreviewDemo, SplitDemo } from "./demos";
 import { PausedContext } from "./loop";
+import { Exploded } from "./exploded";
 import { useSectionLink } from "./smooth-scroll";
 
 const REPO = "manavpurswani/cairn-browser";
@@ -85,54 +84,6 @@ function Feature({ title, body, hue, tag, demo, flip }: { title: string; body: s
   );
 }
 
-function Exploded() {
-  const section = useRef<HTMLElement>(null);
-  const reduced = useReducedMotion();
-  useEffect(() => {
-    if (reduced || !section.current) return;
-    gsap.registerPlugin(ScrollTrigger);
-    const ctx = gsap.context(() => {
-      const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: section.current, start: "top top", end: "+=140%", scrub: 0.4, pin: ".x-pin" } });
-      tl.fromTo(".x-stack", { rotateX: 0, rotateZ: 0, scale: 1 }, { rotateX: 52, rotateZ: -28, scale: 0.84, duration: 1 }, 0);
-      for (const [sel, z] of [[".x-plate", 0], [".x-side", 70], [".x-pages", 140], [".x-preview", 240]] as const) tl.fromTo(sel, { z: 0 }, { z, duration: 1 }, 0);
-      gsap.utils.toArray<HTMLElement>(".x-legend li").forEach((li, i) => tl.fromTo(li, { opacity: 0.45 }, { opacity: 1, duration: 0.25 }, 0.2 + i * 0.2));
-    }, section);
-    return () => ctx.revert();
-  }, [reduced]);
-  const legend: [string, string][] = [
-    ['"layout": { "sidebar": "left" }', "The sidebar: spaces, pinned tabs, folders and favorites."],
-    ['"behavior": { "blockAds": true }', "Every page, with ads and trackers already gone."],
-    ['"sites": [{ "match": "…", "zoom": 1.2 }]', "Per-site tweaks: zoom, styling, ads on or off."],
-    ['"theme": { "accent": "#d4573b" }', "The frame around it all: colour, corners and density."],
-  ];
-  return (
-    <section ref={section} className="overflow-x-clip bg-surface py-24" aria-labelledby="x-title">
-      <div className="x-pin wrap grid min-h-[80vh] items-center gap-12 md:grid-cols-[5fr_7fr]">
-        <div>
-          <h2 id="x-title" className="text-[34px] md:text-[46px]">Take it apart.</h2>
-          <p className="mt-4 max-w-[30em] text-ink-2">Every layer of the window is set by a line of your Setup file. Change the line, and the browser follows.</p>
-          <ol className="x-legend mt-7 grid list-none gap-3 p-0">
-            {legend.map(([code, text]) => (
-              <li key={code} className="grid gap-0.5 rounded-xl bg-bg px-4 py-3 ring-1 ring-line">
-                <code className="font-mono text-[13.5px] text-accent-ink">{code}</code>
-                <span className="text-[15px] text-ink-2">{text}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <div className="-order-1 grid min-h-[300px] place-items-center [perspective:1800px] md:order-none" aria-hidden>
-          <div className="x-stack relative aspect-[2556/1637] w-full [transform:rotateX(52deg)_rotateZ(-28deg)_scale(0.84)] [transform-style:preserve-3d]">
-            <div className="x-plate absolute inset-0 rounded-xl bg-[#2a3038] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.5)]" />
-            <img className="x-side absolute top-0 left-0 h-full w-[20.5%] rounded-xl object-cover [transform:translateZ(70px)]" src="img/layer-sidebar.jpg" width={352} height={1100} alt="" />
-            <img className="x-pages absolute top-[0.9%] left-[20.6%] h-[98.1%] w-[78.8%] rounded-xl object-cover [transform:translateZ(140px)]" src="img/layer-pages.jpg" width={1400} height={1116} alt="" />
-            <img className="x-preview absolute top-[9%] left-[33%] w-[54%] rounded-xl shadow-[0_30px_60px_-20px_rgb(0_0_0/0.45)] [transform:translateZ(240px)]" src="img/layer-preview.jpg" width={1100} height={897} alt="" />
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export function App() {
   const dl = useDownload();
   const sectionLink = useSectionLink();
@@ -159,7 +110,7 @@ export function App() {
             </h1>
             <p className="mt-6 max-w-[33em] text-[19px] text-ink-2">A calm browser with spaces, split view and ad blocking built in. How it looks and behaves lives in a Setup file on your computer, and changes the moment you save it.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href={dl.href} className="press inline-flex h-12 items-center rounded-xl bg-accent px-6 font-semibold text-on-accent no-underline hover:brightness-105">{dl.label}</a>
+              <a href={dl.href} className="press inline-flex h-12 items-center rounded-xl bg-accent-fill px-6 font-semibold text-on-accent no-underline hover:brightness-105">{dl.label}</a>
               <a href={GITHUB} className="press inline-flex h-12 items-center rounded-xl bg-ink/8 px-6 font-semibold text-ink no-underline hover:bg-ink/12">View the source</a>
             </div>
             <p className="mt-4 text-[14px] text-ink-2">{dl.note}</p>
@@ -233,7 +184,7 @@ export function App() {
               <h2 id="install-title" className="text-[34px] md:text-[46px]">Installing on a Mac</h2>
               <p className="mt-4 text-ink-2">This preview isn't signed yet, so macOS asks once before opening it.</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <a href={dl.href} className="press inline-flex h-12 items-center rounded-xl bg-accent px-6 font-semibold text-on-accent no-underline hover:brightness-105">{dl.label}</a>
+                <a href={dl.href} className="press inline-flex h-12 items-center rounded-xl bg-accent-fill px-6 font-semibold text-on-accent no-underline hover:brightness-105">{dl.label}</a>
               </div>
             </div>
             <ol className="grid list-none gap-4 p-0 [counter-reset:s]">

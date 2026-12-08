@@ -14,10 +14,12 @@
   --chrome: #e2e5e9;
   --ink: #1a1d21;
   --ink-2: #545b66;
-  --ink-3: #7d848f;
+  --ink-3: #656c76;
   --line: color-mix(in srgb, var(--ink) 12%, transparent);
   --accent: #d4573b;
   --on-accent: #ffffff;
+  /* Button fill: the accent a touch deeper, so white text on it passes WCAG AA (4.97:1). */
+  --accent-fill: color-mix(in srgb, var(--accent) 88%, #000);
   --accent-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
   --mark: color-mix(in srgb, var(--accent) 30%, var(--bg));
   --page: #ffffff;
@@ -31,7 +33,7 @@
     --chrome: #23272e;
     --ink: #eef0f2;
     --ink-2: #9aa1ab;
-    --ink-3: #737a85;
+    --ink-3: #848b96;
     --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--ink));
     --mark: color-mix(in srgb, var(--accent) 38%, var(--bg));
     --page: #f3f5f7;
@@ -51,6 +53,7 @@
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
+  --color-accent-fill: var(--accent-fill);
   --color-accent-ink: var(--accent-ink);
   --color-page: var(--page);
   --color-page-ink: var(--page-ink);
@@ -60,13 +63,14 @@
 @layer base {
   html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
   body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 17px; line-height: 1.6; overflow-x: hidden; }
-  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.08; margin: 0; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.08; margin: 0; text-wrap: balance; }
+  p, li { text-wrap: pretty; }
   a { color: var(--accent-ink); }
 }
 .wrap { width: min(1180px, 100% - 32px); margin-inline: auto; }
 
 /* A tinted pair: pale ground and dark ink of one hue, derived from the theme so it works in dark mode. */
-.tint { background: color-mix(in srgb, var(--hue) 13%, var(--surface)); color: color-mix(in srgb, var(--hue) 72%, var(--ink)); }
+.tint { background: color-mix(in srgb, var(--hue) 13%, var(--surface)); color: color-mix(in srgb, var(--hue) 58%, var(--ink)); }
 
 /* Hand-drawn marker swipe behind a phrase. Resting state is the finished mark; the keyframes only define `from`. */
 .swipe { position: relative; white-space: nowrap; isolation: isolate; }

@@ -93,7 +93,7 @@ export function HeroDemo() {
           <m.div layout transition={quick} className="min-w-0 flex-1 p-1">
             <Page title="Spending plan, December" lines={6}>
               <div className="mt-4 flex gap-2">
-                <span className="rounded-md px-3 py-1.5 text-[12px] font-semibold text-white" style={{ background: accent }}>
+                <span className="rounded-md px-3 py-1.5 text-[12px] font-semibold text-white" style={{ background: `color-mix(in srgb, ${accent} 88%, #000)` }}>
                   Share
                 </span>
                 <span className="rounded-md bg-page-ink/8 px-3 py-1.5 text-[12px]">Export</span>
@@ -185,7 +185,7 @@ export function PreviewDemo() {
             <m.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={quick} className="absolute inset-x-[16%] top-[12%] overflow-hidden rounded-xl bg-surface shadow-2xl ring-1 ring-line">
               <div className="flex h-9 items-center gap-2 border-b border-line px-3 text-[12px]">
                 <span className="min-w-0 flex-1 truncate font-semibold">Concert tickets</span>
-                <m.span className="rounded-md bg-accent px-2 py-1 text-[11px] font-semibold text-on-accent" animate={{ scale: step === 2 ? 0.94 : 1 }} transition={{ duration: 0.12 }}>
+                <m.span className="rounded-md bg-accent-fill px-2 py-1 text-[11px] font-semibold text-on-accent" animate={{ scale: step === 2 ? 0.94 : 1 }} transition={{ duration: 0.12 }}>
                   Open as tab
                 </m.span>
               </div>
@@ -270,7 +270,7 @@ export function HistoryDemo() {
           </div>
           <div className="h-[92px] p-1.5">
             {HITS.map(([t, host, when], i) => (
-              <m.div key={t} initial={false} animate={{ opacity: step === 2 ? 1 : 0, y: step === 2 ? 0 : 4 }} transition={{ ...quick, delay: step === 2 ? i * 0.06 : 0 }} className={`flex h-10 items-center gap-2 rounded-lg px-2 text-[12.5px] ${i === 0 ? "bg-accent text-on-accent" : ""}`}>
+              <m.div key={t} initial={false} animate={{ opacity: step === 2 ? 1 : 0, y: step === 2 ? 0 : 4 }} transition={{ ...quick, delay: step === 2 ? i * 0.06 : 0 }} className={`flex h-10 items-center gap-2 rounded-lg px-2 text-[12.5px] ${i === 0 ? "bg-accent-fill text-on-accent" : ""}`}>
                 <svg aria-hidden viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="8" cy="8" r="6.2" /><path d="M8 4.6V8l2.3 1.5" strokeLinecap="round" /></svg>
                 <span className="min-w-0 flex-1 truncate">{t}</span>
                 <span className={`shrink-0 text-[11px] ${i === 0 ? "opacity-80" : "text-ink-3"}`}>
@@ -307,7 +307,7 @@ export function ImportDemo() {
           {["Bookmarks", "History"].map((label, i) => (
             <div key={label} className="flex items-center gap-2">
               <span className="relative grid size-4 place-items-center rounded bg-ink/10">
-                <m.span className="absolute inset-0 grid place-items-center rounded bg-accent text-[10px] text-on-accent" initial={false} animate={{ scale: step >= i + 1 ? 1 : 0.4, opacity: step >= i + 1 ? 1 : 0 }} transition={quick}>
+                <m.span className="absolute inset-0 grid place-items-center rounded bg-accent-fill text-[10px] text-on-accent" initial={false} animate={{ scale: step >= i + 1 ? 1 : 0.4, opacity: step >= i + 1 ? 1 : 0 }} transition={quick}>
                   ✓
                 </m.span>
               </span>
