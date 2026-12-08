@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archiveStale, emptyLibrary, LIBRARY_VERSION, readLibrary, removeItem } from "../src/shared/library";
+import { archiveStale, archiveTabs, emptyLibrary, LIBRARY_VERSION, persistable, readLibrary, removeItem } from "../src/shared/library";
 import type { Library } from "../src/shared/library";
 
 function lib(): Library {
@@ -53,5 +53,31 @@ describe("spaces with separate logins", () => {
     const lib = readLibrary(raw);
     expect(lib.spaces.find((s) => s.id === "a")?.isolated).toBe(true);
     expect(lib.spaces.find((s) => s.id === "b")).not.toHaveProperty("isolated");
+  });
+});
+
+describe("private spaces", () => {
+  it("are never written to disk, with everything in them", () => {
+    const lib = emptyLibrary();
+    lib.items.t1 = { id: "t1", kind: "tab", url: "https://a.site/", title: "A", lastActive: new Date().toISOString() };
+    lib.items.t2 = { id: "t2", kind: "tab", url: "https://secret.site/", title: "S", lastActive: new Date().toISOString() };
+    lib.items.f1 = { id: "f1", kind: "folder", name: "F", children: ["t3"], open: true };
+    lib.items.t3 = { id: "t3", kind: "tab", url: "https://inner.site/", title: "I", lastActive: new Date().toISOString() };
+    lib.spaces[0].today.push("t1");
+    lib.spaces.push({ id: "p", name: "Private", icon: "", tint: "#4a4744", pinned: ["f1"], today: ["t2"], private: true });
+    lib.activeSpaceId = "p";
+    const saved = persistable(lib);
+    expect(saved.spaces.map((s) => s.id)).toEqual([lib.spaces[0].id]);
+    expect(Object.keys(saved.items)).toEqual(["t1"]);
+    expect(saved.activeSpaceId).toBe(lib.spaces[0].id);
+    expect(readLibrary(JSON.parse(JSON.stringify({ ...lib, version: LIBRARY_VERSION }))).spaces.some((s) => s.private)).toBe(false);
+  });
+  it("are never archived", () => {
+    const lib = emptyLibrary();
+    lib.items.t2 = { id: "t2", kind: "tab", url: "https://secret.site/", title: "S", lastActive: new Date(0).toISOString() };
+    lib.spaces.push({ id: "p", name: "Private", icon: "", tint: "#4a4744", pinned: [], today: ["t2"], private: true });
+    expect(archiveStale(lib, 1, new Date())).toEqual([]);
+    archiveTabs(lib, new Date(), "p");
+    expect(lib.archive).toEqual([]);
   });
 });

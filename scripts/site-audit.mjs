@@ -150,6 +150,33 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async private(page, app) {
+    // A private space: no history, not on disk, its own in-memory cookies.
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => (document.cookie = "who=default; max-age=3600; path=/"));
+    await act({ type: "privateSpace" });
+    await act({ type: "closeOverlay" });
+    const before = new Set(app.windows());
+    await act({ type: "open", input: "https://example.com/?private", where: "new" });
+    let tab;
+    for (let i = 0; i < 40 && !tab; i++) {
+      tab = app.windows().find((w) => !before.has(w) && w.url().includes("?private"));
+      if (!tab) await sleep(250);
+    }
+    await tab.waitForLoadState("domcontentloaded");
+    await sleep(1000);
+    const privateSees = await tab.evaluate(() => document.cookie);
+    await act({ type: "query", query: "?private" });
+    await sleep(300);
+    const historyHits = (await state()).history.length;
+    await sleep(800); // debounced library write
+    const { readFileSync } = await import("node:fs");
+    const onDisk = readFileSync(join(profile, "library.json"), "utf8");
+    const s = await state();
+    return { privateSees: privateSees || "(nothing)", historyHits, privateOnDisk: onDisk.includes("?private") || onDisk.includes('"private":true'), spaceInMemory: s.library.spaces.some((x) => x.private) };
+  },
   async isolation(page, app) {
     // A space with separate logins must not see the default space's cookies, and vice versa.
     const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);

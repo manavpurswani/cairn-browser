@@ -39,6 +39,8 @@ export interface Space {
   today: string[];
   /** Separate logins: this space keeps its own cookies and storage. */
   isolated?: boolean;
+  /** Private: kept in memory only. Never written to disk, archived or remembered in history. */
+  private?: boolean;
 }
 
 export interface ArchivedTab {
@@ -122,6 +124,7 @@ export function archiveStale(lib: Library, hours: number, now: Date, keep: Set<s
   const cutoff = now.getTime() - hours * 3_600_000;
   const archived: string[] = [];
   for (const space of lib.spaces) {
+    if (space.private) continue;
     for (const id of [...space.today]) {
       const item = lib.items[id];
       if (!isTab(item) || keep.has(id)) continue;
@@ -144,7 +147,7 @@ export function archiveTabs(lib: Library, now: Date, spaceId?: string): string[]
     if (spaceId && space.id !== spaceId) continue;
     for (const id of space.today) {
       const item = lib.items[id];
-      if (isTab(item)) lib.archive.unshift({ url: item.url, title: item.title, spaceName: space.name, archivedAt: now.toISOString() });
+      if (isTab(item) && !space.private) lib.archive.unshift({ url: item.url, title: item.title, spaceName: space.name, archivedAt: now.toISOString() });
       delete lib.items[id];
       archived.push(id);
     }
@@ -152,6 +155,28 @@ export function archiveTabs(lib: Library, now: Date, spaceId?: string): string[]
   }
   lib.archive = lib.archive.slice(0, 2000);
   return archived;
+}
+
+/** The library as written to disk: private spaces and everything in them left out. */
+export function persistable(lib: Library): Library {
+  const hidden = lib.spaces.filter((s) => s.private);
+  if (!hidden.length) return lib;
+  const drop = new Set<string>();
+  const walk = (ids: string[]) => {
+    for (const id of ids) {
+      drop.add(id);
+      const item = lib.items[id];
+      if (item?.kind === "folder") walk(item.children);
+    }
+  };
+  for (const s of hidden) walk([...s.pinned, ...s.today]);
+  const spaces = lib.spaces.filter((s) => !s.private);
+  return {
+    ...lib,
+    spaces,
+    items: Object.fromEntries(Object.entries(lib.items).filter(([id]) => !drop.has(id))),
+    activeSpaceId: spaces.some((s) => s.id === lib.activeSpaceId) ? lib.activeSpaceId : (spaces[0]?.id ?? lib.activeSpaceId),
+  };
 }
 
 /** Reads a library from disk; anything unusable becomes a fresh library rather than a crash. */
@@ -165,7 +190,7 @@ export function readLibrary(raw: unknown): Library {
   }
   const known = (ids: unknown) => (Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id in items) : []);
   const spaces = r.spaces
-    .filter((s) => s && typeof s.id === "string")
+    .filter((s) => s && typeof s.id === "string" && s.private !== true)
     .map((s) => ({ id: s.id, name: String(s.name ?? "Space"), icon: String(s.icon ?? ""), tint: /^#[0-9a-f]{6}$/i.test(s.tint) ? s.tint : SPACE_TINTS[0], pinned: known(s.pinned), today: known(s.today), ...(s.isolated === true ? { isolated: true } : {}) }));
   if (spaces.length === 0) return emptyLibrary();
   for (const item of Object.values(items)) if (item.kind === "folder") item.children = known(item.children);

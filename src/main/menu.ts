@@ -35,6 +35,7 @@ export function buildMenu(c: Cairn): void {
       label: t("menu.file"),
       submenu: [
         { label: t("menu.newTab"), accelerator: "CmdOrCtrl+T", click: () => c.newTab() },
+        { label: t("menu.newPrivate"), accelerator: "CmdOrCtrl+Shift+N", click: () => c.openPrivate() },
         { label: t("menu.openLocation"), accelerator: "CmdOrCtrl+L", click: () => c.focusAddressOrCommand() },
         { label: t("menu.reopen"), accelerator: "CmdOrCtrl+Shift+T", click: () => c.reopenClosed() },
         { type: "separator" },

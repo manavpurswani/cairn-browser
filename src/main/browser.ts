@@ -14,7 +14,7 @@ import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { arcFolder, arcStatus, backupArc, readArc, readArcMarkdown } from "./arc-files";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
-import { activeSpace, archiveStale, archiveTabs, isTab, locate, newId, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
+import { activeSpace, archiveStale, archiveTabs, isTab, locate, newId, persistable, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
 import type { Library, Space, TabItem } from "../shared/library";
 import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetup } from "../shared/setup";
 import type { Setup, SetupProblem } from "../shared/setup";
@@ -36,6 +36,8 @@ const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, 
 const MAX_LIVE_TABS = 16;
 const DEFAULT_PARTITION = "persist:cairn";
 const spacePartition = (spaceId: string) => `persist:cairn-space-${spaceId}`;
+/** No "persist:" prefix: Electron keeps this session in memory only. */
+const PRIVATE_PARTITION = "cairn-private";
 const ASK = new Set(["media", "geolocation", "notifications", "clipboard-read", "midi", "midiSysex", "idle-detection", "speaker-selection"]);
 const ALWAYS = new Set(["fullscreen", "clipboard-sanitized-write", "pointerLock", "keyboardLock"]);
 
@@ -252,7 +254,7 @@ export class Cairn {
   }
 
   private saveLibrary(): void {
-    this.libraryWriter.write(JSON.stringify(this.library));
+    this.libraryWriter.write(JSON.stringify(persistable(this.library)));
     this.emit();
   }
 
@@ -453,7 +455,7 @@ export class Cairn {
       const item = this.tab(id);
       const url = wc.getURL();
       update({ url, canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward() });
-      if (this.setup.behavior.history) this.history.visit(url, wc.getTitle());
+      if (this.remembers(id)) this.history.visit(url, wc.getTitle());
       this.syncNotice(id, url);
       // Today tabs follow you around; pinned tabs and favorites keep the address you pinned.
       const where = locate(this.library, id);
@@ -464,7 +466,7 @@ export class Cairn {
     };
     wc.on("page-title-updated", (_e, title) => {
       update({ title });
-      if (this.setup.behavior.history) this.history.title(wc.getURL(), title);
+      if (this.remembers(id)) this.history.title(wc.getURL(), title);
       const item = this.tab(id);
       const where = locate(this.library, id);
       if (item && where?.zone === "today") {
@@ -727,6 +729,7 @@ export class Cairn {
 
   /** Arc's "Clear": today's tabs in this space go to the archive. */
   private clearToday(): void {
+    // Private spaces' tabs are dropped, never archived (archiveTabs skips writing them).
     for (const id of archiveTabs(this.library, new Date(), this.library.activeSpaceId)) this.unload(id);
     if (this.activeTabId && !this.library.items[this.activeTabId]) this.activeTabId = null;
     this.layout();
@@ -746,6 +749,8 @@ export class Cairn {
     const item = this.library.items[id];
     if (!where || !item) return;
     if (to !== "pinned" && item.kind === "folder") return;
+    // Favorites are saved to disk; a private tab can't become one.
+    if (to === "favorites" && where.space?.private) return;
     if (folderId) {
       const folder = this.library.items[folderId];
       if (folder?.kind !== "folder" || folderId === id) return;
@@ -830,7 +835,24 @@ export class Cairn {
   /** Tabs in a space with separate logins use that space's own partition; favorites and others share the default. */
   private partitionFor(tabId: string): string {
     const space = locate(this.library, tabId)?.space;
+    if (space?.private) return PRIVATE_PARTITION;
     return space?.isolated ? spacePartition(space.id) : DEFAULT_PARTITION;
+  }
+
+  /** History is on, and this tab isn't in a private space. */
+  private remembers(tabId: string): boolean {
+    return this.setup.behavior.history && !locate(this.library, tabId)?.space?.private;
+  }
+
+  /** ⇧⌘N: the private space, made on first use. */
+  openPrivate(): void {
+    let space = this.library.spaces.find((s) => s.private);
+    if (!space) {
+      space = { id: newId("space"), name: this.t("space.private"), icon: "", tint: "#4a4744", pinned: [], today: [], private: true };
+      this.library.spaces.push(space);
+    }
+    this.switchSpace(space.id);
+    this.openCommand("new");
   }
 
   private sessionFor(partition: string): Session {
@@ -1037,6 +1059,7 @@ export class Cairn {
         this.library.spaces = this.library.spaces.filter((s) => s.id !== a.id);
         // A space with separate logins takes its cookies and storage with it.
         if (space.isolated) void session.fromPartition(spacePartition(space.id)).clearStorageData().catch(() => undefined);
+        if (space.private) void session.fromPartition(PRIVATE_PARTITION).clearStorageData().catch(() => undefined);
         if (this.library.activeSpaceId === a.id) this.switchSpace(this.library.spaces[0].id);
         this.saveLibrary();
         break;
@@ -1198,6 +1221,10 @@ export class Cairn {
         this.activeContents()?.reload();
         return { ok: true, message: this.t("site.cleared") };
       }
+      case "privateSpace":
+        this.hideOverlay();
+        this.openPrivate();
+        break;
       case "clearDownloads":
         this.downloads = this.downloads.filter((d) => d.state === "progressing");
         this.emit();
@@ -1290,7 +1317,7 @@ export class Cairn {
       this.prefs.window = this.win.getBounds();
     }
     if (!this.setup.behavior.restoreSession) archiveTabs(this.library, new Date());
-    this.libraryWriter.write(JSON.stringify(this.library));
+    this.libraryWriter.write(JSON.stringify(persistable(this.library)));
     this.libraryWriter.flush();
     this.prefsWriter.write(JSON.stringify(this.prefs, null, 2));
     this.prefsWriter.flush();

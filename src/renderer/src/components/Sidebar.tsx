@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -256,13 +256,14 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         <m.div key={space.id} initial={animateSwitch ? { x: direction.current * 28 } : false} animate={{ x: 0 }} transition={{ duration: 0.2, ease: "easeOut" }}>
           <div className="row mt-1 flex items-center gap-1.5 px-2">
             <button type="button" onClick={() => setEditing(space)} className="no-drag flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] text-left font-semibold text-ink-2 hover:text-ink" aria-label={t("space.edit")}>
-              {space.icon && <span aria-hidden>{space.icon}</span>}
+              {space.private ? <EyeOff size={14} aria-hidden className="shrink-0" /> : space.icon && <span aria-hidden>{space.icon}</span>}
               <span className="truncate">{space.name}</span>
             </button>
             <IconButton label={t("sidebar.newFolder")} onClick={() => void act({ type: "newFolder" }).then((r) => r.message && setRenaming(r.message))}>
               <FolderPlus size={14} />
             </IconButton>
           </div>
+          {space.private && <p className="px-2 pb-1 text-[11.5px] leading-snug text-ink-3">{t("space.privateHint")}</p>}
 
           <ul onDragOver={(e) => {
             if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.pinned.length) return;

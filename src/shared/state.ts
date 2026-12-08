@@ -111,6 +111,7 @@ export type Action =
   | { type: "arcPasswords"; op: "copy" | "openArc" }
   | { type: "download"; id: number; op: "open" | "reveal" | "cancel" }
   | { type: "clearDownloads" }
+  | { type: "privateSpace" }
   | { type: "resetPermission"; key: string }
   | { type: "clearSiteData"; origin: string }
   | { type: "lang"; lang: Lang }

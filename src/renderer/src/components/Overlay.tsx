@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { Archive, ArrowRight, ChevronDown, ChevronUp, Clock, Globe, KeyRound, Search, Settings2, Sparkles, X } from "lucide-react";
+import { Archive, ArrowRight, ChevronDown, ChevronUp, Clock, EyeOff, Globe, KeyRound, Search, Settings2, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isTab } from "../../../shared/library";
@@ -111,6 +111,7 @@ function CommandBar() {
       { key: "command.action.settings", icon: <Settings2 size={15} />, run: () => void act({ type: "view", view: "settings" }) },
       { key: "command.action.compact", icon: <Sparkles size={15} />, run: () => void act({ type: "setSetup", path: "layout.compact", value: !state.setup.layout.compact }).then(() => act({ type: "closeOverlay" })) },
       { key: "command.action.clearToday", icon: <Archive size={15} />, run: () => void act({ type: "clearToday" }) },
+      { key: "menu.newPrivate", icon: <EyeOff size={15} />, run: () => void act({ type: "privateSpace" }) },
       { key: "command.action.importArc", icon: <ArrowRight size={15} />, run: () => void act({ type: "view", view: "settings" }) },
     ];
     for (const a of actions) {
