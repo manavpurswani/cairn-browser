@@ -12,6 +12,8 @@ export interface LiveTab {
   canGoForward: boolean;
   audible: boolean;
   muted: boolean;
+  /** The page's process died; Cairn shows its own "stopped working" page instead. */
+  crashed?: boolean;
 }
 
 export interface DownloadInfo {

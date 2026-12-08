@@ -338,7 +338,7 @@ export class Cairn {
     for (const [id, view] of this.views) {
       const attached = this.win.contentView.children.includes(view);
       const pane = pair ? pair.indexOf(id) : -1;
-      if (showTab && (pane >= 0 || id === this.activeTabId)) {
+      if (showTab && (pane >= 0 || id === this.activeTabId) && !this.live[id]?.crashed) {
         if (!attached) this.win.contentView.addChildView(view, 0);
         view.setBounds(pane >= 0 ? this.paneBounds(pane as 0 | 1) : this.contentBounds());
         view.setBorderRadius(this.fullscreen ? 0 : RADIUS[this.setup.theme.radius]);
@@ -609,7 +609,11 @@ export class Cairn {
       this.fullscreen = false;
       this.layout();
     });
-    wc.on("render-process-gone", () => update({ loading: false, title: this.live[id]?.title ?? "" }));
+    wc.on("render-process-gone", (_e, details) => {
+      if (details.reason === "clean-exit") return;
+      update({ loading: false, audible: false, crashed: true });
+      this.layout();
+    });
     wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
     wc.on("will-navigate", (e) => this.guardScheme(e, e.url));
     wc.on("will-frame-navigate", (e) => {
@@ -1180,7 +1184,18 @@ export class Cairn {
         if (!wc) break;
         if (a.op === "back" && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
         if (a.op === "forward" && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
-        if (a.op === "reload") wc.reload();
+        if (a.op === "reload") {
+          const id = this.activeTabId;
+          const live = id ? this.live[id] : undefined;
+          if (id && live?.crashed) {
+            // A crashed page can't be revived in place: replace it with a fresh one at the same address.
+            const url = live.url;
+            this.unload(id);
+            const view = this.ensureView(id);
+            if (view && url && url !== this.tab(id)?.url) void view.webContents.loadURL(url).catch(() => undefined);
+            this.layout();
+          } else wc.reload();
+        }
         if (a.op === "stop") wc.stop();
         break;
       }

@@ -150,6 +150,21 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async crash(page, app) {
+    // Kill the page's process: Cairn shows its own page with Reload, and Reload brings the page back.
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => w.getURL().startsWith("https://example.com"))?.forcefullyCrashRenderer());
+    await sleep(1200);
+    const id = (await state()).activeTabId;
+    const crashed = (await state()).live[id]?.crashed;
+    const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
+    await chrome.screenshot({ path: join(shots, "crashed.png") });
+    await chrome.click("main button:has-text(\"Reload\")");
+    await sleep(2500);
+    const after = (await state()).live[id];
+    return { crashed, afterReload: { crashed: after?.crashed ?? false, title: after?.title } };
+  },
   async pip(page, app) {
     // A video with sound pops out when you switch tabs, comes back when you return; mute toggles.
     const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
