@@ -19,6 +19,7 @@ Cairn is a calm, local-only browser. Its whole shape (layout, behaviour, theme) 
 - Ads and trackers blocked (Ghostery's open-source engine and lists), with a per-site switch.
 - Split view, link previews from other apps, separate logins per space, a private space (⇧⌘N), reader mode (⌥⌘R), picture-in-picture, a downloads list and site settings.
 - Spotify and most protected video play, using the Widevine module Google provides to browsers. Cairn downloads it the first time you open it.
+- When a newer version is out, the sidebar says so and links to the download. Preview builds can't update themselves yet. You can turn the check off in Settings.
 
 ### Switching browsers
 

@@ -88,11 +88,14 @@ export interface AppState {
   /** History matches for the command bar's current query. */
   history: { url: string; title: string; lastVisit: number }[];
   version: string;
+  /** A newer release than this one, when the update check found one and it wasn't dismissed. */
+  update: { version: string; url: string } | null;
 }
 
 export type Action =
   | { type: "open"; input: string; where: "current" | "new" }
   | { type: "newTab" }
+  | { type: "dismissUpdate" }
   | { type: "activate"; id: string }
   | { type: "close"; id: string }
   | { type: "pin"; id: string }

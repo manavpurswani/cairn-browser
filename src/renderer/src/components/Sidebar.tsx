@@ -324,6 +324,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         </m.div>
       </div>
 
+      <UpdateNotice />
       <SpaceSwitcher onSwitch={() => (switchedByClick.current = Date.now())} onNew={() => setEditing("new")} />
 
       {menu && <TabMenu id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
@@ -359,6 +360,25 @@ function RenameInput({ value, onDone }: { value: string; onDone: (name: string |
       }}
       className="h-6 min-w-0 flex-1 rounded-[5px] bg-surface px-1.5 outline-none ring-2 ring-accent"
     />
+  );
+}
+
+/** A newer release is out. Preview builds can't update themselves, so this links to the download. */
+function UpdateNotice() {
+  const { update } = useApp();
+  const t = useT();
+  if (!update) return null;
+  return (
+    <div className="mx-2 mb-2 flex items-center gap-2 rounded-[8px] bg-surface px-2.5 py-2 text-[12.5px] ring-1 ring-line" role="status">
+      <ArrowDownToLine size={14} className="shrink-0 text-accent" aria-hidden />
+      <span className="min-w-0 flex-1 truncate font-medium text-ink">{t("update.available", { version: update.version })}</span>
+      <button type="button" className="press shrink-0 font-semibold text-accent hover:underline" onClick={() => void act({ type: "open", input: update.url, where: "new" })}>
+        {t("update.download")}
+      </button>
+      <IconButton label={t("update.dismiss")} onClick={() => void act({ type: "dismissUpdate" })}>
+        <X size={13} />
+      </IconButton>
+    </div>
   );
 }
 

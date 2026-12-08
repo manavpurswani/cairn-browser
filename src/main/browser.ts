@@ -28,6 +28,8 @@ import { isPasskeyStep } from "../shared/passkey";
 import { AdBlock } from "./adblock";
 import { extractArticle, readerHtml } from "./reader";
 import { History } from "./history";
+import { checkForUpdate } from "./updates";
+import type { UpdateInfo } from "./updates";
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
 
@@ -132,6 +134,7 @@ export class Cairn {
     this.adblock = new AdBlock(this.tabSession, join(app.getPath("userData"), "adblock-engine.bin"));
     this.history = new History(join(app.getPath("userData"), "history.sqlite"));
     this.applyAdBlock();
+    this.scheduleUpdateChecks();
 
     const bounds = this.prefs.window;
     this.win = new BrowserWindow({
@@ -259,7 +262,28 @@ export class Cairn {
       history: this.historyHits.map(({ url, title, lastVisit }) => ({ url, title, lastVisit })),
       downloads: this.downloads.map(({ id, name, received, total, state }) => ({ id, name, received, total, state })),
       version: app.getVersion(),
+      update: this.update && this.setup.behavior.checkUpdates && this.update.version !== this.dismissedUpdate ? this.update : null,
     };
+  }
+
+  /* ---------- Update notice ---------- */
+
+  private update: UpdateInfo | null = null;
+  private dismissedUpdate: string | null = null;
+
+  /** Checks for a newer release shortly after launch and every 12 hours, while the Setup allows it. */
+  private scheduleUpdateChecks(): void {
+    if (process.env.CAIRN_SMOKE_TEST || !app.isPackaged) return;
+    const run = async () => {
+      if (!this.setup.behavior.checkUpdates) return;
+      const found = await checkForUpdate(app.getVersion());
+      if (found?.version !== this.update?.version) {
+        this.update = found;
+        this.emit();
+      }
+    };
+    setTimeout(() => void run(), 20_000).unref?.();
+    setInterval(() => void run(), 12 * 60 * 60 * 1000).unref?.();
   }
 
   private emit(): void {
@@ -1162,6 +1186,10 @@ export class Cairn {
       case "open":
         this.hideOverlay();
         this.openUrl(a.input, a.where);
+        break;
+      case "dismissUpdate":
+        this.dismissedUpdate = this.update?.version ?? null;
+        this.emit();
         break;
       case "newTab":
         this.newTab();

@@ -38,7 +38,7 @@ Arc is a trademark of The Browser Company. Cairn is an independent project, not 
   "name": "Classic",
   "basedOn": "classic",
   "layout": { "sidebar": "left", "compact": false, "favorites": "grid", "address": "sidebar", "spaceSwitcher": "icons" },
-  "behavior": { "archiveAfterHours": 12, "newTab": "command-bar", "restoreSession": true, "searchSuggestions": false, "blockAds": true, "history": true, "autoPip": true },
+  "behavior": { "archiveAfterHours": 12, "newTab": "command-bar", "restoreSession": true, "searchSuggestions": false, "blockAds": true, "history": true, "autoPip": true, "checkUpdates": true },
   "theme": { "mode": "system", "accent": "#d4573b", "radius": "soft", "density": "comfortable", "font": "system" },
   "search": { "engine": "duckduckgo" },
   "sites": [{ "match": "youtube.com", "css": "#related { display: none; }" }, { "match": "example.com", "ads": false }]
@@ -60,6 +60,7 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 - Cairn connects to the sites you visit, and to your search engine when you search.
 - Search suggestions are **off** by default. When you turn them on, what you type goes to your search engine as you type.
 - It downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile.
+- Twice a day it asks GitHub for the number of the latest Cairn release, so it can tell you when a new one is out. Turn this off with `behavior.checkUpdates` or in Settings.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
 
 ## Keyboard
