@@ -11,9 +11,10 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "dist:mac": "electron-vite build && electron-builder --mac",
-    "dist:linux": "electron-vite build && electron-builder --linux",
-    "dist:win": "electron-vite build && electron-builder --win"
+    "electron:fetch": "node node_modules/electron/install.js",
+    "dist:mac": "npm run electron:fetch && electron-vite build && electron-builder --mac",
+    "dist:linux": "npm run electron:fetch && electron-vite build && electron-builder --linux",
+    "dist:win": "npm run electron:fetch && electron-vite build && electron-builder --win"
   },
   "engines": {
     "node": ">=22.12.0"
