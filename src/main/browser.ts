@@ -22,6 +22,8 @@ import type { Action, ActionResult, AppState, LiveTab, Overlay, Prefs } from "..
 import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
 import { AdBlock } from "./adblock";
+import { arcHistoryFiles, History } from "./history";
+import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
 
 const SIDEBAR_W = 264;
@@ -47,6 +49,8 @@ export class Cairn {
   /** Chrome extension APIs for tabs. Experimental: only with CAIRN_EXTENSIONS=1 until verified. */
   private extensions: ElectronChromeExtensions | null = null;
   private readonly adblock: AdBlock;
+  private readonly history: History;
+  private historyHits: HistoryHit[] = [];
   private readonly views = new Map<string, WebContentsView>();
   private readonly lru: string[] = [];
   private readonly insertedCss = new Map<string, string[]>();
@@ -96,6 +100,7 @@ export class Cairn {
     this.tabSession = session.fromPartition("persist:cairn");
     this.configureSession();
     this.adblock = new AdBlock(this.tabSession, join(app.getPath("userData"), "adblock-engine.bin"));
+    this.history = new History(join(app.getPath("userData"), "history.sqlite"));
     this.applyAdBlock();
 
     const bounds = this.prefs.window;
@@ -219,6 +224,7 @@ export class Cairn {
       prefs: this.prefs,
       find: this.findState,
       suggestions: this.suggestions,
+      history: this.historyHits.map(({ url, title, lastVisit }) => ({ url, title, lastVisit })),
       version: app.getVersion(),
     };
   }
@@ -349,6 +355,7 @@ export class Cairn {
     this.overlayState = null;
     this.findState = null;
     this.suggestions = [];
+    this.historyHits = [];
     if (this.overlayShown) {
       this.win.contentView.removeChildView(this.overlay);
       this.overlayShown = false;
@@ -430,6 +437,7 @@ export class Cairn {
       const item = this.tab(id);
       const url = wc.getURL();
       update({ url, canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward() });
+      if (this.setup.behavior.history) this.history.visit(url, wc.getTitle());
       this.syncNotice(id, url);
       // Today tabs follow you around; pinned tabs and favorites keep the address you pinned.
       const where = locate(this.library, id);
@@ -440,6 +448,7 @@ export class Cairn {
     };
     wc.on("page-title-updated", (_e, title) => {
       update({ title });
+      if (this.setup.behavior.history) this.history.title(wc.getURL(), title);
       const item = this.tab(id);
       const where = locate(this.library, id);
       if (item && where?.zone === "today") {
@@ -992,6 +1001,7 @@ export class Cairn {
         break;
       case "query":
         if (this.overlayState?.kind === "command") this.overlayState = { ...this.overlayState, query: a.query };
+        this.historyHits = this.setup.behavior.history ? this.history.search(a.query, 5) : [];
         void this.suggest(a.query);
         break;
       case "closeOverlay":
@@ -1095,6 +1105,18 @@ export class Cairn {
         this.view = "browser";
         this.layout();
         break;
+      case "clearHistory": {
+        const now = new Date();
+        const since = a.since === "all" ? 0 : a.since === "hour" ? now.getTime() - 3_600_000 : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const n = this.history.clear(since);
+        return { ok: true, message: this.t("history.cleared", { n }) };
+      }
+      case "importArcHistory": {
+        const dir = arcFolder();
+        const files = dir ? arcHistoryFiles(dir) : [];
+        if (!files.length) return { ok: false, message: this.t("import.arcHistoryNone") };
+        return { ok: true, message: this.t("import.arcHistoryDone", { n: this.history.importChromium(files) }) };
+      }
       case "clearArchive":
         this.library.archive = [];
         this.saveLibrary();

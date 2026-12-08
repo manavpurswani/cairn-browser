@@ -48,6 +48,8 @@ export interface Setup {
     searchSuggestions: boolean;
     /** Block ads and trackers. Site rules with "ads": false are let through. */
     blockAds: boolean;
+    /** Remember visited pages (on this computer only) so ⌘T can find them. */
+    history: boolean;
   };
   theme: {
     mode: "system" | "light" | "dark";
@@ -68,7 +70,7 @@ export interface Setup {
 const BASE: Omit<Setup, "name" | "basedOn"> = {
   setup: SETUP_VERSION,
   layout: { sidebar: "left", compact: false, favorites: "grid", address: "sidebar", spaceSwitcher: "icons" },
-  behavior: { archiveAfterHours: 12, newTab: "command-bar", restoreSession: true, searchSuggestions: false, blockAds: true },
+  behavior: { archiveAfterHours: 12, newTab: "command-bar", restoreSession: true, searchSuggestions: false, blockAds: true, history: true },
   theme: { mode: "system", accent: "#d4573b", radius: "soft", density: "comfortable", font: "system" },
   search: { engine: "duckduckgo" },
   sites: [],
@@ -125,7 +127,7 @@ const ENUMS: Record<string, readonly unknown[]> = {
   "theme.font": ["system", "rounded", "mono"],
   "search.engine": ["duckduckgo", "startpage", "brave", "google", "kagi", "ecosia", "custom"],
 };
-const BOOLS = ["layout.compact", "behavior.restoreSession", "behavior.searchSuggestions", "behavior.blockAds"];
+const BOOLS = ["layout.compact", "behavior.restoreSession", "behavior.searchSuggestions", "behavior.blockAds", "behavior.history"];
 
 /** A host pattern: letters, digits, dots and dashes, optionally starting with "*.". */
 const HOST_PATTERN = /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/i;

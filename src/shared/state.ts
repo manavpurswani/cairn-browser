@@ -54,6 +54,8 @@ export interface AppState {
   prefs: Prefs;
   find: { query: string; matches: number; active: number } | null;
   suggestions: string[];
+  /** History matches for the command bar's current query. */
+  history: { url: string; title: string; lastVisit: number }[];
   version: string;
 }
 
@@ -94,6 +96,8 @@ export type Action =
   | { type: "backupArc" }
   | { type: "reopenArchived"; index: number }
   | { type: "clearArchive" }
+  | { type: "clearHistory"; since: "hour" | "day" | "all" }
+  | { type: "importArcHistory" }
   | { type: "lang"; lang: Lang }
   | { type: "finishOnboarding"; preset: PresetId };
 

@@ -150,6 +150,20 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async history(page, app) {
+    // Records visits, searches them, imports Arc's history (read from a copy), clears a range.
+    // Reports counts only: never prints anyone's history.
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    const hits = async (q) => (await act({ type: "query", query: q }), await sleep(300), (await app.evaluate(() => globalThis.__cairnState().history)).length);
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    await sleep(800);
+    const visited = await hits("example domain");
+    const imported = await act({ type: "importArcHistory" });
+    const arcHits = await hits("google");
+    const clearedHour = await act({ type: "clearHistory", since: "hour" });
+    const afterClear = await hits("example domain");
+    return { visitedFound: visited, imported: imported.message?.replace(/\d+/, "N") + ` (ok=${imported.ok})`, importedCount: Number(imported.message?.match(/\d+/)?.[0] ?? 0), arcHitsForGoogle: arcHits, clearedHour: clearedHour.message, exampleAfterClear: afterClear };
+  },
   async adblock(page, app) {
     // Built-in blocker: on by default, a site rule with "ads": false lets a site through, and it can be turned off.
     const ad = () => page.evaluate(() => fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors" }).then(() => "loaded", () => "blocked"));

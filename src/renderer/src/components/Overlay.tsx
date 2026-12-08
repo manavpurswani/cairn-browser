@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { Archive, ArrowRight, ChevronDown, ChevronUp, Globe, KeyRound, Search, Settings2, Sparkles, X } from "lucide-react";
+import { Archive, ArrowRight, ChevronDown, ChevronUp, Clock, Globe, KeyRound, Search, Settings2, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { isTab } from "../../../shared/library";
@@ -94,6 +94,11 @@ function CommandBar() {
         hint: t("command.switch"),
         run: () => void act({ type: "activate", id: tab.id }),
       });
+    }
+    // History: pages you've been to that aren't open now.
+    const openUrls = new Set(tabs.map((tab) => state.live[tab.id]?.url ?? tab.url));
+    for (const h of state.history.filter((h) => !openUrls.has(h.url)).slice(0, 4)) {
+      out.push({ key: `h:${h.url}`, icon: <Clock size={15} className="opacity-60" />, label: h.title || hostOf(h.url), hint: hostOf(h.url), run: () => void act({ type: "open", input: h.url, where }) });
     }
     if (q) {
       state.library.archive

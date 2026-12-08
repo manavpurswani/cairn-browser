@@ -91,6 +91,9 @@ export function Settings() {
           <Field label={t("opt.behavior.searchSuggestions")} hint={t("opt.behavior.searchSuggestions.hint")}>
             <Toggle label={t("opt.behavior.searchSuggestions")} checked={setup.behavior.searchSuggestions} onChange={(v) => set("behavior.searchSuggestions", v)} />
           </Field>
+          <Field label={t("opt.behavior.history")} hint={t("opt.behavior.history.hint")}>
+            <Toggle label={t("opt.behavior.history")} checked={setup.behavior.history} onChange={(v) => set("behavior.history", v)} />
+          </Field>
           <Field label={t("opt.behavior.blockAds")} hint={t("opt.behavior.blockAds.hint")}>
             <Toggle label={t("opt.behavior.blockAds")} checked={setup.behavior.blockAds} onChange={(v) => set("behavior.blockAds", v)} />
           </Field>
@@ -129,6 +132,7 @@ export function Settings() {
 
         <SitesSection />
         <ImportSection />
+        <HistorySection />
         <ArchiveSection />
 
         <Section title={t("settings.language")}>
@@ -262,6 +266,25 @@ function ImportSection() {
         <div className="mt-3 flex flex-wrap gap-2">
           {arc?.found && <Button primary onClick={() => void act({ type: "importArc", source: "sidebar", backup }).then((r) => setMessage(r.message ?? ""))}>{t("onboard.arcImport")}</Button>}
           <Button onClick={() => void act({ type: "importArc", source: "markdown", backup: false }).then((r) => setMessage(r.message ?? ""))}>{t("onboard.arcMarkdown")}</Button>
+          {arc?.found && <Button onClick={() => void act({ type: "importArcHistory" }).then((r) => setMessage(r.message ?? ""))}>{t("import.arcHistory")}</Button>}
+        </div>
+        <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
+      </div>
+    </Section>
+  );
+}
+
+function HistorySection() {
+  const t = useT();
+  const [message, setMessage] = useState("");
+  const clear = (since: "hour" | "day" | "all") => void act({ type: "clearHistory", since }).then((r) => setMessage(r.message ?? ""));
+  return (
+    <Section title={t("settings.history")} hint={t("opt.behavior.history.hint")}>
+      <div className="py-3">
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => clear("hour")}>{t("history.clearHour")}</Button>
+          <Button onClick={() => clear("day")}>{t("history.clearDay")}</Button>
+          <Button onClick={() => clear("all")}>{t("history.clearAll")}</Button>
         </div>
         <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
       </div>
