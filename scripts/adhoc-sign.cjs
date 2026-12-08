@@ -1,13 +1,38 @@
-// Until Cairn has an Apple Developer ID, seal the whole app bundle with an
-// ad-hoc signature. Without this, a downloaded unsigned Electron app only has
-// the linker's signature on its main binary, and macOS reports it as "damaged"
-// with no way to open it. With it, macOS shows the normal "could not verify"
-// warning, which users can pass via System Settings → Privacy & Security → Open Anyway.
-// Skipped automatically when a real signing identity is configured (CSC_LINK).
+// afterPack: harden the Electron binary, then (on macOS, until Cairn has an Apple
+// Developer ID) seal the whole bundle with an ad-hoc signature.
+//
+// Fuses are flipped here rather than through electron-builder's `electronFuses`
+// option, because electron-builder flips those *after* afterPack, which would break
+// the ad-hoc seal made below. With a real signing identity (CSC_LINK), signing runs
+// after this hook, so the order is right either way.
+//
+// Ad-hoc seal: without it, a downloaded unsigned Electron app only has the linker's
+// signature on its main binary, and macOS reports it as "damaged" with no way to open
+// it. With it, macOS shows the normal "could not verify" warning, which users can pass
+// via System Settings → Privacy & Security → Open Anyway.
 const { execFileSync } = require('node:child_process')
 const path = require('node:path')
 
-exports.default = async function adhocSign(context) {
+/** What the shipped binary may do. See https://www.electronjs.org/docs/latest/tutorial/fuses */
+const FUSES = {
+  // Others can't run Cairn's binary as plain Node (and so borrow its camera, microphone or keychain access).
+  runAsNode: false,
+  // Cookies on disk are encrypted with a key kept in the OS keychain, as in Chrome.
+  enableCookieEncryption: true,
+  // No NODE_OPTIONS and no --inspect: nothing can inject code into the main process at launch.
+  enableNodeOptionsEnvironmentVariable: false,
+  enableNodeCliInspectArguments: false,
+  // The app's code is checked against the hash recorded at build time and only loaded from app.asar.
+  enableEmbeddedAsarIntegrityValidation: true,
+  onlyLoadAppFromAsar: true,
+  // Cairn's own UI is served from cairn://, so file:// gets no special powers.
+  grantFileProtocolExtraPrivileges: false,
+}
+
+exports.default = async function afterPack(context) {
+  await context.packager.addElectronFuses(context, await context.packager.generateFuseConfig(FUSES))
+  console.log('  • fuses set: no RunAsNode, no NODE_OPTIONS/--inspect, cookie encryption, asar integrity, no file:// privileges')
+
   if (context.electronPlatformName !== 'darwin') return
   if (process.env.CSC_LINK || process.env.CSC_NAME) return
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)

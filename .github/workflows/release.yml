@@ -5,14 +5,15 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+# Read-only by default; only the job that creates the draft release may write.
 permissions:
-  contents: write
+  contents: read
 jobs:
   mac:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -27,7 +28,19 @@ jobs:
         run: |
           codesign --verify --deep --strict --verbose=2 dist/mac-arm64/Cairn.app
           codesign -dv dist/mac-arm64/Cairn.app 2>&1 | grep -E 'Signature|Sealed'
-      - uses: actions/upload-artifact@v4
+      - name: Smoke test (the packaged app starts and its UI loads)
+        run: |
+          CAIRN_SMOKE_TEST=ui timeout 60 dist/mac-arm64/Cairn.app/Contents/MacOS/Cairn 2>&1 | tee smoke.txt
+          grep -q "CAIRN_READY cairn://app/index.html" smoke.txt
+      - name: Verify the hardening fuses
+        run: |
+          npx -y @electron/fuses@1.8.0 read --app dist/mac-arm64/Cairn.app | tee fuses.txt
+          grep -q "RunAsNode is Disabled" fuses.txt
+          grep -q "EnableCookieEncryption is Enabled" fuses.txt
+          grep -q "EnableNodeCliInspectArguments is Disabled" fuses.txt
+          grep -q "EnableEmbeddedAsarIntegrityValidation is Enabled" fuses.txt
+          grep -q "OnlyLoadAppFromAsar is Enabled" fuses.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cairn-mac
           path: |
@@ -38,8 +51,8 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -47,16 +60,12 @@ jobs:
       - run: npm test
       - name: Build AppImage and .deb
         run: npm run dist:linux -- --publish never
-      - name: Smoke test (starts and keeps running on a virtual display)
+      - name: Smoke test (the packaged app starts and its UI loads)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
-          set +e
-          CAIRN_USER_DATA="$RUNNER_TEMP/cairn-profile" timeout 25 xvfb-run -a dist/linux-unpacked/cairn --no-sandbox
-          code=$?
-          set -e
-          echo "exit code $code (124 means it was still running when the timeout stopped it)"
-          test "$code" = 124
-      - uses: actions/upload-artifact@v4
+          CAIRN_SMOKE_TEST=ui timeout 60 xvfb-run -a dist/linux-unpacked/cairn --no-sandbox 2>&1 | tee smoke.txt
+          grep -q "CAIRN_READY cairn://app/index.html" smoke.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cairn-linux
           path: |
@@ -68,9 +77,11 @@ jobs:
     if: github.ref_type == 'tag'
     needs: [mac, linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true

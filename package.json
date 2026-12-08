@@ -24,7 +24,6 @@
     "@ghostery/adblocker-electron": "2.20.3",
     "@mozilla/readability": "0.6.0",
     "electron-chrome-extensions": "4.10.0",
-    "electron-chrome-web-store": "0.13.0",
     "framer-motion": "14.14.0",
     "lucide-react": "1.84.0",
     "react": "19.3.1",
@@ -127,7 +126,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
-    "afterPack": "scripts/adhoc-sign.cjs"
+    "afterPack": "scripts/adhoc-sign.cjs",
+    "artifactName": "Cairn-${os}-${arch}.${ext}"
   },
   "homepage": "https://github.com/manavpurswani/cairn-browser"
 }

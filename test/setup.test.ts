@@ -97,3 +97,20 @@ describe("presets from earlier previews", () => {
     expect(readSetup({ setup: 1, name: "Mine", basedOn: "arc-like" }).setup.name).toBe("Mine");
   });
 });
+
+describe("site CSS can't load anything", () => {
+  it("drops CSS that fetches, keeps the rest of the rule", () => {
+    const { setup, problems } = readSetup({
+      setup: 1,
+      sites: [
+        { match: "a.com", css: 'input[value^="a"] { background: url(https://evil.example/a) }' },
+        { match: "b.com", css: "@import 'https://evil.example/x.css';", zoom: 1.2 },
+        { match: "c.com", css: "body { background: image-set('x.png' 1x) }" },
+        { match: "d.com", css: "body { background: u\\72l(x) }" },
+        { match: "e.com", css: "#related { display: none; }" },
+      ],
+    });
+    expect(setup.sites).toEqual([{ match: "b.com", zoom: 1.2 }, { match: "e.com", css: "#related { display: none; }" }]);
+    expect(problems.map((p) => p.path)).toEqual(["sites.0.css", "sites.1.css", "sites.2.css", "sites.3.css"]);
+  });
+});

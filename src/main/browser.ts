@@ -214,7 +214,7 @@ export class Cairn {
   private loadSurface(wc: WebContents, surface: "chrome" | "overlay"): void {
     const dev = process.env.ELECTRON_RENDERER_URL;
     if (dev) void wc.loadURL(`${dev}?surface=${surface}`);
-    else void wc.loadFile(join(__dirname, "../renderer/index.html"), { query: { surface } });
+    else void wc.loadURL(`cairn://app/index.html?surface=${surface}`);
   }
 
   /** The browser's own UI never navigates, never opens windows, never gets permissions. */
@@ -681,6 +681,14 @@ export class Cairn {
       if (e.isMainFrame) return;
       if (!/^(https?|about|data|blob):/i.test(e.url)) e.preventDefault();
     });
+    // Popups (sign-in windows) follow the same rules as tabs: app links ask first, new windows become tabs.
+    wc.on("did-create-window", (popup) => {
+      popup.webContents.on("will-navigate", (e) => this.guardScheme(e, e.url));
+      popup.webContents.setWindowOpenHandler((d) => {
+        if (/^https?:/i.test(d.url)) this.openUrl(d.url, "new");
+        return { action: "deny" };
+      });
+    });
     wc.setWindowOpenHandler((details) => {
       if (!/^(https?|about):/i.test(details.url)) return { action: "deny" };
       // Real popups (sign-in windows) keep window.opener; links that open "in a new tab" become tabs.
@@ -1094,7 +1102,12 @@ export class Cairn {
         entry.received = item.getReceivedBytes();
         entry.state = state;
         this.emit();
-        if (state === "completed" && process.platform === "darwin") app.dock?.downloadFinished(entry.path);
+        if (state === "completed" && process.platform === "darwin") {
+          // Mark it as downloaded from the internet, as Safari and Chrome do, so macOS checks it on first open.
+          const stamp = Math.floor(Date.now() / 1000).toString(16);
+          execFile("xattr", ["-w", "com.apple.quarantine", `0083;${stamp};Cairn;`, entry.path], () => undefined);
+          app.dock?.downloadFinished(entry.path);
+        }
       });
       this.emit();
     });

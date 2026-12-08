@@ -9,3 +9,6 @@ test/_local-*
 # Private working notes: kept on this computer, never published
 HANDOFF.md
 docs/dev-log/
+.env
+.env.*
+!.env.example

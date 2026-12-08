@@ -1,16 +1,44 @@
-import { app, components, ipcMain } from "electron";
+import { app, components, ipcMain, net, protocol } from "electron";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Cairn } from "./browser";
 import { buildMenu } from "./menu";
+import { rendererFile } from "./ui-protocol";
 import type { Action } from "../shared/state";
 
-app.setName("Cairn");
-// Tests and screenshots can point Cairn at a throwaway profile.
-if (process.env.CAIRN_USER_DATA) {
-  app.setPath("userData", process.env.CAIRN_USER_DATA);
-  // Test profiles download into themselves, never into the real Downloads folder.
-  app.setPath("downloads", join(process.env.CAIRN_USER_DATA, "Downloads"));
+// A shipped Cairn never runs with Chromium's remote debugging on: anyone who could
+// start it that way could read every tab. (Node's --inspect is switched off by a fuse.)
+if (app.isPackaged && (app.commandLine.hasSwitch("remote-debugging-port") || app.commandLine.hasSwitch("remote-debugging-pipe"))) {
+  process.exit(1);
 }
+
+/**
+ * CAIRN_SMOKE_TEST: start-up checks for CI and packaged-build tests. Any uncaught error exits with
+ * code 2 instead of opening an error window (which would look like a healthy, running app).
+ * "ui" also prints CAIRN_READY once the window's UI has loaded, then quits.
+ */
+const smoke = process.env.CAIRN_SMOKE_TEST;
+if (smoke) {
+  const fail = (e: unknown) => {
+    console.error("CAIRN_SMOKE_FAIL", e);
+    app.exit(2);
+  };
+  process.on("uncaughtException", fail);
+  process.on("unhandledRejection", fail);
+}
+
+app.setName("Cairn");
+/** Development only: tests and screenshots point Cairn at a throwaway profile. Ignored in shipped builds. */
+const testProfile = !app.isPackaged ? process.env.CAIRN_USER_DATA : undefined;
+if (testProfile) {
+  app.setPath("userData", testProfile);
+  // Test profiles download into themselves, never into the real Downloads folder.
+  app.setPath("downloads", join(testProfile, "Downloads"));
+}
+
+// Cairn's own UI is served from cairn://app/, so file:// needs no special powers (see the fuses).
+protocol.registerSchemesAsPrivileged([{ scheme: "cairn", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+const RENDERER_DIR = join(__dirname, "../renderer");
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -36,7 +64,11 @@ app.on("web-contents-created", (_e, wc) => {
 });
 
 void app.whenReady().then(() => {
-  // Widevine (castLabs ECS): Netflix, Spotify, Disney+ and most paid video need it. The first launch
+  protocol.handle("cairn", (request) => {
+    const file = rendererFile(request.url, RENDERER_DIR);
+    return file ? net.fetch(pathToFileURL(file).toString()) : new Response("Not found", { status: 404 });
+  });
+  // Widevine (castLabs ECS): Spotify and most paid video need it. The first launch
   // fetches the module from Google's component updater; later launches use the installed copy.
   // Not awaited, so the window never waits on the network; [] means a failed fetch never throws.
   void components.whenReady([]).catch(() => undefined);
@@ -47,20 +79,23 @@ void app.whenReady().then(() => {
   );
   cairn = instance;
   buildMenu(instance);
-  // Test hooks for the audit and screenshot scripts; they only exist with a throwaway profile.
-  if (process.env.CAIRN_USER_DATA) {
-    const hooks = globalThis as { __cairnAct?: (a: Action) => unknown; __cairnState?: () => unknown };
+  if (smoke === "ui") {
+    instance.win.webContents.once("did-finish-load", () => {
+      console.log(`CAIRN_READY ${instance.win.webContents.getURL()}`);
+      setTimeout(() => app.exit(0), 300);
+    });
+    instance.win.webContents.once("did-fail-load", (_e, code, desc, url) => {
+      console.error("CAIRN_SMOKE_FAIL load", code, desc, url);
+      app.exit(3);
+    });
+  }
+  // Test hooks for the audit and screenshot scripts: development builds with a throwaway profile only.
+  if (testProfile) {
+    const hooks = globalThis as Record<string, unknown>;
     hooks.__cairnAct = (a: Action) => instance.act(a);
     hooks.__cairnState = () => instance.state();
-    (globalThis as { __cairnBrowsers?: () => unknown }).__cairnBrowsers = () => instance.browsers();
-    (globalThis as { __cairnInstallExtension?: (id: string) => Promise<unknown> }).__cairnInstallExtension = async (id: string) => {
-      const s = instance.extensionSession;
-      if (!s) return "extensions are off (CAIRN_EXTENSIONS=1)";
-      const { installExtension } = await import("electron-chrome-web-store");
-      const ext = await installExtension(id, { session: s });
-      return { id: ext.id, name: ext.name, version: ext.version, manifest: ext.manifest.manifest_version };
-    };
-    (globalThis as { __cairnNotice?: (url: string) => void }).__cairnNotice = (url: string) => {
+    hooks.__cairnBrowsers = () => instance.browsers();
+    hooks.__cairnNotice = (url: string) => {
       const id = instance.state().activeTabId;
       if (id) instance.syncNotice(id, url);
     };
