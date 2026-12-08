@@ -8,8 +8,9 @@
  * session, so a page can't reach the browser's internals.
  */
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
-import type { ContextMenuParams, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
+import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
 import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { arcFolder, arcStatus, backupArc, readArc, readArcMarkdown } from "./arc-files";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
@@ -19,7 +20,8 @@ import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetu
 import type { Setup, SetupProblem } from "../shared/setup";
 import { pickLang, translate } from "../shared/i18n";
 import type { Lang, MessageKey } from "../shared/i18n";
-import type { Action, ActionResult, AppState, LiveTab, Overlay, Prefs } from "../shared/state";
+import type { Action, ActionResult, AppState, DownloadInfo, LiveTab, Overlay, Prefs } from "../shared/state";
+import { uniqueName } from "./downloads";
 import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
 import { AdBlock } from "./adblock";
@@ -52,6 +54,8 @@ export class Cairn {
   private readonly adblock: AdBlock;
   private readonly history: History;
   private historyHits: HistoryHit[] = [];
+  private downloads: (DownloadInfo & { path: string; item: DownloadItem })[] = [];
+  private downloadSeq = 0;
   private readonly views = new Map<string, WebContentsView>();
   private readonly lru: string[] = [];
   private readonly insertedCss = new Map<string, string[]>();
@@ -226,6 +230,7 @@ export class Cairn {
       find: this.findState,
       suggestions: this.suggestions,
       history: this.historyHits.map(({ url, title, lastVisit }) => ({ url, title, lastVisit })),
+      downloads: this.downloads.map(({ id, name, received, total, state }) => ({ id, name, received, total, state })),
       version: app.getVersion(),
     };
   }
@@ -850,10 +855,24 @@ export class Cairn {
       { useSystemPicker: true },
     );
     s.on("will-download", (_e, item) => {
-      item.setSavePath(join(app.getPath("downloads"), item.getFilename()));
-      item.once("done", (_ev, state) => {
-        if (state === "completed" && process.platform === "darwin") app.dock?.downloadFinished(item.getSavePath());
+      const dir = app.getPath("downloads");
+      const name = uniqueName(item.getFilename(), (n) => existsSync(join(dir, n)));
+      const entry = { id: ++this.downloadSeq, name, path: join(dir, name), received: 0, total: item.getTotalBytes(), state: "progressing" as DownloadInfo["state"], item };
+      item.setSavePath(entry.path);
+      this.downloads = [entry, ...this.downloads].slice(0, 30);
+      item.on("updated", (_ev, state) => {
+        entry.received = item.getReceivedBytes();
+        entry.total = item.getTotalBytes();
+        entry.state = state === "interrupted" ? "interrupted" : "progressing";
+        this.emit();
       });
+      item.once("done", (_ev, state) => {
+        entry.received = item.getReceivedBytes();
+        entry.state = state;
+        this.emit();
+        if (state === "completed" && process.platform === "darwin") app.dock?.downloadFinished(entry.path);
+      });
+      this.emit();
     });
   }
 
@@ -1112,6 +1131,18 @@ export class Cairn {
         const n = this.history.clear(since);
         return { ok: true, message: this.t("history.cleared", { n }) };
       }
+      case "download": {
+        const d = this.downloads.find((x) => x.id === a.id);
+        if (!d) break;
+        if (a.op === "cancel" && d.state === "progressing") d.item.cancel();
+        if (a.op === "reveal") shell.showItemInFolder(d.path);
+        if (a.op === "open" && d.state === "completed") void shell.openPath(d.path);
+        break;
+      }
+      case "clearDownloads":
+        this.downloads = this.downloads.filter((d) => d.state === "progressing");
+        this.emit();
+        break;
       case "arcPasswords":
         if (a.op === "copy") clipboard.writeText("arc://password-manager/settings");
         else if (process.platform === "darwin") execFile("open", ["-b", "company.thebrowser.Browser"], () => undefined);

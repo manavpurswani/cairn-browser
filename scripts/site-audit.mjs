@@ -150,6 +150,28 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async downloads(page, app) {
+    // Two downloads with the same name: the second must not overwrite the first. Then the panel.
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    const save = () =>
+      page.evaluate(() => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(["cairn download test"], { type: "text/plain" }));
+        a.download = "cairn-test.txt";
+        document.body.append(a);
+        a.click();
+      });
+    await save();
+    await sleep(1500);
+    await save();
+    await sleep(1500);
+    const list = await app.evaluate(() => globalThis.__cairnState().downloads);
+    const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
+    await chrome.click('button[aria-label="Downloads"]');
+    await sleep(500);
+    await chrome.screenshot({ path: join(shots, "downloads-panel.png") });
+    return list.map((d) => `${d.name} ${d.state} ${d.received}B`);
+  },
   async settingsui(_page, app) {
     // Screenshots of the Settings sections changed recently (import with the Arc passwords card, history).
     await app.evaluate(() => globalThis.__cairnAct({ type: "view", view: "settings" }));

@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { ArrowLeft, ArrowRight, ChevronRight, Folder, FolderPlus, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, Folder, FolderPlus, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import { activeSpace, isTab, SPACE_TINTS } from "../../../shared/library";
@@ -361,6 +361,7 @@ function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () =>
           );
         })}
       </div>
+      <DownloadsButton />
       <IconButton label={t("sidebar.newSpace")} onClick={onNew}>
         <Plus size={15} />
       </IconButton>
@@ -369,6 +370,84 @@ function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () =>
       </IconButton>
     </div>
   );
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(2)} GB`;
+}
+
+/** Shows once anything has been downloaded: a ring while files are coming in, a list on click. */
+function DownloadsButton() {
+  const { downloads } = useApp();
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  if (!downloads.length) return null;
+  const active = downloads.filter((d) => d.state === "progressing");
+  const known = active.filter((d) => d.total > 0);
+  const progress = known.length ? known.reduce((s, d) => s + d.received, 0) / known.reduce((s, d) => s + d.total, 0) : 0;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={t("downloads.title")}
+        aria-expanded={open}
+        title={t("downloads.title")}
+        onClick={() => setOpen((v) => !v)}
+        className="press relative grid size-7 shrink-0 place-items-center rounded-[7px] text-ink-2 hover:bg-hover hover:text-ink"
+      >
+        <ArrowDownToLine size={15} />
+        {active.length > 0 && (
+          <svg className="pointer-events-none absolute inset-0 -rotate-90" viewBox="0 0 28 28" aria-hidden>
+            <circle cx="14" cy="14" r="12" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" pathLength={1} strokeDasharray={`${Math.max(0.04, progress)} 1`} />
+          </svg>
+        )}
+      </button>
+      {open && (
+        <Popover onClose={() => setOpen(false)} anchor="bottom">
+          <p className="px-2.5 pt-1.5 pb-1 text-[12px] font-semibold text-ink-3">{t("downloads.title")}</p>
+          <ul className="max-h-72 overflow-y-auto">
+            {downloads.map((d) => (
+              <li key={d.id} className="flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 hover:bg-hover">
+                <button type="button" disabled={d.state !== "completed"} onClick={() => void act({ type: "download", id: d.id, op: "open" })} className="min-w-0 flex-1 text-left disabled:cursor-default" title={d.state === "completed" ? t("downloads.open") : undefined}>
+                  <span className="block truncate text-[13px]">{d.name}</span>
+                  <span className="block text-[11.5px] text-ink-3 tabular-nums">
+                    {d.state === "progressing"
+                      ? d.total > 0
+                        ? `${formatBytes(d.received)} / ${formatBytes(d.total)}`
+                        : formatBytes(d.received)
+                      : d.state === "completed"
+                        ? formatBytes(d.received)
+                        : d.state === "cancelled"
+                          ? t("downloads.cancelled")
+                          : t("downloads.failed")}
+                  </span>
+                </button>
+                {d.state === "progressing" ? (
+                  <IconButton label={t("downloads.cancel")} onClick={() => void act({ type: "download", id: d.id, op: "cancel" })}>
+                    <X size={14} />
+                  </IconButton>
+                ) : (
+                  d.state === "completed" && (
+                    <IconButton label={t("downloads.reveal")} onClick={() => void act({ type: "download", id: d.id, op: "reveal" })}>
+                      <FolderOpenIcon />
+                    </IconButton>
+                  )
+                )}
+              </li>
+            ))}
+          </ul>
+          <MenuItem onClick={() => void act({ type: "clearDownloads" })}>{t("downloads.clear")}</MenuItem>
+        </Popover>
+      )}
+    </>
+  );
+}
+
+function FolderOpenIcon() {
+  return <Folder size={14} />;
 }
 
 function Popover({ y, onClose, children, anchor = "point" }: { y?: number; onClose: () => void; children: ReactNode; anchor?: "point" | "bottom" }) {

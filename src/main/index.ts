@@ -6,7 +6,11 @@ import type { Action } from "../shared/state";
 
 app.setName("Cairn");
 // Tests and screenshots can point Cairn at a throwaway profile.
-if (process.env.CAIRN_USER_DATA) app.setPath("userData", process.env.CAIRN_USER_DATA);
+if (process.env.CAIRN_USER_DATA) {
+  app.setPath("userData", process.env.CAIRN_USER_DATA);
+  // Test profiles download into themselves, never into the real Downloads folder.
+  app.setPath("downloads", join(process.env.CAIRN_USER_DATA, "Downloads"));
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 

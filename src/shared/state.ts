@@ -13,6 +13,14 @@ export interface LiveTab {
   audible: boolean;
 }
 
+export interface DownloadInfo {
+  id: number;
+  name: string;
+  received: number;
+  total: number;
+  state: "progressing" | "completed" | "cancelled" | "interrupted";
+}
+
 export type Overlay =
   | { kind: "command"; mode: "new" | "edit"; query: string }
   | { kind: "sidebar" }
@@ -54,6 +62,8 @@ export interface AppState {
   prefs: Prefs;
   find: { query: string; matches: number; active: number } | null;
   suggestions: string[];
+  /** This session's downloads, newest first. */
+  downloads: DownloadInfo[];
   /** History matches for the command bar's current query. */
   history: { url: string; title: string; lastVisit: number }[];
   version: string;
@@ -99,6 +109,8 @@ export type Action =
   | { type: "clearHistory"; since: "hour" | "day" | "all" }
   | { type: "importArcHistory" }
   | { type: "arcPasswords"; op: "copy" | "openArc" }
+  | { type: "download"; id: number; op: "open" | "reveal" | "cancel" }
+  | { type: "clearDownloads" }
   | { type: "lang"; lang: Lang }
   | { type: "finishOnboarding"; preset: PresetId };
 
