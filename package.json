@@ -95,9 +95,28 @@
     },
     "linux": {
       "target": [
-        "AppImage"
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
-      "category": "Network"
+      "category": "Network",
+      "maintainer": "Cairn contributors <191698044+manavpurswani@users.noreply.github.com>",
+      "synopsis": "A calm, local-only browser whose shape lives in one Setup file.",
+      "executableName": "cairn",
+      "mimeTypes": [
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+        "text/html"
+      ]
     },
     "win": {
       "target": [
@@ -109,5 +128,6 @@
       "allowToChangeInstallationDirectory": true
     },
     "afterPack": "scripts/adhoc-sign.cjs"
-  }
+  },
+  "homepage": "https://github.com/manavpurswani/cairn-browser"
 }
