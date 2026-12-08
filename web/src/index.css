@@ -7,34 +7,34 @@
   font-display: swap;
 }
 
-/* Cairn's own palette: warm stone, one terracotta accent. Category tints are derived from the theme. */
+/* Cairn's own palette: cool slate greys, one terracotta accent. Category tints are derived from the theme. */
 :root {
-  --bg: #ece7df;
-  --surface: #f6f2ec;
-  --chrome: #e3ddd3;
-  --ink: #1f1d1a;
-  --ink-2: #5c564e;
-  --ink-3: #8a837a;
+  --bg: #eef0f2;
+  --surface: #f8f9fa;
+  --chrome: #e2e5e9;
+  --ink: #1a1d21;
+  --ink-2: #545b66;
+  --ink-3: #7d848f;
   --line: color-mix(in srgb, var(--ink) 12%, transparent);
   --accent: #d4573b;
   --on-accent: #ffffff;
   --accent-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
   --mark: color-mix(in srgb, var(--accent) 30%, var(--bg));
   --page: #ffffff;
-  --page-ink: #2a2724;
+  --page-ink: #24272c;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1a18;
-    --surface: #24211e;
-    --chrome: #2c2622;
-    --ink: #ece7df;
-    --ink-2: #a39d94;
-    --ink-3: #7a746c;
+    --bg: #15181c;
+    --surface: #1c2025;
+    --chrome: #23272e;
+    --ink: #eef0f2;
+    --ink-2: #9aa1ab;
+    --ink-3: #737a85;
     --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--ink));
     --mark: color-mix(in srgb, var(--accent) 38%, var(--bg));
-    --page: #f4f1ec;
+    --page: #f3f5f7;
   }
 }
 

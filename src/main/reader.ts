@@ -43,9 +43,9 @@ export function escapeHtml(s: string): string {
 
 /** The reader page. Page-supplied text is escaped; the article HTML is inert (no JS, CSP: images only). */
 export function readerHtml(article: Article, pageUrl: string, opts: { dark: boolean; font: "system" | "rounded" | "mono" }): string {
-  const ink = opts.dark ? "#ece7df" : "#1f1d1a";
-  const muted = opts.dark ? "#a39d94" : "#6b665e";
-  const bg = opts.dark ? "#1c1a18" : "#fbf9f6";
+  const ink = opts.dark ? "#eef0f2" : "#1a1d21";
+  const muted = opts.dark ? "#9aa1ab" : "#6b665e";
+  const bg = opts.dark ? "#15181c" : "#f8f9fa";
   const accent = opts.dark ? "#e8846c" : "#b4432a";
   const font = { system: "-apple-system, BlinkMacSystemFont, system-ui, sans-serif", rounded: "ui-rounded, -apple-system, system-ui, sans-serif", mono: "ui-monospace, Menlo, monospace" }[opts.font];
   const meta = [article.byline, article.siteName].filter(Boolean).map((s) => escapeHtml(String(s))).join(" · ");

@@ -63,7 +63,7 @@ export function inkOn(hex: string): string {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2] > 0.45 ? "#1f1d1a" : "#ffffff";
+  return 0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2] > 0.45 ? "#1a1d21" : "#ffffff";
 }
 
 /** The name a site goes by: "wikipedia" for en.wikipedia.org, "bbc" for www.bbc.co.uk. */

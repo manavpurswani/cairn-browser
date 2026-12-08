@@ -6,10 +6,10 @@
 }
 
 :root {
-  --bg: #ece7df;
-  --surface: #f6f2ec;
-  --ink: #1f1d1a;
-  --ink-2: #5c564e;
+  --bg: #eef0f2;
+  --surface: #f8f9fa;
+  --ink: #1a1d21;
+  --ink-2: #545b66;
   --line: color-mix(in srgb, var(--ink) 12%, transparent);
   --accent: #d4573b;
   --on-accent: #ffffff;
@@ -23,10 +23,10 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1a18;
+    --bg: #15181c;
     --surface: #25221f;
-    --ink: #ece7df;
-    --ink-2: #a39d94;
+    --ink: #eef0f2;
+    --ink-2: #9aa1ab;
     --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--ink));
     --mark: color-mix(in srgb, var(--accent) 34%, var(--bg));
   }
@@ -103,7 +103,7 @@ section.band { width: 100%; }
   transform: rotateX(52deg) rotateZ(-28deg) scale(0.82);
 }
 .layer { position: absolute; border-radius: 10px; transform-style: preserve-3d; }
-.plate { inset: 0; background: #3a2c24; box-shadow: 0 40px 80px -30px rgb(0 0 0 / 0.5); transform: translateZ(0); }
+.plate { inset: 0; background: #2a3038; box-shadow: 0 40px 80px -30px rgb(0 0 0 / 0.5); transform: translateZ(0); }
 .side { left: 0; top: 0; width: 20.5%; height: 100%; object-fit: cover; transform: translateZ(70px); }
 .pages { left: 20.6%; top: 0.9%; width: 78.8%; height: 98.1%; object-fit: cover; transform: translateZ(140px); }
 .preview { left: 33%; top: 9%; width: 54%; height: auto; box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.45); transform: translateZ(240px); }

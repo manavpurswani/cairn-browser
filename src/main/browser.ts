@@ -142,7 +142,7 @@ export class Cairn {
       minHeight: 420,
       show: false,
       title: "Cairn",
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ece7df",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#15181c" : "#eef0f2",
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
       ...(process.platform === "darwin" ? { trafficLightPosition: { x: 16, y: 16 } } : { titleBarOverlay: { height: 40, color: "#00000000", symbolColor: "#888888" } }),
       webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
@@ -165,7 +165,7 @@ export class Cairn {
     this.win.on("close", () => this.beforeClose());
 
     nativeTheme.on("updated", () => {
-      if (!this.win.isDestroyed()) this.win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ece7df");
+      if (!this.win.isDestroyed()) this.win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#15181c" : "#eef0f2");
       this.emit();
     });
     this.stopWatching = watchFile(paths.setup, () => this.setupText, (text) => this.loadSetupText(text));
@@ -396,7 +396,7 @@ export class Cairn {
     const article = await extractArticle(wc).catch(() => null);
     if (!article) return { ok: false, message: this.t("reader.none") };
     const view = new WebContentsView({ webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: "cairn-reader", spellcheck: false } });
-    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#fbf9f6");
+    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#15181c" : "#f8f9fa");
     const page = wc.getURL();
     // Links leave reader mode and open in the tab; nothing opens windows.
     view.webContents.on("will-navigate", (e) => {
@@ -447,7 +447,7 @@ export class Cairn {
     const view = new WebContentsView({
       webPreferences: { partition: DEFAULT_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, safeDialogs: true, spellcheck: true },
     });
-    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ffffff");
+    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#15181c" : "#ffffff");
     view.setBorderRadius(RADIUS[this.setup.theme.radius]);
     const wc = view.webContents;
     this.partitions.set(wc.id, DEFAULT_PARTITION);
@@ -562,7 +562,7 @@ export class Cairn {
         spellcheck: true,
       },
     });
-    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ffffff");
+    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#15181c" : "#ffffff");
     this.views.set(id, view);
     this.partitions.set(view.webContents.id, partition);
     this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false, muted: false };

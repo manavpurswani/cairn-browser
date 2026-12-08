@@ -121,7 +121,7 @@ function Exploded() {
         </div>
         <div className="-order-1 grid min-h-[300px] place-items-center [perspective:1800px] md:order-none" aria-hidden>
           <div className="x-stack relative aspect-[2556/1637] w-full [transform:rotateX(52deg)_rotateZ(-28deg)_scale(0.84)] [transform-style:preserve-3d]">
-            <div className="x-plate absolute inset-0 rounded-xl bg-[#3a2c24] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.5)]" />
+            <div className="x-plate absolute inset-0 rounded-xl bg-[#2a3038] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.5)]" />
             <img className="x-side absolute top-0 left-0 h-full w-[20.5%] rounded-xl object-cover [transform:translateZ(70px)]" src="img/layer-sidebar.jpg" width={352} height={1100} alt="" />
             <img className="x-pages absolute top-[0.9%] left-[20.6%] h-[98.1%] w-[78.8%] rounded-xl object-cover [transform:translateZ(140px)]" src="img/layer-pages.jpg" width={1400} height={1116} alt="" />
             <img className="x-preview absolute top-[9%] left-[33%] w-[54%] rounded-xl shadow-[0_30px_60px_-20px_rgb(0_0_0/0.45)] [transform:translateZ(240px)]" src="img/layer-preview.jpg" width={1100} height={897} alt="" />

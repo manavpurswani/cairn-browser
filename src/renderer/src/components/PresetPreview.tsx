@@ -10,8 +10,8 @@ export function PresetPreview({ setup }: { setup: Setup }) {
   const dark = theme.mode === "dark";
   const r = { square: 2, soft: 5, round: 8 }[theme.radius];
   const ink = dark ? "rgba(241,236,228," : "rgba(31,29,26,";
-  const ground = dark ? "#262320" : "#f6f2ec";
-  const chrome = `color-mix(in oklab, ${theme.accent} ${dark ? 18 : 14}%, ${dark ? "#1c1a18" : "#ece7df"})`;
+  const ground = dark ? "#1e2228" : "#f8f9fa";
+  const chrome = `color-mix(in oklab, ${theme.accent} ${dark ? 18 : 14}%, ${dark ? "#15181c" : "#eef0f2"})`;
   const rows = theme.density === "compact" ? 6 : 4;
   const sidebar = (
     <div className="flex w-[38%] flex-col gap-[5px] p-[6px]" style={{ background: chrome }}>

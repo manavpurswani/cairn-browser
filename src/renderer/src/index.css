@@ -7,9 +7,9 @@
  * that means "act here".
  */
 :root {
-  --stone: #ece7df;
-  --stone-2: #f6f2ec;
-  --ink: #1f1d1a;
+  --stone: #eef0f2;
+  --stone-2: #f8f9fa;
+  --ink: #1a1d21;
   --tint: #d4573b;
   --accent: #d4573b;
   --r: 10px;
@@ -31,9 +31,9 @@
 
 /* Dark comes from the Setup (or the system, through it), set by the app as data-theme. */
 :root[data-theme="dark"] {
-  --stone: #1c1a18;
-  --stone-2: #262320;
-  --ink: #f1ece4;
+  --stone: #15181c;
+  --stone-2: #1e2228;
+  --ink: #e8eaed;
   --chrome: color-mix(in oklab, var(--tint) 18%, var(--stone));
   --chrome-deep: color-mix(in oklab, var(--tint) 28%, var(--stone));
   --active: color-mix(in oklab, white 11%, transparent);

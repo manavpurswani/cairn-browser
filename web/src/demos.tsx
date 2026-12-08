@@ -86,8 +86,8 @@ export function HeroDemo() {
           <m.div layout transition={quick} className="flex w-[34%] max-w-52 shrink-0">
             <Sidebar accent={accent} fill>
               <Row icon={accent} label="Spending plan" active accent={accent} />
-              <Row icon="#8a837a" label="Recipes to try" />
-              <Row icon="#8a837a" label="Train times" />
+              <Row icon="#7d848f" label="Recipes to try" />
+              <Row icon="#7d848f" label="Train times" />
             </Sidebar>
           </m.div>
           <m.div layout transition={quick} className="min-w-0 flex-1 p-1">
@@ -102,17 +102,17 @@ export function HeroDemo() {
           </m.div>
         </Window>
       </LayoutGroup>
-      <div className="absolute -bottom-2 left-3 w-[min(330px,88%)] rounded-xl bg-[#1d1b19] p-3.5 font-mono text-[12.5px] leading-[1.7] text-[#d8d2c8] shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] sm:-left-6">
-        <div className="mb-1.5 flex items-center justify-between font-sans text-[11px] text-[#8f887e]">
+      <div className="absolute -bottom-2 left-3 w-[min(330px,88%)] rounded-xl bg-[#16191d] p-3.5 font-mono text-[12.5px] leading-[1.7] text-[#d5dae1] shadow-[0_20px_50px_-20px_rgb(0_0_0/0.6)] sm:-left-6">
+        <div className="mb-1.5 flex items-center justify-between font-sans text-[11px] text-[#8a919c]">
           <span>setup.json</span>
           <span className="tabular-nums">{step === 1 || step === 3 ? "editing" : "saved"}</span>
         </div>
         <div>
-          <span className="text-[#8f887e]">"theme": {"{"} </span>
+          <span className="text-[#8a919c]">"theme": {"{"} </span>
           <span className="text-[#e6a07f]">"accent"</span>: "<span style={{ color: accent }}>{accentValue}</span>" {"}"}
         </div>
         <div>
-          <span className="text-[#8f887e]">"layout": {"{"} </span>
+          <span className="text-[#8a919c]">"layout": {"{"} </span>
           <span className="text-[#e6a07f]">"sidebar"</span>: "{sideValue}" {"}"}
         </div>
       </div>
@@ -138,7 +138,7 @@ export function SplitDemo() {
         <Sidebar accent="#d4573b">
           <Row icon="#d4573b" label="Essay draft" active={!right} />
           <Row icon="#3aa676" label="Sources" active={right} />
-          <Row icon="#8a837a" label="Notes" />
+          <Row icon="#7d848f" label="Notes" />
         </Sidebar>
         <div className="flex min-w-0 flex-1 gap-2 p-1">
           {[
@@ -210,7 +210,7 @@ export function AdsDemo() {
       <Window className="aspect-[16/10] w-full p-2">
         <Sidebar accent="#d4573b">
           <Row icon="#d4573b" label="Weekend recipes" active />
-          <Row icon="#8a837a" label="Train times" />
+          <Row icon="#7d848f" label="Train times" />
         </Sidebar>
         <div className="min-w-0 flex-1 p-1">
           <div className="h-full overflow-hidden rounded-lg bg-page p-4 text-page-ink">
