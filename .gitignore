@@ -5,3 +5,7 @@ dist
 *.log
 .playwright-shots
 test/_local-*
+
+# Private working notes: kept on this computer, never published
+HANDOFF.md
+docs/dev-log/

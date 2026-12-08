@@ -47,7 +47,7 @@
   },
   "repository": "https://github.com/manavpurswani/cairn-browser",
   "build": {
-    "appId": "io.github.manavpurswani.cairn",
+    "appId": "org.cairn-browser.app",
     "productName": "Cairn",
     "electronDist": "node_modules/electron/dist",
     "directories": {

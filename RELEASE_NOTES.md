@@ -30,4 +30,4 @@ Arc stops working on December 22, 2026. Before then, also export your Arc passwo
 
 Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and Netflix (needs a signed build). No account, telemetry or sync: Cairn sends nothing about you.
 
-Found a problem? Open an issue: https://github.com/manavpurswani/cairn-browser/issues
+Found a problem? Open an issue on this repository.
