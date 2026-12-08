@@ -48,6 +48,13 @@ void app.whenReady().then(() => {
     const hooks = globalThis as { __cairnAct?: (a: Action) => unknown; __cairnState?: () => unknown };
     hooks.__cairnAct = (a: Action) => instance.act(a);
     hooks.__cairnState = () => instance.state();
+    (globalThis as { __cairnInstallExtension?: (id: string) => Promise<unknown> }).__cairnInstallExtension = async (id: string) => {
+      const s = instance.extensionSession;
+      if (!s) return "extensions are off (CAIRN_EXTENSIONS=1)";
+      const { installExtension } = await import("electron-chrome-web-store");
+      const ext = await installExtension(id, { session: s });
+      return { id: ext.id, name: ext.name, version: ext.version, manifest: ext.manifest.manifest_version };
+    };
     (globalThis as { __cairnNotice?: (url: string) => void }).__cairnNotice = (url: string) => {
       const id = instance.state().activeTabId;
       if (id) instance.syncNotice(id, url);

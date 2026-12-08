@@ -21,6 +21,7 @@ import type { Lang, MessageKey } from "../shared/i18n";
 import type { Action, ActionResult, AppState, LiveTab, Overlay, Prefs } from "../shared/state";
 import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
+import { ElectronChromeExtensions } from "electron-chrome-extensions";
 
 const SIDEBAR_W = 264;
 const COMPACT_EDGE = 8;
@@ -42,6 +43,8 @@ export class Cairn {
   private overlay: WebContentsView;
   private overlayShown = false;
   private readonly tabSession: Session;
+  /** Chrome extension APIs for tabs. Experimental: only with CAIRN_EXTENSIONS=1 until verified. */
+  private extensions: ElectronChromeExtensions | null = null;
   private readonly views = new Map<string, WebContentsView>();
   private readonly lru: string[] = [];
   private readonly insertedCss = new Map<string, string[]>();
@@ -106,6 +109,7 @@ export class Cairn {
       webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
     });
     this.lockDownUi(this.win.webContents);
+    if (process.env.CAIRN_EXTENSIONS === "1") this.enableExtensions();
     this.loadSurface(this.win.webContents, "chrome");
 
     this.overlay = new WebContentsView({
@@ -135,6 +139,35 @@ export class Cairn {
       if (first) this.activate(first);
     }
     this.layout();
+  }
+
+  /* ---------- Extensions (experimental) ---------- */
+
+  private enableExtensions(): void {
+    const idOf = (wc: WebContents) => [...this.views].find(([, v]) => v.webContents.id === wc.id)?.[0];
+    this.extensions = new ElectronChromeExtensions({
+      session: this.tabSession,
+      createTab: async (details) => {
+        this.openUrl(details.url ?? "about:blank", "new", details.active !== false);
+        const id = activeSpace(this.library).today[0];
+        const view = id ? this.ensureView(id) : null;
+        if (!view) throw new Error("could not create tab");
+        return [view.webContents, this.win];
+      },
+      selectTab: (wc) => {
+        const id = idOf(wc);
+        if (id) this.activate(id);
+      },
+      removeTab: (wc) => {
+        const id = idOf(wc);
+        if (id) this.closeTab(id);
+      },
+    });
+    ElectronChromeExtensions.handleCRXProtocol(this.tabSession);
+  }
+
+  get extensionSession(): Session | null {
+    return this.extensions ? this.tabSession : null;
   }
 
   /* ---------- Surfaces ---------- */
@@ -348,6 +381,7 @@ export class Cairn {
     this.views.set(id, view);
     this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false };
     this.wireTab(id, view.webContents);
+    this.extensions?.addTab(view.webContents, this.win);
     void view.webContents.loadURL(item.url).catch(() => undefined);
     this.trimLiveTabs();
     return view;
@@ -366,6 +400,7 @@ export class Cairn {
     const view = this.views.get(id);
     if (!view) return;
     if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
+    this.extensions?.removeTab(view.webContents);
     view.webContents.close();
     this.views.delete(id);
     delete this.live[id];
@@ -536,7 +571,8 @@ export class Cairn {
     if (i >= 0) this.lru.splice(i, 1);
     this.lru.push(id);
     if (this.view !== "browser" && this.view !== "onboarding") this.view = "browser";
-    this.ensureView(id);
+    const selected = this.ensureView(id);
+    if (selected) this.extensions?.selectTab(selected.webContents);
     this.layout();
     this.activeContents()?.focus();
     this.saveLibrary();

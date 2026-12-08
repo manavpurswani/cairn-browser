@@ -150,6 +150,23 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async extensions(page, app) {
+    // Experimental (CAIRN_EXTENSIONS=1): uBlock Origin Lite and Bitwarden from the Chrome Web Store.
+    const adFetch = () => page.evaluate(() => fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors" }).then(() => "loaded", (e) => `blocked (${e.name})`));
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    const before = await adFetch();
+    const install = async (id) => app.evaluate((_e, x) => globalThis.__cairnInstallExtension(x).catch((e) => `install failed: ${e.message}`), id);
+    const ublock = await install("ddkjiahejlhfcafbddmgiahcphecmpfh");
+    const bitwarden = await install("nngceckbapebfimnlniiiahkandclblb");
+    await sleep(4000);
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    const after = await adFetch();
+    await page.goto("chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html", { waitUntil: "domcontentloaded" }).catch((e) => e.message);
+    await sleep(6000);
+    await page.screenshot({ path: join(shots, "bitwarden-popup.png") }).catch(() => undefined);
+    const popup = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").slice(0, 200)).catch((e) => String(e).slice(0, 200));
+    return { ublock, bitwarden, adScriptBefore: before, adScriptAfter: after, bitwardenPopup: popup };
+  },
   async media(page, app) {
     // Asks for the camera from a real https origin and checks Cairn's own prompt appears, then denies it.
     await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
