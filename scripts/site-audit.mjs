@@ -150,6 +150,37 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async peek(page, app) {
+    // A link from another app opens in a Peek card; Open as tab keeps it; dismissing adds nothing.
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    const fromApp = (url) => app.evaluate(({ app: a }, u) => a.emit("open-url", { preventDefault() {} }, u), url);
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    const tabsBefore = (await state()).library.spaces[0].today.length;
+    await fromApp("https://www.iana.org/help/example-domains");
+    await sleep(3000);
+    const shown = (await state()).overlay;
+    // The card and toolbar live in the overlay; the page is a separate view inside it.
+    const card = app.windows().find((w) => w.url().includes("surface=overlay"));
+    await card?.screenshot({ path: join(shots, "peek-card.png") });
+    const tabsDuringPeek = (await state()).library.spaces[0].today.length;
+    await act({ type: "peekOpen" });
+    await sleep(800);
+    const afterOpen = await state();
+    const kept = afterOpen.library.items[afterOpen.activeTabId]?.url;
+    await fromApp("https://example.org/");
+    await sleep(1500);
+    await act({ type: "closeOverlay" });
+    await sleep(500);
+    const afterDismiss = await state();
+    return {
+      peekShown: shown?.kind === "peek" ? `${shown.title} @ ${shown.frame.width}x${shown.frame.height}` : shown,
+      tabsAddedWhilePeeking: tabsDuringPeek - tabsBefore,
+      openAsTab: kept,
+      tabsAddedByDismissedPeek: afterDismiss.library.spaces[0].today.length - afterOpen.library.spaces[0].today.length,
+      overlayAfterDismiss: afterDismiss.overlay,
+    };
+  },
   async split(page, app) {
     // Two tabs side by side; clicking the right one makes it active; opening a third leaves split view.
     const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
@@ -169,7 +200,7 @@ const CHECKS = {
     await act({ type: "split", id: rightId });
     await sleep(1200);
     const bounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.map((c) => c.getBounds()).filter((b) => b.width > 0 && b.y > 0));
-    const id = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getMediaSourceId());
+    const id = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("surface=chrome")).getMediaSourceId());
     const { execFileSync } = await import("node:child_process");
     try {
       execFileSync("screencapture", ["-x", `-l${id.split(":")[1]}`, join(shots, "split-view.png")]);

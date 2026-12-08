@@ -133,6 +133,7 @@ export function Settings() {
 
         <SitesSection />
         <ImportSection />
+        <DefaultBrowserSection />
         <HistorySection />
         <ArchiveSection />
 
@@ -271,6 +272,19 @@ function ImportSection() {
         </div>
         <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
         {arc?.found && <ArcPasswords />}
+      </div>
+    </Section>
+  );
+}
+
+function DefaultBrowserSection() {
+  const t = useT();
+  const [message, setMessage] = useState("");
+  return (
+    <Section title={t("default.title")} hint={t("default.hint")}>
+      <div className="py-3">
+        <Button onClick={() => void act({ type: "makeDefault" }).then((r) => setMessage(r.message ?? ""))}>{t("default.button")}</Button>
+        <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
       </div>
     </Section>
   );

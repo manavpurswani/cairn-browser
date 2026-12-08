@@ -26,6 +26,8 @@ export type Overlay =
   | { kind: "sidebar" }
   | { kind: "find" }
   | { kind: "permission"; id: number; origin: string; permission: string }
+  /** A link from another app, previewed in a floating card before it becomes a tab. */
+  | { kind: "peek"; url: string; title: string; frame: { x: number; y: number; width: number; height: number } }
   /** A small, non-blocking card over the page; it never takes focus. */
   | { kind: "notice"; notice: "passkey"; tabId: string };
 
@@ -116,6 +118,8 @@ export type Action =
   | { type: "privateSpace" }
   | { type: "split"; id: string }
   | { type: "unsplit" }
+  | { type: "peekOpen" }
+  | { type: "makeDefault" }
   | { type: "resetPermission"; key: string }
   | { type: "clearSiteData"; origin: string }
   | { type: "lang"; lang: Lang }

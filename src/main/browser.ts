@@ -34,6 +34,8 @@ const COMPACT_EDGE = 8;
 const GAP = 8;
 const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, round: 16 };
 const MAX_LIVE_TABS = 16;
+/** Height of the Peek card's toolbar, above its page. */
+const PEEK_BAR = 44;
 const DEFAULT_PARTITION = "persist:cairn";
 const spacePartition = (spaceId: string) => `persist:cairn-space-${spaceId}`;
 /** No "persist:" prefix: Electron keeps this session in memory only. */
@@ -52,6 +54,8 @@ export class Cairn {
   readonly win: BrowserWindow;
   private overlay: WebContentsView;
   private overlayShown = false;
+  /** The page shown in a Peek card, above the overlay. */
+  private peekView: WebContentsView | null = null;
   private readonly tabSession: Session;
   /** Chrome extension APIs for tabs. Experimental: only with CAIRN_EXTENSIONS=1 until verified. */
   private extensions: ElectronChromeExtensions | null = null;
@@ -347,6 +351,75 @@ export class Cairn {
         this.overlay.setBounds({ x: 0, y: 0, width, height });
       }
     }
+    if (this.peekView && this.overlayState?.kind === "peek") {
+      const frame = this.peekFrame();
+      if (JSON.stringify(frame) !== JSON.stringify(this.overlayState.frame)) {
+        this.overlayState = { ...this.overlayState, frame };
+        this.emit();
+      }
+      this.peekView.setBounds({ x: frame.x, y: frame.y + PEEK_BAR, width: frame.width, height: frame.height - PEEK_BAR });
+    }
+  }
+
+  /** The Peek card: centred over the page area, leaving the page visible around it. */
+  private peekFrame(): { x: number; y: number; width: number; height: number } {
+    const b = this.contentBounds();
+    const width = Math.min(1040, Math.round(b.width * 0.86));
+    const height = Math.round(b.height * 0.88);
+    return { x: b.x + Math.round((b.width - width) / 2), y: b.y + Math.round((b.height - height) / 2), width, height };
+  }
+
+  /** A link from another app: preview it in a card; Open as tab keeps it, anything else dismisses it. */
+  peek(url: string): void {
+    if (this.view === "onboarding") return this.openUrl(url, "new");
+    if (this.peekView && this.overlayState?.kind === "peek") {
+      void this.peekView.webContents.loadURL(url).catch(() => undefined);
+      return;
+    }
+    this.hideOverlay();
+    this.sessionFor(DEFAULT_PARTITION);
+    const view = new WebContentsView({
+      webPreferences: { partition: DEFAULT_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, safeDialogs: true, spellcheck: true },
+    });
+    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ffffff");
+    view.setBorderRadius(RADIUS[this.setup.theme.radius]);
+    const wc = view.webContents;
+    this.partitions.set(wc.id, DEFAULT_PARTITION);
+    const sync = () => {
+      if (this.overlayState?.kind !== "peek") return;
+      this.overlayState = { ...this.overlayState, url: wc.getURL() || this.overlayState.url, title: wc.getTitle() };
+      this.emit();
+    };
+    wc.on("page-title-updated", sync);
+    wc.on("did-navigate", sync);
+    wc.on("did-navigate-in-page", sync);
+    wc.on("will-navigate", (e) => this.guardScheme(e, e.url));
+    wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
+    wc.setWindowOpenHandler((details) => {
+      if (/^https?:/i.test(details.url)) this.openUrl(details.url, "new");
+      return { action: "deny" };
+    });
+    wc.on("before-input-event", (e, input) => {
+      if (input.type === "keyDown" && input.key === "Escape") {
+        e.preventDefault();
+        this.hideOverlay();
+      }
+    });
+    this.peekView = view;
+    this.showOverlay({ kind: "peek", url, title: "", frame: this.peekFrame() });
+    this.win.contentView.addChildView(view);
+    this.layout();
+    void wc.loadURL(url).catch(() => undefined);
+    wc.focus();
+  }
+
+  private closePeek(): void {
+    const view = this.peekView;
+    if (!view) return;
+    this.peekView = null;
+    if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
+    this.partitions.delete(view.webContents.id);
+    view.webContents.close();
   }
 
   private showOverlay(next: Overlay): void {
@@ -356,8 +429,8 @@ export class Cairn {
       this.overlayShown = true;
     }
     this.layout();
-    // Notices sit over the page without taking the keyboard from it.
-    if (next.kind !== "notice") this.overlay.webContents.focus();
+    // Notices sit over the page without taking the keyboard from it; Peek gives it to its page.
+    if (next.kind !== "notice" && next.kind !== "peek") this.overlay.webContents.focus();
     this.emit();
   }
 
@@ -374,6 +447,7 @@ export class Cairn {
 
   hideOverlay(): void {
     if (this.overlayState?.kind === "find") this.activeContents()?.stopFindInPage("clearSelection");
+    if (this.overlayState?.kind === "peek") this.closePeek();
     if (this.overlayState?.kind === "permission") {
       const pending = this.pendingPermissions.get(this.overlayState.id);
       if (pending) this.answerPermission(this.overlayState.id, false, false);
@@ -1262,6 +1336,17 @@ export class Cairn {
         this.activeContents()?.focus();
         this.emit();
         break;
+      case "peekOpen": {
+        if (this.overlayState?.kind !== "peek") break;
+        const url = this.peekView?.webContents.getURL() || this.overlayState.url;
+        this.hideOverlay();
+        this.openUrl(url, "new");
+        break;
+      }
+      case "makeDefault": {
+        const ok = app.setAsDefaultProtocolClient("https") && app.setAsDefaultProtocolClient("http");
+        return { ok, message: ok ? this.t("default.asked") : this.t("default.failed") };
+      }
       case "privateSpace":
         this.hideOverlay();
         this.openPrivate();
@@ -1353,8 +1438,9 @@ export class Cairn {
     return arcStatus();
   }
 
+  /** Links from other apps (and the Dock, Finder, the command line) open in Peek. */
   openExternalUrl(url: string): void {
-    if (/^https?:/i.test(url)) this.openUrl(url, "new");
+    if (/^https?:/i.test(url)) this.peek(url);
   }
 
   private beforeClose(): void {

@@ -16,6 +16,7 @@ export function OverlayRoot() {
   if (overlay.kind === "find") return <FindBar />;
   if (overlay.kind === "permission") return <PermissionPrompt />;
   if (overlay.kind === "notice") return <Notice />;
+  if (overlay.kind === "peek") return <PeekFrame />;
   const right = setup.layout.sidebar === "right";
   return (
     <div className="fixed inset-0" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
@@ -286,6 +287,41 @@ function Notice() {
         <button type="button" aria-label={t("notice.dismiss")} onClick={() => void act({ type: "closeOverlay" })} className="press -mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
           <X size={16} />
         </button>
+      </m.div>
+    </div>
+  );
+}
+
+/** The card around a Peek: dims the page behind, toolbar on top; the page itself is a view Cairn places inside. */
+function PeekFrame() {
+  const { overlay } = useApp();
+  const t = useT();
+  if (overlay?.kind !== "peek") return null;
+  const { frame } = overlay;
+  return (
+    <div className="fixed inset-0 bg-black/30" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
+      <m.div
+        role="dialog"
+        aria-label={overlay.title || hostOf(overlay.url)}
+        initial={{ opacity: 0, scale: 0.98 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.16, ease: "easeOut" }}
+        className="absolute overflow-hidden rounded-c bg-surface shadow-2xl ring-1 ring-line"
+        style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
+      >
+        <div className="flex h-11 items-center gap-2 border-b border-line pr-1.5 pl-3">
+          <Globe size={14} className="shrink-0 text-ink-3" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-semibold leading-tight">{overlay.title || hostOf(overlay.url)}</p>
+            <p className="truncate text-[11.5px] leading-tight text-ink-3">{hostOf(overlay.url)}</p>
+          </div>
+          <button type="button" onClick={() => void act({ type: "peekOpen" })} className="press h-8 shrink-0 rounded-[8px] bg-accent px-3 text-[12.5px] font-semibold text-on-accent">
+            {t("peek.open")}
+          </button>
+          <button type="button" aria-label={t("peek.close")} onClick={() => void act({ type: "closeOverlay" })} className="press grid size-8 shrink-0 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
+            <X size={16} />
+          </button>
+        </div>
       </m.div>
     </div>
   );
