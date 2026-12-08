@@ -1,4 +1,4 @@
-import { app, ipcMain } from "electron";
+import { app, components, ipcMain } from "electron";
 import { join } from "node:path";
 import { Cairn } from "./browser";
 import { buildMenu } from "./menu";
@@ -32,6 +32,10 @@ app.on("web-contents-created", (_e, wc) => {
 });
 
 void app.whenReady().then(() => {
+  // Widevine (castLabs ECS): Netflix, Spotify, Disney+ and most paid video need it. The first launch
+  // fetches the module from Google's component updater; later launches use the installed copy.
+  // Not awaited, so the window never waits on the network; [] means a failed fetch never throws.
+  void components.whenReady([]).catch(() => undefined);
   const dir = app.getPath("userData");
   const instance: Cairn = new Cairn(
     { setup: join(dir, "setup.json"), library: join(dir, "library.json"), prefs: join(dir, "prefs.json") },
