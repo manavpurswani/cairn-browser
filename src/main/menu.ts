@@ -63,6 +63,7 @@ export function buildMenu(c: Cairn): void {
       label: t("menu.view"),
       submenu: [
         { label: t("menu.toggleSidebar"), accelerator: "CmdOrCtrl+S", click: () => c.toggleCompact() },
+        { label: t("menu.closeSplit"), click: () => c.closeSplit() },
         { type: "separator" },
         { label: t("nav.reload"), accelerator: "CmdOrCtrl+R", click: () => c.nav("reload") },
         { label: t("nav.back"), accelerator: "CmdOrCtrl+[", click: () => c.nav("back") },

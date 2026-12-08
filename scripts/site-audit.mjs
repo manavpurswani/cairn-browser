@@ -150,6 +150,37 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async split(page, app) {
+    // Two tabs side by side; clicking the right one makes it active; opening a third leaves split view.
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    const left = (await state()).activeTabId;
+    const before = new Set(app.windows());
+    await act({ type: "open", input: "https://www.iana.org/help/example-domains", where: "new" });
+    let right;
+    for (let i = 0; i < 40 && !right; i++) {
+      right = app.windows().find((w) => !before.has(w) && w.url().includes("iana"));
+      if (!right) await sleep(250);
+    }
+    await right.waitForLoadState("domcontentloaded");
+    const rightId = (await state()).activeTabId;
+    await act({ type: "activate", id: left });
+    await act({ type: "split", id: rightId });
+    await sleep(1200);
+    const bounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children.map((c) => c.getBounds()).filter((b) => b.width > 0 && b.y > 0));
+    const id = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getMediaSourceId());
+    const { execFileSync } = await import("node:child_process");
+    try {
+      execFileSync("screencapture", ["-x", `-l${id.split(":")[1]}`, join(shots, "split-view.png")]);
+    } catch {}
+    await right.click("body");
+    await sleep(500);
+    const activeAfterClick = (await state()).activeTabId === rightId ? "right" : "left";
+    await act({ type: "open", input: "https://example.org/", where: "new" });
+    await sleep(800);
+    return { panes: bounds.map((b) => `${b.x},${b.width}`), activeAfterClick, splitAfterThirdTab: (await state()).split };
+  },
   async private(page, app) {
     // A private space: no history, not on disk, its own in-memory cookies.
     const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);

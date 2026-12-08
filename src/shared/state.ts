@@ -57,6 +57,8 @@ export interface AppState {
   library: Library;
   live: Record<string, LiveTab>;
   activeTabId: string | null;
+  /** Two tabs shown side by side, or null. */
+  split: [string, string] | null;
   overlay: Overlay | null;
   view: "browser" | "settings" | "onboarding";
   prefs: Prefs;
@@ -112,6 +114,8 @@ export type Action =
   | { type: "download"; id: number; op: "open" | "reveal" | "cancel" }
   | { type: "clearDownloads" }
   | { type: "privateSpace" }
+  | { type: "split"; id: string }
+  | { type: "unsplit" }
   | { type: "resetPermission"; key: string }
   | { type: "clearSiteData"; origin: string }
   | { type: "lang"; lang: Lang }

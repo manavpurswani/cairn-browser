@@ -117,6 +117,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     }
     const live = state.live[id];
     const active = state.activeTabId === id;
+    const partner = !active && Boolean(state.split?.includes(id));
     const title = item.rename || live?.title || item.title || hostOf(item.url);
     return (
       <li key={id}>
@@ -136,7 +137,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             e.preventDefault();
             setMenu({ id, y: e.clientY });
           }}
-          className={`row group flex cursor-default items-center gap-2 rounded-c pr-1 ${active ? "bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "hover:bg-hover"} ${zone !== "today" && !live ? "text-ink-2" : ""}`}
+          className={`row group flex cursor-default items-center gap-2 rounded-c pr-1 ${active ? "bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : partner ? "bg-hover" : "hover:bg-hover"} ${zone !== "today" && !live ? "text-ink-2" : ""}`}
           style={{ paddingLeft: 8 + depth * 14 }}
         >
           <Favicon src={live?.favicon ?? item.favicon} url={item.url} />
@@ -569,7 +570,7 @@ function MenuItem({ onClick, children, danger }: { onClick: () => void; children
 }
 
 function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose: () => void; onRename: () => void }) {
-  const { library } = useApp();
+  const { library, activeTabId, split } = useApp();
   const t = useT();
   const item = library.items[id];
   const space = activeSpace(library);
@@ -585,6 +586,11 @@ function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose:
       {!isFav && <MenuItem onClick={run(() => void act({ type: isToday ? "pin" : "unpin", id }))}>{isToday ? t("tab.pin") : t("tab.unpin")}</MenuItem>}
       <MenuItem onClick={run(() => void act({ type: isFav ? "unfavorite" : "favorite", id }))}>{isFav ? t("tab.unfavorite") : t("tab.favorite")}</MenuItem>
       {!isToday && <MenuItem onClick={run(onRename)}>{t("tab.rename")}</MenuItem>}
+      {split?.includes(id) ? (
+        <MenuItem onClick={run(() => void act({ type: "unsplit" }))}>{t("tab.unsplit")}</MenuItem>
+      ) : (
+        activeTabId && activeTabId !== id && <MenuItem onClick={run(() => void act({ type: "split", id }))}>{t("tab.split")}</MenuItem>
+      )}
       <MenuItem onClick={run(() => void navigator.clipboard.writeText(item.url))}>{t("tab.copyLink")}</MenuItem>
       <MenuItem onClick={run(() => void act({ type: "close", id }))}>{t("tab.close")}</MenuItem>
     </Popover>

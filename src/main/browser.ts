@@ -78,6 +78,8 @@ export class Cairn {
   private prefs: Prefs;
   private live: Record<string, LiveTab> = {};
   private activeTabId: string | null = null;
+  /** Two tabs side by side; the active one is whichever was clicked last. */
+  private split: [string, string] | null = null;
   private overlayState: Overlay | null = null;
   private view: AppState["view"];
   private findState: AppState["find"] = null;
@@ -232,6 +234,7 @@ export class Cairn {
       library: this.library,
       live: this.live,
       activeTabId: this.activeTabId,
+      split: this.split,
       overlay: this.overlayState,
       view: this.view,
       prefs: this.prefs,
@@ -310,14 +313,23 @@ export class Cairn {
     return { x, y: GAP, width: Math.max(100, width - side - GAP), height: Math.max(100, height - GAP * 2) };
   }
 
+  /** Split view: the left and right halves of the content area (fullscreen shows only the active tab). */
+  private paneBounds(index: 0 | 1): Rectangle {
+    const b = this.contentBounds();
+    const half = Math.floor((b.width - GAP) / 2);
+    return index === 0 ? { ...b, width: half } : { ...b, x: b.x + half + GAP, width: b.width - half - GAP };
+  }
+
   private layout(): void {
     if (this.win.isDestroyed()) return;
     const showTab = this.view === "browser" && this.activeTabId !== null;
+    const pair = showTab && this.split && !this.fullscreen ? this.split : null;
     for (const [id, view] of this.views) {
       const attached = this.win.contentView.children.includes(view);
-      if (showTab && id === this.activeTabId) {
+      const pane = pair ? pair.indexOf(id) : -1;
+      if (showTab && (pane >= 0 || id === this.activeTabId)) {
         if (!attached) this.win.contentView.addChildView(view, 0);
-        view.setBounds(this.contentBounds());
+        view.setBounds(pane >= 0 ? this.paneBounds(pane as 0 | 1) : this.contentBounds());
         view.setBorderRadius(this.fullscreen ? 0 : RADIUS[this.setup.theme.radius]);
       } else if (attached) {
         this.win.contentView.removeChildView(view);
@@ -436,6 +448,7 @@ export class Cairn {
     if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
     this.extensions?.removeTab(view.webContents);
     this.partitions.delete(view.webContents.id);
+    if (this.split?.includes(id)) this.split = null;
     view.webContents.close();
     this.views.delete(id);
     delete this.live[id];
@@ -484,6 +497,17 @@ export class Cairn {
       }
     });
     wc.on("did-start-loading", () => update({ loading: true }));
+    // In split view, clicking a pane makes it the active tab (address, shortcuts, find follow it).
+    const claim = () => {
+      if (this.split?.includes(id) && this.activeTabId !== id) {
+        this.activeTabId = id;
+        this.emit();
+      }
+    };
+    wc.on("focus", claim);
+    wc.on("input-event", (_e, input) => {
+      if (input.type === "mouseDown") claim();
+    });
     wc.on("did-stop-loading", () => update({ loading: false }));
     wc.on("did-navigate", navState);
     wc.on("did-navigate-in-page", navState);
@@ -599,6 +623,8 @@ export class Cairn {
     const item = this.tab(id);
     if (!item) return;
     if (this.overlayState?.kind === "notice" && this.overlayState.tabId !== id) this.hideOverlay();
+    // Opening a tab outside the pair leaves split view.
+    if (this.split && !this.split.includes(id)) this.split = null;
     const where = locate(this.library, id);
     if (where?.space && where.space.id !== this.library.activeSpaceId) this.library.activeSpaceId = where.space.id;
     this.activeTabId = id;
@@ -1221,6 +1247,21 @@ export class Cairn {
         this.activeContents()?.reload();
         return { ok: true, message: this.t("site.cleared") };
       }
+      case "split": {
+        const current = this.activeTabId;
+        if (!current || current === a.id || !this.tab(a.id)) break;
+        this.split = [current, a.id];
+        this.ensureView(a.id);
+        this.layout();
+        this.emit();
+        break;
+      }
+      case "unsplit":
+        this.split = null;
+        this.layout();
+        this.activeContents()?.focus();
+        this.emit();
+        break;
       case "privateSpace":
         this.hideOverlay();
         this.openPrivate();
@@ -1266,6 +1307,10 @@ export class Cairn {
   }
 
   /* ---------- Menu targets ---------- */
+
+  closeSplit(): void {
+    void this.act({ type: "unsplit" });
+  }
 
   copyUrl(): void {
     const url = this.activeTabId ? this.live[this.activeTabId]?.url : undefined;
