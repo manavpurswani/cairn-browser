@@ -94,7 +94,9 @@ Cairn runs on [Electron](https://www.electronjs.org/), so it uses Chromium's eng
 - `src/shared/arc.ts`: the Arc importer. It's written from the format as documented by Firefox's Arc migrator, and none of that code is copied.
 - `src/renderer`: the sidebar, settings and onboarding (React, Tailwind, Framer Motion), in English and Spanish.
 
-Web pages run sandboxed, context-isolated, in their own session, with no preload and no access to the browser's IPC. Cairn identifies itself honestly in its user agent (`… Chrome/x Cairn/y Electron/z`); Google's sign-in rejects browsers that pretend to be Chrome.
+Web pages run sandboxed, context-isolated, in their own session, with no access to the browser's IPC. The only script Cairn adds to pages is the ad blocker's, which hides ad slots; turn blocking off (`behavior.blockAds`) and pages get none.
+
+Cairn downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for Netflix, Spotify and other protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile. Cairn identifies itself honestly in its user agent (`… Chrome/x Cairn/y Electron/z`); Google's sign-in rejects browsers that pretend to be Chrome.
 
 ## Not yet
 

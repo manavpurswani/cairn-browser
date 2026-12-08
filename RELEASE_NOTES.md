@@ -10,8 +10,13 @@ Cairn is a calm, local-only browser in the spirit of Arc. Its whole shape (layou
 
 `SHA256SUMS.txt` lists the checksums of the files.
 
+### Built in
+
+- **Ads and trackers are blocked**, using Ghostery's open-source engine and filter lists. If a site breaks, turn it off for that site with a site rule (`"ads": false`) or everywhere in Settings.
+- **Netflix, Spotify and other protected video play**, using the Widevine module Google provides to browsers. Cairn downloads it the first time you open it.
+
 ### Not in this preview
 
-Passwords, history, extensions (password managers), DRM video (Netflix, Spotify web), Peek and split view. No account, telemetry or sync: Cairn sends nothing about you.
+Passwords, history, extensions (password managers), passkeys (until Cairn is signed; choose "Try another way" when signing in to Google), Peek and split view. No account, telemetry or sync: Cairn sends nothing about you.
 
 Found a problem? Open an issue: https://github.com/manavpurswani/cairn-browser/issues

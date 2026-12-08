@@ -72,3 +72,16 @@ describe("resolveInput", () => {
     expect(resolveInput("   ", ddg)).toBe("");
   });
 });
+
+describe("ad blocking in the Setup file", () => {
+  it("is on by default and can be turned off", () => {
+    expect(readSetup({ setup: 1 }).setup.behavior.blockAds).toBe(true);
+    expect(readSetup({ setup: 1, behavior: { blockAds: false } }).setup.behavior.blockAds).toBe(false);
+    expect(readSetup({ setup: 1, behavior: { blockAds: "no" } }).problems.map((p) => p.path)).toContain("behavior.blockAds");
+  });
+  it("accepts a site rule that only lets ads through", () => {
+    const { setup, problems } = readSetup({ setup: 1, sites: [{ match: "example.com", ads: false }, { match: "bad.com", ads: true }] });
+    expect(setup.sites).toEqual([{ match: "example.com", ads: false }]);
+    expect(problems.map((p) => p.path)).toEqual(["sites.1"]);
+  });
+});

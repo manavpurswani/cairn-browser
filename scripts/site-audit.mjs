@@ -150,6 +150,31 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async adblock(page, app) {
+    // Built-in blocker: on by default, a site rule with "ads": false lets a site through, and it can be turned off.
+    const ad = () => page.evaluate(() => fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors" }).then(() => "loaded", () => "blocked"));
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    let byDefault = "loaded";
+    for (let i = 0; i < 30 && byDefault === "loaded"; i++) {
+      byDefault = await ad();
+      if (byDefault === "loaded") await sleep(1000); // first launch downloads the lists
+    }
+    await act({ type: "setSites", sites: [{ match: "example.com", ads: false }] });
+    await sleep(800);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const siteAllowed = await ad();
+    await act({ type: "setSites", sites: [] });
+    await act({ type: "setSetup", path: "behavior.blockAds", value: false });
+    await sleep(800);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const turnedOff = await ad();
+    await act({ type: "setSetup", path: "behavior.blockAds", value: true });
+    await sleep(800);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const backOn = await ad();
+    return { byDefault, siteAllowed, turnedOff, backOn };
+  },
   async extensions(page, app) {
     // Experimental (CAIRN_EXTENSIONS=1): uBlock Origin Lite and Bitwarden from the Chrome Web Store.
     const adFetch = () => page.evaluate(() => fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors" }).then(() => "loaded", (e) => `blocked (${e.name})`));

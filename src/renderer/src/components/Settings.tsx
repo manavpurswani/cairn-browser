@@ -91,6 +91,9 @@ export function Settings() {
           <Field label={t("opt.behavior.searchSuggestions")} hint={t("opt.behavior.searchSuggestions.hint")}>
             <Toggle label={t("opt.behavior.searchSuggestions")} checked={setup.behavior.searchSuggestions} onChange={(v) => set("behavior.searchSuggestions", v)} />
           </Field>
+          <Field label={t("opt.behavior.blockAds")} hint={t("opt.behavior.blockAds.hint")}>
+            <Toggle label={t("opt.behavior.blockAds")} checked={setup.behavior.blockAds} onChange={(v) => set("behavior.blockAds", v)} />
+          </Field>
         </Section>
 
         <Section title={t("settings.theme")}>

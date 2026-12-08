@@ -21,6 +21,7 @@ import type { Lang, MessageKey } from "../shared/i18n";
 import type { Action, ActionResult, AppState, LiveTab, Overlay, Prefs } from "../shared/state";
 import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
+import { AdBlock } from "./adblock";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
 
 const SIDEBAR_W = 264;
@@ -45,6 +46,7 @@ export class Cairn {
   private readonly tabSession: Session;
   /** Chrome extension APIs for tabs. Experimental: only with CAIRN_EXTENSIONS=1 until verified. */
   private extensions: ElectronChromeExtensions | null = null;
+  private readonly adblock: AdBlock;
   private readonly views = new Map<string, WebContentsView>();
   private readonly lru: string[] = [];
   private readonly insertedCss = new Map<string, string[]>();
@@ -93,6 +95,8 @@ export class Cairn {
 
     this.tabSession = session.fromPartition("persist:cairn");
     this.configureSession();
+    this.adblock = new AdBlock(this.tabSession, join(app.getPath("userData"), "adblock-engine.bin"));
+    this.applyAdBlock();
 
     const bounds = this.prefs.window;
     this.win = new BrowserWindow({
@@ -262,8 +266,14 @@ export class Cairn {
     this.applySetup();
   }
 
+  private applyAdBlock(): void {
+    const allow = this.setup.sites.filter((r) => r.ads === false);
+    void this.adblock.apply(this.setup.behavior.blockAds, allow);
+  }
+
   private applySetup(): void {
     nativeTheme.themeSource = this.setup.theme.mode;
+    this.applyAdBlock();
     for (const [id, view] of this.views) this.applySiteRules(id, view.webContents);
     this.layout();
     this.emit();

@@ -19,6 +19,8 @@ export interface SiteRule {
   css?: string;
   /** Page zoom, 0.5 to 3. */
   zoom?: number;
+  /** false lets this site show ads (for sites the blocker breaks). */
+  ads?: false;
 }
 
 export interface Setup {
@@ -44,6 +46,8 @@ export interface Setup {
     restoreSession: boolean;
     /** Show web search suggestions while typing. Off sends nothing until you press Enter. */
     searchSuggestions: boolean;
+    /** Block ads and trackers. Site rules with "ads": false are let through. */
+    blockAds: boolean;
   };
   theme: {
     mode: "system" | "light" | "dark";
@@ -64,7 +68,7 @@ export interface Setup {
 const BASE: Omit<Setup, "name" | "basedOn"> = {
   setup: SETUP_VERSION,
   layout: { sidebar: "left", compact: false, favorites: "grid", address: "sidebar", spaceSwitcher: "icons" },
-  behavior: { archiveAfterHours: 12, newTab: "command-bar", restoreSession: true, searchSuggestions: false },
+  behavior: { archiveAfterHours: 12, newTab: "command-bar", restoreSession: true, searchSuggestions: false, blockAds: true },
   theme: { mode: "system", accent: "#d4573b", radius: "soft", density: "comfortable", font: "system" },
   search: { engine: "duckduckgo" },
   sites: [],
@@ -121,7 +125,7 @@ const ENUMS: Record<string, readonly unknown[]> = {
   "theme.font": ["system", "rounded", "mono"],
   "search.engine": ["duckduckgo", "startpage", "brave", "google", "kagi", "ecosia", "custom"],
 };
-const BOOLS = ["layout.compact", "behavior.restoreSession", "behavior.searchSuggestions"];
+const BOOLS = ["layout.compact", "behavior.restoreSession", "behavior.searchSuggestions", "behavior.blockAds"];
 
 /** A host pattern: letters, digits, dots and dashes, optionally starting with "*.". */
 const HOST_PATTERN = /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/i;
@@ -178,7 +182,7 @@ export function readSetup(raw: unknown): { setup: Setup; problems: SetupProblem[
       sites.slice(0, MAX_SITES).forEach((s, i) => {
         const rule = readSiteRule(s);
         if (rule) out.sites.push(rule);
-        else problems.push({ path: `sites.${i}`, message: "Needs a host in \"match\" (like youtube.com) and css or zoom." });
+        else problems.push({ path: `sites.${i}`, message: "Needs a host in \"match\" (like youtube.com) and css, zoom or \"ads\": false." });
       });
       if (sites.length > MAX_SITES) problems.push({ path: "sites", message: `Only the first ${MAX_SITES} site rules are used.` });
     }
@@ -193,7 +197,8 @@ function readSiteRule(raw: unknown): SiteRule | null {
   const rule: SiteRule = { match };
   if (typeof raw.css === "string" && raw.css.trim()) rule.css = raw.css.slice(0, MAX_CSS);
   if (typeof raw.zoom === "number" && raw.zoom >= 0.5 && raw.zoom <= 3) rule.zoom = Math.round(raw.zoom * 100) / 100;
-  return rule.css || rule.zoom ? rule : null;
+  if (raw.ads === false) rule.ads = false;
+  return rule.css || rule.zoom || rule.ads === false ? rule : null;
 }
 
 /** Does a site rule apply to this page's host? */
