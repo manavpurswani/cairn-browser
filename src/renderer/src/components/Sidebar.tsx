@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronRight, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -198,6 +198,11 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         <IconButton label={t("nav.forward")} disabled={!activeLive?.canGoForward} onClick={() => void act({ type: "nav", op: "forward" })}>
           <ArrowRight size={15} />
         </IconButton>
+        {activeLive && /^https?:/.test(activeLive.url) && (
+          <IconButton label={t("reader.toggle")} onClick={() => void act({ type: "reader" })}>
+            <BookOpen size={14} className={state.reader === state.activeTabId ? "text-accent" : ""} />
+          </IconButton>
+        )}
         <IconButton label={activeLive?.loading ? t("nav.stop") : t("nav.reload")} disabled={!activeLive} onClick={() => void act({ type: "nav", op: activeLive?.loading ? "stop" : "reload" })}>
           {activeLive?.loading ? <X size={15} /> : <RotateCw size={14} />}
         </IconButton>

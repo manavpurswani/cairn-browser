@@ -62,6 +62,8 @@ export interface AppState {
   library: Library;
   live: Record<string, LiveTab>;
   activeTabId: string | null;
+  /** The tab shown in reader mode, or null. */
+  reader: string | null;
   /** Two tabs shown side by side, or null. */
   split: [string, string] | null;
   overlay: Overlay | null;
@@ -123,6 +125,7 @@ export type Action =
   | { type: "unsplit" }
   | { type: "peekOpen" }
   | { type: "mute"; id: string }
+  | { type: "reader" }
   | { type: "makeDefault" }
   | { type: "resetPermission"; key: string }
   | { type: "clearSiteData"; origin: string }

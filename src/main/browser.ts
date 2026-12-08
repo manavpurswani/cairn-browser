@@ -25,6 +25,7 @@ import { uniqueName } from "./downloads";
 import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
 import { AdBlock } from "./adblock";
+import { extractArticle, readerHtml } from "./reader";
 import { arcHistoryFiles, History } from "./history";
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
@@ -61,6 +62,8 @@ export class Cairn {
   readonly win: BrowserWindow;
   private overlay: WebContentsView;
   private overlayShown = false;
+  /** Reader mode for one tab: an inert view (no JS) shown in place of the page. */
+  private reader: { tabId: string; view: WebContentsView } | null = null;
   /** The page shown in a Peek card, above the overlay. */
   private peekView: WebContentsView | null = null;
   private readonly tabSession: Session;
@@ -246,6 +249,7 @@ export class Cairn {
       live: this.live,
       activeTabId: this.activeTabId,
       split: this.split,
+      reader: this.reader?.tabId ?? null,
       overlay: this.overlayState,
       view: this.view,
       prefs: this.prefs,
@@ -338,13 +342,23 @@ export class Cairn {
     for (const [id, view] of this.views) {
       const attached = this.win.contentView.children.includes(view);
       const pane = pair ? pair.indexOf(id) : -1;
-      if (showTab && (pane >= 0 || id === this.activeTabId) && !this.live[id]?.crashed) {
+      const readerHere = !pair && this.reader?.tabId === id;
+      if (showTab && (pane >= 0 || id === this.activeTabId) && !this.live[id]?.crashed && !readerHere) {
         if (!attached) this.win.contentView.addChildView(view, 0);
         view.setBounds(pane >= 0 ? this.paneBounds(pane as 0 | 1) : this.contentBounds());
         view.setBorderRadius(this.fullscreen ? 0 : RADIUS[this.setup.theme.radius]);
       } else if (attached) {
         this.win.contentView.removeChildView(view);
       }
+    }
+    if (this.reader) {
+      const show = showTab && !pair && this.reader.tabId === this.activeTabId;
+      const attached = this.win.contentView.children.includes(this.reader.view);
+      if (show) {
+        if (!attached) this.win.contentView.addChildView(this.reader.view, 0);
+        this.reader.view.setBounds(this.contentBounds());
+        this.reader.view.setBorderRadius(RADIUS[this.setup.theme.radius]);
+      } else if (attached) this.win.contentView.removeChildView(this.reader.view);
     }
     if (this.overlayShown) {
       const { width, height } = this.win.getContentBounds();
@@ -366,6 +380,50 @@ export class Cairn {
       }
       this.peekView.setBounds({ x: frame.x, y: frame.y + PEEK_BAR, width: frame.width, height: frame.height - PEEK_BAR });
     }
+  }
+
+  /** Toggles reader mode on the active tab. Returns a message when the page isn't an article. */
+  async toggleReader(): Promise<ActionResult> {
+    const id = this.activeTabId;
+    if (this.reader && this.reader.tabId === id) {
+      this.exitReader();
+      return { ok: true };
+    }
+    this.exitReader();
+    const wc = this.activeContents();
+    if (!id || !wc) return { ok: false };
+    const article = await extractArticle(wc).catch(() => null);
+    if (!article) return { ok: false, message: this.t("reader.none") };
+    const view = new WebContentsView({ webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: "cairn-reader", spellcheck: false } });
+    view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#fbf9f6");
+    const page = wc.getURL();
+    // Links leave reader mode and open in the tab; nothing opens windows.
+    view.webContents.on("will-navigate", (e) => {
+      e.preventDefault();
+      if (/^https?:/i.test(e.url)) {
+        this.exitReader();
+        void wc.loadURL(e.url).catch(() => undefined);
+      }
+    });
+    view.webContents.setWindowOpenHandler((d) => {
+      if (/^https?:/i.test(d.url)) this.openUrl(d.url, "new");
+      return { action: "deny" };
+    });
+    this.reader = { tabId: id, view };
+    void view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(readerHtml(article, page, { dark: nativeTheme.shouldUseDarkColors, font: this.setup.theme.font }))}`);
+    this.layout();
+    this.emit();
+    return { ok: true };
+  }
+
+  private exitReader(): void {
+    const r = this.reader;
+    if (!r) return;
+    this.reader = null;
+    if (this.win.contentView.children.includes(r.view)) this.win.contentView.removeChildView(r.view);
+    r.view.webContents.close();
+    this.layout();
+    this.emit();
   }
 
   /** The Peek card: centred over the page area, leaving the page visible around it. */
@@ -530,6 +588,7 @@ export class Cairn {
     this.extensions?.removeTab(view.webContents);
     this.partitions.delete(view.webContents.id);
     if (this.split?.includes(id)) this.split = null;
+    if (this.reader?.tabId === id) this.exitReader();
     view.webContents.close();
     this.views.delete(id);
     delete this.live[id];
@@ -551,6 +610,7 @@ export class Cairn {
       update({ url, canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward() });
       if (this.remembers(id)) this.history.visit(url, wc.getTitle());
       this.syncNotice(id, url);
+      if (this.reader?.tabId === id) this.exitReader();
       // Today tabs follow you around; pinned tabs and favorites keep the address you pinned.
       const where = locate(this.library, id);
       if (item && where?.zone === "today" && url && /^https?:/.test(url)) {
@@ -710,8 +770,9 @@ export class Cairn {
     const leaving = this.activeTabId && this.activeTabId !== id ? this.views.get(this.activeTabId)?.webContents : undefined;
     if (leaving && this.setup.behavior.autoPip && !this.split?.includes(id)) void leaving.executeJavaScript(PIP_ENTER, true).catch(() => undefined);
     if (this.overlayState?.kind === "notice" && this.overlayState.tabId !== id) this.hideOverlay();
-    // Opening a tab outside the pair leaves split view.
+    // Opening a tab outside the pair leaves split view; another tab leaves reader mode.
     if (this.split && !this.split.includes(id)) this.split = null;
+    if (this.reader && this.reader.tabId !== id) this.exitReader();
     const where = locate(this.library, id);
     if (where?.space && where.space.id !== this.library.activeSpaceId) this.library.activeSpaceId = where.space.id;
     this.activeTabId = id;
@@ -1362,6 +1423,8 @@ export class Cairn {
         this.activeContents()?.focus();
         this.emit();
         break;
+      case "reader":
+        return this.toggleReader();
       case "mute": {
         const wc = this.views.get(a.id)?.webContents;
         const live = this.live[a.id];
@@ -1427,6 +1490,10 @@ export class Cairn {
   }
 
   /* ---------- Menu targets ---------- */
+
+  readerMode(): void {
+    void this.toggleReader();
+  }
 
   closeSplit(): void {
     void this.act({ type: "unsplit" });

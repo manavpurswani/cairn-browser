@@ -150,6 +150,37 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async reader(page, app) {
+    // Reader mode on a real article: inert view (JS off), captured as a real window; a non-article is refused.
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    const notArticle = await act({ type: "reader" });
+    await page.goto("https://en.wikipedia.org/wiki/Cairn", { waitUntil: "domcontentloaded" });
+    await sleep(1500);
+    const on = await act({ type: "reader" });
+    await sleep(1500);
+    const readerTab = (await state()).reader;
+    const view = await app.evaluate(({ webContents }) => {
+      const w = webContents.getAllWebContents().find((x) => x.getURL().startsWith("data:text/html"));
+      return w && { js: w.getLastWebPreferences()?.javascript, title: w.getTitle() };
+    });
+    // Render the reader page's own document in a hidden window (JS off) and capture it.
+    const png = await app.evaluate(async ({ webContents, BrowserWindow }) => {
+      const w = webContents.getAllWebContents().find((x) => x.getURL().startsWith("data:text/html"));
+      if (!w) return null;
+      const probe = new BrowserWindow({ show: false, width: 900, height: 900, webPreferences: { javascript: false, partition: "cairn-reader-probe" } });
+      await probe.loadURL(w.getURL());
+      await new Promise((r) => setTimeout(r, 800));
+      const img = (await probe.webContents.capturePage()).toPNG().toString("base64");
+      probe.destroy();
+      return img;
+    });
+    if (png) (await import("node:fs")).writeFileSync(join(shots, "reader-view.png"), Buffer.from(png, "base64"));
+    await act({ type: "reader" });
+    await sleep(500);
+    return { notArticle: notArticle.message, on: on.ok, readerTab: Boolean(readerTab), readerView: view, afterToggleOff: (await state()).reader };
+  },
   async crash(page, app) {
     // Kill the page's process: Cairn shows its own page with Reload, and Reload brings the page back.
     const state = () => app.evaluate(() => globalThis.__cairnState());
@@ -203,6 +234,10 @@ const CHECKS = {
     await fromApp("https://www.iana.org/help/example-domains");
     await sleep(3000);
     const shown = (await state()).overlay;
+    const wid = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("surface=chrome")).getMediaSourceId());
+    try {
+      (await import("node:child_process")).execFileSync("screencapture", ["-x", `-l${wid.split(":")[1]}`, join(shots, "peek-window.png")]);
+    } catch {}
     // The card and toolbar live in the overlay; the page is a separate view inside it.
     const card = app.windows().find((w) => w.url().includes("surface=overlay"));
     await card?.screenshot({ path: join(shots, "peek-card.png") });
