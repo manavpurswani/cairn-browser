@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AdsDemo, HeroDemo, HistoryDemo, ImportDemo, PreviewDemo, SplitDemo } from "./demos";
 import { PausedContext } from "./loop";
+import { useSectionLink } from "./smooth-scroll";
 
 const REPO = "manavpurswani/cairn-browser";
 const GITHUB = `https://github.com/${REPO}`;
@@ -134,6 +135,7 @@ function Exploded() {
 
 export function App() {
   const dl = useDownload();
+  const sectionLink = useSectionLink();
   const [paused, setPaused] = useState(false);
   const pause = useMemo(() => ({ paused, toggle: () => setPaused((p) => !p) }), [paused]);
   return (
@@ -144,7 +146,7 @@ export function App() {
           <img src="icon.svg" alt="" width={28} height={28} /> Cairn
         </a>
         <nav aria-label="Main" className="flex gap-6 text-[15px] font-medium">
-          <a href="#features" className="hidden text-ink-2 no-underline hover:text-ink sm:inline">Features</a>
+          <a href="#features" onClick={sectionLink} className="hidden text-ink-2 no-underline hover:text-ink sm:inline">Features</a>
           <a href={GITHUB} className="text-ink-2 no-underline hover:text-ink">GitHub</a>
         </nav>
       </header>
