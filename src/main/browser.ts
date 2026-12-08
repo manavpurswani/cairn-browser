@@ -34,6 +34,8 @@ const COMPACT_EDGE = 8;
 const GAP = 8;
 const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, round: 16 };
 const MAX_LIVE_TABS = 16;
+const DEFAULT_PARTITION = "persist:cairn";
+const spacePartition = (spaceId: string) => `persist:cairn-space-${spaceId}`;
 const ASK = new Set(["media", "geolocation", "notifications", "clipboard-read", "midi", "midiSysex", "idle-detection", "speaker-selection"]);
 const ALWAYS = new Set(["fullscreen", "clipboard-sanitized-write", "pointerLock", "keyboardLock"]);
 
@@ -57,6 +59,9 @@ export class Cairn {
   private downloads: (DownloadInfo & { path: string; item: DownloadItem })[] = [];
   private downloadSeq = 0;
   private readonly views = new Map<string, WebContentsView>();
+  private readonly configured = new Set<Session>();
+  /** Which partition each tab's web contents lives in, so its popups (sign-in windows) share it. */
+  private readonly partitions = new Map<number, string>();
   private readonly lru: string[] = [];
   private readonly insertedCss = new Map<string, string[]>();
   private readonly lastTabInSpace = new Map<string, string>();
@@ -102,8 +107,9 @@ export class Cairn {
     this.prefsWriter = debouncedWriter(paths.prefs);
     nativeTheme.themeSource = this.setup.theme.mode;
 
-    this.tabSession = session.fromPartition("persist:cairn");
-    this.configureSession();
+    this.tabSession = session.fromPartition(DEFAULT_PARTITION);
+    this.configureSession(this.tabSession);
+    this.configured.add(this.tabSession);
     this.adblock = new AdBlock(this.tabSession, join(app.getPath("userData"), "adblock-engine.bin"));
     this.history = new History(join(app.getPath("userData"), "history.sqlite"));
     this.applyAdBlock();
@@ -387,9 +393,11 @@ export class Cairn {
     if (existing) return existing;
     const item = this.tab(id);
     if (!item) return null;
+    const partition = this.partitionFor(id);
+    this.sessionFor(partition);
     const view = new WebContentsView({
       webPreferences: {
-        partition: "persist:cairn",
+        partition,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -402,6 +410,7 @@ export class Cairn {
     });
     view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ffffff");
     this.views.set(id, view);
+    this.partitions.set(view.webContents.id, partition);
     this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false };
     this.wireTab(id, view.webContents);
     this.extensions?.addTab(view.webContents, this.win);
@@ -424,6 +433,7 @@ export class Cairn {
     if (!view) return;
     if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
     this.extensions?.removeTab(view.webContents);
+    this.partitions.delete(view.webContents.id);
     view.webContents.close();
     this.views.delete(id);
     delete this.live[id];
@@ -509,7 +519,7 @@ export class Cairn {
             width: 520,
             height: 680,
             autoHideMenuBar: true,
-            webPreferences: { partition: "persist:cairn", sandbox: true, contextIsolation: true, nodeIntegration: false },
+            webPreferences: { partition: this.partitions.get(wc.id) ?? DEFAULT_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false },
           },
         };
       }
@@ -817,8 +827,23 @@ export class Cairn {
 
   /* ---------- Permissions ---------- */
 
-  private configureSession(): void {
-    const s = this.tabSession;
+  /** Tabs in a space with separate logins use that space's own partition; favorites and others share the default. */
+  private partitionFor(tabId: string): string {
+    const space = locate(this.library, tabId)?.space;
+    return space?.isolated ? spacePartition(space.id) : DEFAULT_PARTITION;
+  }
+
+  private sessionFor(partition: string): Session {
+    const s = session.fromPartition(partition);
+    if (!this.configured.has(s)) {
+      this.configured.add(s);
+      this.configureSession(s);
+      this.adblock.addSession(s);
+    }
+    return s;
+  }
+
+  private configureSession(s: Session): void {
     app.userAgentFallback = app.userAgentFallback.replace(/cairn\/[\d.]+/i, `Cairn/${app.getVersion()}`);
     s.setUserAgent(app.userAgentFallback);
     // Linux would download spellcheck dictionaries from Google's CDN; macOS and Windows use the system's.
@@ -979,7 +1004,7 @@ export class Cairn {
         this.switchSpace(a.id);
         break;
       case "newSpace": {
-        const space: Space = { id: newId("space"), name: a.name.trim().slice(0, 60) || this.t("sidebar.newSpace"), icon: [...a.icon.trim()].slice(0, 2).join(""), tint: /^#[0-9a-f]{6}$/i.test(a.tint) ? a.tint : SPACE_TINTS[this.library.spaces.length % SPACE_TINTS.length], pinned: [], today: [] };
+        const space: Space = { id: newId("space"), name: a.name.trim().slice(0, 60) || this.t("sidebar.newSpace"), icon: [...a.icon.trim()].slice(0, 2).join(""), tint: /^#[0-9a-f]{6}$/i.test(a.tint) ? a.tint : SPACE_TINTS[this.library.spaces.length % SPACE_TINTS.length], pinned: [], today: [], ...(a.isolated ? { isolated: true } : {}) };
         this.library.spaces.push(space);
         this.switchSpace(space.id);
         break;
@@ -990,6 +1015,13 @@ export class Cairn {
           space.name = a.name.trim().slice(0, 60) || space.name;
           space.icon = [...a.icon.trim()].slice(0, 2).join("");
           if (/^#[0-9a-f]{6}$/i.test(a.tint)) space.tint = a.tint;
+          if (a.isolated !== undefined && Boolean(space.isolated) !== a.isolated) {
+            // Its tabs reopen in the other session (signed out there) the next time they load.
+            for (const tabId of tabsIn(this.library, [...space.pinned, ...space.today])) this.unload(tabId);
+            if (a.isolated) space.isolated = true;
+            else delete space.isolated;
+            if (this.activeTabId && !this.views.has(this.activeTabId)) this.activate(this.activeTabId);
+          }
         }
         this.saveLibrary();
         break;
@@ -1003,6 +1035,8 @@ export class Cairn {
           removeItem(this.library, id);
         }
         this.library.spaces = this.library.spaces.filter((s) => s.id !== a.id);
+        // A space with separate logins takes its cookies and storage with it.
+        if (space.isolated) void session.fromPartition(spacePartition(space.id)).clearStorageData().catch(() => undefined);
         if (this.library.activeSpaceId === a.id) this.switchSpace(this.library.spaces[0].id);
         this.saveLibrary();
         break;
@@ -1151,13 +1185,14 @@ export class Cairn {
         } catch {
           return { ok: false };
         }
-        await this.tabSession.clearStorageData({ origin });
+        const site = this.activeContents()?.session ?? this.tabSession;
+        await site.clearStorageData({ origin });
         // Cookies are per site, not per origin: clear the whole registrable host's cookies too.
         const host = new URL(origin).hostname.replace(/^www\./, "");
-        for (const c of await this.tabSession.cookies.get({})) {
+        for (const c of await site.cookies.get({})) {
           const d = (c.domain ?? "").replace(/^\./, "");
           if (d === host || d.endsWith(`.${host}`) || host.endsWith(`.${d}`)) {
-            await this.tabSession.cookies.remove(`${c.secure ? "https" : "http"}://${d}${c.path ?? "/"}`, c.name).catch(() => undefined);
+            await site.cookies.remove(`${c.secure ? "https" : "http"}://${d}${c.path ?? "/"}`, c.name).catch(() => undefined);
           }
         }
         this.activeContents()?.reload();

@@ -84,8 +84,8 @@ export type Action =
   | { type: "move"; id: string; to: "pinned" | "today" | "favorites"; index: number; folderId?: string }
   | { type: "clearToday" }
   | { type: "switchSpace"; id: string }
-  | { type: "newSpace"; name: string; icon: string; tint: string }
-  | { type: "editSpace"; id: string; name: string; icon: string; tint: string }
+  | { type: "newSpace"; name: string; icon: string; tint: string; isolated?: boolean }
+  | { type: "editSpace"; id: string; name: string; icon: string; tint: string; isolated?: boolean }
   | { type: "deleteSpace"; id: string }
   | { type: "nav"; op: "back" | "forward" | "reload" | "stop" }
   | { type: "command"; mode: "new" | "edit" }

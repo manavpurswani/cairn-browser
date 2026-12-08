@@ -150,6 +150,36 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async isolation(page, app) {
+    // A space with separate logins must not see the default space's cookies, and vice versa.
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    const tabPage = async (before) => {
+      for (let i = 0; i < 40; i++) {
+        const p = app.windows().find((w) => !before.has(w) && w.url().startsWith("https://example.com"));
+        if (p) return p;
+        await sleep(250);
+      }
+      return null;
+    };
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    await page.evaluate(() => (document.cookie = "who=default; max-age=3600; path=/"));
+    const home = (await state()).library.activeSpaceId;
+    await act({ type: "newSpace", name: "Work", icon: "", tint: "#3c6fd9", isolated: true });
+    const before = new Set(app.windows());
+    await act({ type: "open", input: "https://example.com/", where: "new" });
+    const work = await tabPage(before);
+    await work.waitForLoadState("domcontentloaded");
+    const workSees = await work.evaluate(() => document.cookie);
+    const workAds = await work.evaluate(() => fetch("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js", { mode: "no-cors" }).then(() => "loaded", () => "blocked"));
+    await work.evaluate(() => (document.cookie = "who=work; max-age=3600; path=/"));
+    await act({ type: "switchSpace", id: home });
+    await sleep(500);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const homeSees = await page.evaluate(() => document.cookie);
+    const workSpace = (await state()).library.spaces.find((s) => s.name === "Work");
+    return { workSees: workSees || "(nothing)", workAdBlocking: workAds, homeSees, workIsolated: workSpace?.isolated };
+  },
   async sitepanel(page, app) {
     // Site settings: a granted permission shows and resets, the ads toggle writes a site rule, clearing data works.
     const state = () => app.evaluate(() => globalThis.__cairnState());

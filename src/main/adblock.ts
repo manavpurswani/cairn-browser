@@ -11,9 +11,15 @@
 import { net } from "electron";
 import type { Session } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { ElectronBlocker } from "@ghostery/adblocker-electron";
 import { ruleMatches } from "../shared/setup";
 import type { SiteRule } from "../shared/setup";
+
+/** Ghostery's cosmetic preload, resolved the same way the library does (it isn't exported). */
+function preloadPath(): string {
+  return createRequire(__filename).resolve("@ghostery/adblocker-electron-preload");
+}
 
 /** The host of the page a request belongs to: the page itself for navigations, else its tab. */
 export function pageHost(url: string, resourceType: string | undefined, pageUrl: string | undefined): string {
@@ -29,23 +35,57 @@ export class AdBlock {
   private loading: Promise<ElectronBlocker | null> | null = null;
   private allowSites: SiteRule[] = [];
   private wanted = false;
+  /** Sessions of spaces with separate logins, and their registered cosmetic preload. */
+  private readonly extra = new Map<Session, string | null>();
 
   constructor(
     private readonly session: Session,
     private readonly cachePath: string,
   ) {}
 
+  /**
+   * Spaces with separate logins have their own session and get the same blocking.
+   * Ghostery's enableBlockingInSession registers global IPC handlers, so it can only run for
+   * one session; extra sessions attach the per-session parts (requests, headers, the cosmetic
+   * preload) and share those handlers.
+   */
+  addSession(session: Session): void {
+    if (session === this.session || this.extra.has(session)) return;
+    this.extra.set(session, null);
+    if (this.wanted && this.blocker?.isBlockingEnabled(this.session)) this.attach(session);
+  }
+
+  private attach(s: Session): void {
+    const b = this.blocker;
+    if (!b || this.extra.get(s)) return;
+    if (b.config.loadCosmeticFilters) this.extra.set(s, s.registerPreloadScript({ type: "frame", filePath: preloadPath() }));
+    else this.extra.set(s, "");
+    s.webRequest.onHeadersReceived({ urls: ["<all_urls>"] }, (d, cb) => b.onHeadersReceived(d, cb));
+    s.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (d, cb) => b.onBeforeRequest(d, cb));
+  }
+
+  private detach(s: Session): void {
+    const id = this.extra.get(s);
+    if (id === null || id === undefined) return;
+    s.webRequest.onHeadersReceived(null);
+    s.webRequest.onBeforeRequest(null);
+    if (id) s.unregisterPreloadScript(id);
+    this.extra.set(s, null);
+  }
+
   /** Applies the Setup: on/off, and which sites are let through. Safe to call on every Setup change. */
   async apply(enabled: boolean, allowSites: SiteRule[]): Promise<void> {
     this.wanted = enabled;
     this.allowSites = allowSites;
     if (!enabled) {
+      for (const s of this.extra.keys()) this.detach(s);
       if (this.blocker?.isBlockingEnabled(this.session)) this.blocker.disableBlockingInSession(this.session);
       return;
     }
     const blocker = await this.load();
     if (!blocker || !this.wanted) return;
     if (!blocker.isBlockingEnabled(this.session)) blocker.enableBlockingInSession(this.session);
+    for (const s of this.extra.keys()) this.attach(s);
   }
 
   private allowed(host: string): boolean {

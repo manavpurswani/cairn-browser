@@ -37,6 +37,8 @@ export interface Space {
   tint: string;
   pinned: string[];
   today: string[];
+  /** Separate logins: this space keeps its own cookies and storage. */
+  isolated?: boolean;
 }
 
 export interface ArchivedTab {
@@ -164,7 +166,7 @@ export function readLibrary(raw: unknown): Library {
   const known = (ids: unknown) => (Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id in items) : []);
   const spaces = r.spaces
     .filter((s) => s && typeof s.id === "string")
-    .map((s) => ({ id: s.id, name: String(s.name ?? "Space"), icon: String(s.icon ?? ""), tint: /^#[0-9a-f]{6}$/i.test(s.tint) ? s.tint : SPACE_TINTS[0], pinned: known(s.pinned), today: known(s.today) }));
+    .map((s) => ({ id: s.id, name: String(s.name ?? "Space"), icon: String(s.icon ?? ""), tint: /^#[0-9a-f]{6}$/i.test(s.tint) ? s.tint : SPACE_TINTS[0], pinned: known(s.pinned), today: known(s.today), ...(s.isolated === true ? { isolated: true } : {}) }));
   if (spaces.length === 0) return emptyLibrary();
   for (const item of Object.values(items)) if (item.kind === "folder") item.children = known(item.children);
   return {

@@ -596,9 +596,10 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
   const [name, setName] = useState(space?.name ?? "");
   const [icon, setIcon] = useState(space?.icon ?? "");
   const [tint, setTint] = useState(space?.tint ?? SPACE_TINTS[library.spaces.length % SPACE_TINTS.length]);
+  const [isolated, setIsolated] = useState(Boolean(space?.isolated));
   const [error, setError] = useState("");
   const save = () => {
-    void act(space ? { type: "editSpace", id: space.id, name, icon, tint } : { type: "newSpace", name, icon, tint });
+    void act(space ? { type: "editSpace", id: space.id, name, icon, tint, isolated } : { type: "newSpace", name, icon, tint, isolated });
     onClose();
   };
   return (
@@ -619,6 +620,13 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
             <button key={c} type="button" role="radio" aria-checked={tint === c} aria-label={c} onClick={() => setTint(c)} className={`press size-5 rounded-full ${tint === c ? "ring-2 ring-ink ring-offset-2 ring-offset-[var(--surface)]" : ""}`} style={{ background: c }} />
           ))}
         </div>
+        <label className="flex cursor-pointer items-start gap-2 rounded-[8px] px-1 py-1 hover:bg-hover">
+          <input type="checkbox" checked={isolated} onChange={(e) => setIsolated(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
+          <span className="min-w-0">
+            <span className="block text-[12.5px]">{t("space.isolated")}</span>
+            <span className="block text-[11.5px] text-ink-3">{t("space.isolatedHint")}</span>
+          </span>
+        </label>
         {error && <p className="px-1 text-[12px] text-[#c0392b]">{error}</p>}
         <div className="flex gap-1.5">
           {space && (
