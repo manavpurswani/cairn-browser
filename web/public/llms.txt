@@ -1,0 +1,22 @@
+# Cairn
+
+> Cairn is a free, open-source web browser for Mac (Apple Silicon) and Linux. It has a sidebar with spaces, split view, link previews and ad blocking built in, and everything about how it looks and behaves lives in one readable JSON file on your computer, called the Setup. There is no account and no sync server, and Cairn sends nothing about you.
+
+Cairn is in early preview (version 0.1). It is MIT licensed and built on Chromium (through Electron), so sites work as they do in Chrome, including protected video on Spotify and most streaming sites.
+
+## What it does
+
+- Spaces, pinned tabs, folders and favorites in a sidebar. Tabs from today tidy themselves into an archive after a time you choose.
+- Split view: two tabs side by side, and whichever side you click becomes the active tab.
+- Link previews: a link opened from another app (Mail, Slack) appears in a card over what you were doing, and closing it leaves nothing behind.
+- Ad and tracker blocking before pages load, with a per-site switch next to the address.
+- History kept only on your computer, searchable from the command bar (Cmd+T), and clearable by the hour, the day or all of it.
+- The Setup file: theme, layout, behavior and per-site settings (zoom, styling, ads on or off) as JSON you can read, edit, diff, share or keep in a synced folder. Cairn applies changes the moment you save.
+- Importing: bookmarks and history from Chrome, Brave, Edge, Vivaldi, Opera, Firefox and Safari. From Arc, it also imports spaces, pinned tabs and folders. Cairn only reads the other browser's files.
+
+## Links
+
+- [Website and download](https://manavpurswani.github.io/cairn-browser/)
+- [Source code and README](https://github.com/manavpurswani/cairn-browser)
+- [Releases](https://github.com/manavpurswani/cairn-browser/releases)
+- [Privacy](https://manavpurswani.github.io/cairn-browser/privacy.html)
