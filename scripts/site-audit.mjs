@@ -150,6 +150,34 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async pip(page, app) {
+    // A video with sound pops out when you switch tabs, comes back when you return; mute toggles.
+    const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    await page.goto("https://www.youtube.com/watch?v=jNQXAC9IVRw&hl=en", { waitUntil: "domcontentloaded" });
+    await page.locator("button:has-text('Reject all'), button:has-text('Accept all')").first().click({ timeout: 3000 }).catch(() => undefined);
+    await page.waitForSelector("#movie_player video", { timeout: 20000 });
+    await page.evaluate(() => {
+      const v = document.querySelector("#movie_player video");
+      v.muted = false;
+      v.volume = 0.05;
+      return v.play().catch((e) => e.name);
+    });
+    await sleep(4000);
+    const video = (await state()).activeTabId;
+    const audible = (await state()).live[video]?.audible;
+    await act({ type: "mute", id: video });
+    await sleep(300);
+    const mutedState = (await state()).live[video]?.muted;
+    await act({ type: "mute", id: video });
+    await act({ type: "open", input: "https://example.com/", where: "new" });
+    await sleep(2500);
+    const popped = await page.evaluate(() => Boolean(document.pictureInPictureElement));
+    await act({ type: "activate", id: video });
+    await sleep(1500);
+    const back = await page.evaluate(() => Boolean(document.pictureInPictureElement));
+    return { audible, mutedAfterClick: mutedState, pipAfterSwitchingAway: popped, pipAfterComingBack: back };
+  },
   async peek(page, app) {
     // A link from another app opens in a Peek card; Open as tab keeps it; dismissing adds nothing.
     const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);

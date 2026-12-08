@@ -11,6 +11,7 @@ export interface LiveTab {
   canGoBack: boolean;
   canGoForward: boolean;
   audible: boolean;
+  muted: boolean;
 }
 
 export interface DownloadInfo {
@@ -119,6 +120,7 @@ export type Action =
   | { type: "split"; id: string }
   | { type: "unsplit" }
   | { type: "peekOpen" }
+  | { type: "mute"; id: string }
   | { type: "makeDefault" }
   | { type: "resetPermission"; key: string }
   | { type: "clearSiteData"; origin: string }

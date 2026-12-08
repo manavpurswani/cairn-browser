@@ -34,6 +34,13 @@ const COMPACT_EDGE = 8;
 const GAP = 8;
 const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, round: 16 };
 const MAX_LIVE_TABS = 16;
+/** Pops the playing, audible video out into picture-in-picture (needs a user gesture: executeJavaScript(…, true)). */
+const PIP_ENTER = `(() => {
+  if (document.pictureInPictureElement) return;
+  const v = [...document.querySelectorAll("video")].find((v) => !v.paused && !v.muted && v.volume > 0 && v.readyState > 2 && v.videoWidth > 0 && !v.disablePictureInPicture);
+  if (v) v.requestPictureInPicture().catch(() => {});
+})()`;
+const PIP_EXIT = `document.pictureInPictureElement ? document.exitPictureInPicture().catch(() => {}) : undefined`;
 /** Height of the Peek card's toolbar, above its page. */
 const PEEK_BAR = 44;
 const DEFAULT_PARTITION = "persist:cairn";
@@ -499,7 +506,7 @@ export class Cairn {
     view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#1c1a18" : "#ffffff");
     this.views.set(id, view);
     this.partitions.set(view.webContents.id, partition);
-    this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false };
+    this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false, muted: false };
     this.wireTab(id, view.webContents);
     this.extensions?.addTab(view.webContents, this.win);
     void view.webContents.loadURL(item.url).catch(() => undefined);
@@ -696,6 +703,8 @@ export class Cairn {
   activate(id: string): void {
     const item = this.tab(id);
     if (!item) return;
+    const leaving = this.activeTabId && this.activeTabId !== id ? this.views.get(this.activeTabId)?.webContents : undefined;
+    if (leaving && this.setup.behavior.autoPip && !this.split?.includes(id)) void leaving.executeJavaScript(PIP_ENTER, true).catch(() => undefined);
     if (this.overlayState?.kind === "notice" && this.overlayState.tabId !== id) this.hideOverlay();
     // Opening a tab outside the pair leaves split view.
     if (this.split && !this.split.includes(id)) this.split = null;
@@ -709,6 +718,8 @@ export class Cairn {
     this.lru.push(id);
     if (this.view !== "browser" && this.view !== "onboarding") this.view = "browser";
     const selected = this.ensureView(id);
+    // Coming back to the tab whose video popped out: put it back in the page.
+    if (selected) void selected.webContents.executeJavaScript(PIP_EXIT, true).catch(() => undefined);
     if (selected) this.extensions?.selectTab(selected.webContents);
     this.layout();
     this.activeContents()?.focus();
@@ -1336,6 +1347,15 @@ export class Cairn {
         this.activeContents()?.focus();
         this.emit();
         break;
+      case "mute": {
+        const wc = this.views.get(a.id)?.webContents;
+        const live = this.live[a.id];
+        if (!wc || !live) break;
+        wc.setAudioMuted(!wc.isAudioMuted());
+        live.muted = wc.isAudioMuted();
+        this.emit();
+        break;
+      }
       case "peekOpen": {
         if (this.overlayState?.kind !== "peek") break;
         const url = this.peekView?.webContents.getURL() || this.overlayState.url;

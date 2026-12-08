@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -146,7 +146,20 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           ) : (
             <span className="flex-1 truncate">{title}</span>
           )}
-          {live?.audible && <Volume2 size={13} className="shrink-0 text-ink-2" aria-label="Playing audio" />}
+          {(live?.audible || live?.muted) && (
+            <button
+              type="button"
+              aria-label={live.muted ? t("tab.unmute") : t("tab.mute")}
+              title={live.muted ? t("tab.unmute") : t("tab.mute")}
+              onClick={(e) => {
+                e.stopPropagation();
+                void act({ type: "mute", id });
+              }}
+              className="grid size-6 shrink-0 place-items-center rounded-[6px] text-ink-2 hover:bg-hover hover:text-ink"
+            >
+              {live.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            </button>
+          )}
           <button
             type="button"
             aria-label={t("tab.close")}

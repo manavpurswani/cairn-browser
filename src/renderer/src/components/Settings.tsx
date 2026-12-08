@@ -92,6 +92,9 @@ export function Settings() {
           <Field label={t("opt.behavior.searchSuggestions")} hint={t("opt.behavior.searchSuggestions.hint")}>
             <Toggle label={t("opt.behavior.searchSuggestions")} checked={setup.behavior.searchSuggestions} onChange={(v) => set("behavior.searchSuggestions", v)} />
           </Field>
+          <Field label={t("opt.behavior.autoPip")} hint={t("opt.behavior.autoPip.hint")}>
+            <Toggle label={t("opt.behavior.autoPip")} checked={setup.behavior.autoPip} onChange={(v) => set("behavior.autoPip", v)} />
+          </Field>
           <Field label={t("opt.behavior.history")} hint={t("opt.behavior.history.hint")}>
             <Toggle label={t("opt.behavior.history")} checked={setup.behavior.history} onChange={(v) => set("behavior.history", v)} />
           </Field>
