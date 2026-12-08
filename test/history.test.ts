@@ -43,11 +43,11 @@ describe("history", () => {
     src.exec("CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, visit_count INTEGER, typed_count INTEGER, last_visit_time INTEGER, hidden INTEGER)");
     // Real Chromium timestamps: microseconds since 1601, beyond Number.MAX_SAFE_INTEGER.
     const t = (ms: number) => (BigInt(ms) + 11_644_473_600_000n) * 1000n;
-    src.prepare("INSERT INTO urls (url, title, visit_count, last_visit_time, hidden) VALUES (?, ?, ?, ?, ?)").run("https://arc.site/", "From Arc", 7, t(1_700_000_000_000), 0);
+    src.prepare("INSERT INTO urls (url, title, visit_count, last_visit_time, hidden) VALUES (?, ?, ?, ?, ?)").run("https://other.site/", "From another browser", 7, t(1_700_000_000_000), 0);
     src.prepare("INSERT INTO urls (url, title, visit_count, last_visit_time, hidden) VALUES (?, ?, ?, ?, ?)").run("chrome://settings", "Hidden", 1, t(1_700_000_000_000), 0);
     src.close();
     const h = fresh();
     expect(h.importChromium([file])).toBe(1);
-    expect(h.list()[0]).toMatchObject({ url: "https://arc.site/", title: "From Arc", visits: 7, lastVisit: 1_700_000_000_000 });
+    expect(h.list()[0]).toMatchObject({ url: "https://other.site/", title: "From another browser", visits: 7, lastVisit: 1_700_000_000_000 });
   });
 });

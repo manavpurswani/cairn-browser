@@ -8,7 +8,7 @@ const bridge: CairnBridge = {
   surface,
   getState: () => ipcRenderer.invoke("cairn:state"),
   act: (action: Action) => ipcRenderer.invoke("cairn:act", action),
-  arcStatus: () => ipcRenderer.invoke("cairn:arc"),
+  browsers: () => ipcRenderer.invoke("cairn:browsers"),
   onState(listener) {
     const handler = (_e: unknown, state: AppState) => listener(state);
     ipcRenderer.on("cairn:state", handler);

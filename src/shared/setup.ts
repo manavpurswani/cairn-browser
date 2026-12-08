@@ -10,7 +10,7 @@
 
 export const SETUP_VERSION = 1;
 
-export type PresetId = "arc-like" | "minimal" | "student" | "developer" | "keyboard";
+export type PresetId = "classic" | "minimal" | "student" | "developer" | "keyboard";
 
 export interface SiteRule {
   /** Host pattern: "youtube.com" matches it and its subdomains; "*.example.com" only subdomains. */
@@ -83,7 +83,7 @@ function preset(id: PresetId, name: string, patch: DeepPartial<Setup>): Setup {
 }
 
 export const PRESETS: Record<PresetId, Setup> = {
-  "arc-like": preset("arc-like", "Arc-like", {}),
+  classic: preset("classic", "Classic", {}),
   minimal: preset("minimal", "Minimal", {
     layout: { compact: true, favorites: "off", address: "hidden", spaceSwitcher: "icons" },
     behavior: { archiveAfterHours: 24 },
@@ -143,14 +143,16 @@ const MAX_SITES = 200;
 export function readSetup(raw: unknown): { setup: Setup; problems: SetupProblem[] } {
   const problems: SetupProblem[] = [];
   const r = isObject(raw) ? raw : {};
-  if (!isObject(raw)) problems.push({ path: "", message: "Not a Setup file. Using the Arc-like preset." });
+  if (!isObject(raw)) problems.push({ path: "", message: "Not a Setup file. Using the Classic preset." });
   else if (raw.setup !== SETUP_VERSION) problems.push({ path: "setup", message: `Unknown Setup version ${String(raw.setup)}. Read as version ${SETUP_VERSION}.` });
 
-  const basedOn: PresetId = PRESET_IDS.includes(r.basedOn as PresetId) ? (r.basedOn as PresetId) : "arc-like";
-  if (r.basedOn !== undefined && basedOn !== r.basedOn) problems.push({ path: "basedOn", message: `Unknown preset "${String(r.basedOn)}".` });
+  // Setup files from Cairn 0.1 previews named the Classic preset "arc-like"; read them as Classic.
+  const rawBase = r.basedOn === "arc-like" ? "classic" : r.basedOn;
+  const basedOn: PresetId = PRESET_IDS.includes(rawBase as PresetId) ? (rawBase as PresetId) : "classic";
+  if (rawBase !== undefined && basedOn !== rawBase) problems.push({ path: "basedOn", message: `Unknown preset "${String(r.basedOn)}".` });
   const base = PRESETS[basedOn];
   const out = structuredClone(base);
-  out.name = typeof r.name === "string" && r.name.trim() ? r.name.trim().slice(0, 60) : base.name;
+  out.name = typeof r.name === "string" && r.name.trim() && r.name.trim() !== "Arc-like" ? r.name.trim().slice(0, 60) : base.name;
 
   for (const [path, allowed] of Object.entries(ENUMS)) {
     const value = get(r, path);

@@ -113,7 +113,7 @@ function CommandBar() {
       { key: "command.action.compact", icon: <Sparkles size={15} />, run: () => void act({ type: "setSetup", path: "layout.compact", value: !state.setup.layout.compact }).then(() => act({ type: "closeOverlay" })) },
       { key: "command.action.clearToday", icon: <Archive size={15} />, run: () => void act({ type: "clearToday" }) },
       { key: "menu.newPrivate", icon: <EyeOff size={15} />, run: () => void act({ type: "privateSpace" }) },
-      { key: "command.action.importArc", icon: <ArrowRight size={15} />, run: () => void act({ type: "view", view: "settings" }) },
+      { key: "command.action.import", icon: <ArrowRight size={15} />, run: () => void act({ type: "view", view: "settings" }) },
     ];
     for (const a of actions) {
       const label = t(a.key);
@@ -292,7 +292,7 @@ function Notice() {
   );
 }
 
-/** The card around a Peek: dims the page behind, toolbar on top; the page itself is a view Cairn places inside. */
+/** The preview card around a link from another app: dims the page behind, toolbar on top; the page itself is a view Cairn places inside. */
 function PeekFrame() {
   const { overlay } = useApp();
   const t = useT();

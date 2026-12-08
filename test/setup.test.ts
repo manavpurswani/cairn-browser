@@ -43,7 +43,7 @@ describe("readSetup", () => {
 
 describe("diffSetup", () => {
   it("lists exactly what changed from the base preset", () => {
-    const { setup } = readSetup({ ...PRESETS["arc-like"], theme: { ...PRESETS["arc-like"].theme, accent: "#123456" }, sites: [{ match: "a.com", css: "x" }] });
+    const { setup } = readSetup({ ...PRESETS.classic, theme: { ...PRESETS.classic.theme, accent: "#123456" }, sites: [{ match: "a.com", css: "x" }] });
     expect(diffSetup(setup)).toEqual([
       { path: "theme.accent", from: "#d4573b", to: "#123456" },
       { path: "sites", from: 0, to: 1 },
@@ -83,5 +83,17 @@ describe("ad blocking in the Setup file", () => {
     const { setup, problems } = readSetup({ setup: 1, sites: [{ match: "example.com", ads: false }, { match: "bad.com", ads: true }] });
     expect(setup.sites).toEqual([{ match: "example.com", ads: false }]);
     expect(problems.map((p) => p.path)).toEqual(["sites.1"]);
+  });
+});
+
+describe("presets from earlier previews", () => {
+  it("reads the old arc-like preset id as Classic, silently", () => {
+    const { setup, problems } = readSetup({ setup: 1, name: "Arc-like", basedOn: "arc-like" });
+    expect(setup.basedOn).toBe("classic");
+    expect(setup.name).toBe("Classic");
+    expect(problems).toEqual([]);
+  });
+  it("keeps a name the person chose", () => {
+    expect(readSetup({ setup: 1, name: "Mine", basedOn: "arc-like" }).setup.name).toBe("Mine");
   });
 });

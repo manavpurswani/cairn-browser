@@ -9,19 +9,16 @@ import { act, useApp, useT } from "../use-cairn";
 import { BrandMark } from "./BrandMark";
 import { Button, Segmented } from "./Controls";
 import { PresetPreview } from "./PresetPreview";
-import { useArcStatus } from "./Settings";
-import { ArcPasswords } from "./ArcPasswords";
+import { ImportDialog } from "./ImportDialog";
 
-/** First run: language, a starting Setup, then bring everything from Arc if it's here. */
+/** First run: language, a starting Setup, then bring bookmarks, history and tabs from another browser. */
 export function Onboarding() {
   const state = useApp();
   const t = useT();
   const [step, setStep] = useState(0);
   const [preset, setPreset] = useState<PresetId>(state.setup.basedOn);
-  const arc = useArcStatus();
-  const [backup, setBackup] = useState(true);
+  const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
-  const [error, setError] = useState("");
 
   const choose = (id: PresetId) => {
     setPreset(id);
@@ -82,48 +79,17 @@ export function Onboarding() {
 
         {step === 2 && (
           <m.div key="s2" initial={{ y: 10 }} animate={{ y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
-            <h1 className="font-display text-[36px] font-semibold tracking-[-0.02em]">{t("onboard.arcTitle")}</h1>
-            <p className="mt-2 max-w-lg text-[14px] text-ink-2">{t("onboard.arcGone")}</p>
+            <h1 className="font-display text-[36px] font-semibold tracking-[-0.02em]">{t("onboard.importTitle")}</h1>
+            <p className="mt-2 max-w-lg text-[14px] text-ink-2">{t("import.hint")}</p>
 
             {imported ? (
-              <>
-                <ImportedSpaces message={imported} />
-                {arc?.found && <ArcPasswords />}
-              </>
+              <ImportedSpaces message={imported} />
             ) : (
-              <div className="mt-6 max-w-lg rounded-[16px] bg-surface p-5 ring-1 ring-line">
-                <p className="text-[14px]">
-                  {arc === null ? "…" : arc.found && arc.counts ? t("onboard.arcFound", { spaces: arc.counts.spaces, pinned: arc.counts.pinned, favorites: arc.counts.favorites, today: arc.counts.today }) : t("onboard.arcNone")}
-                </p>
-                {arc?.found && (
-                  <label className="mt-3 flex items-center gap-2 text-[13px] text-ink-2">
-                    <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} className="accent-[var(--accent)]" />
-                    {t("onboard.arcBackup")}
-                  </label>
-                )}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {arc?.found && (
-                    <Button
-                      primary
-                      onClick={() =>
-                        void act({ type: "importArc", source: "sidebar", backup }).then(async (r) => {
-                          if (!r.ok) return setError(r.message ?? "");
-                          // History comes along: one click brings over everything Cairn can read.
-                          const h = await act({ type: "importArcHistory" });
-                          setImported([r.message, h.ok ? h.message : ""].filter(Boolean).join(" "));
-                        })
-                      }
-                    >
-                      {t("onboard.arcImport")}
-                    </Button>
-                  )}
-                  <Button onClick={() => void act({ type: "importArc", source: "markdown", backup: false }).then((r) => (r.ok ? setImported(r.message ?? "") : r.message && setError(r.message)))}>
-                    {t("onboard.arcMarkdown")}
-                  </Button>
-                </div>
-                {error && <p className="mt-3 text-[13px] text-[#c0392b]" role="alert">{error}</p>}
+              <div className="mt-6">
+                <Button primary onClick={() => setImporting(true)}>{t("import.title")}</Button>
               </div>
             )}
+            {importing && <ImportDialog onClose={() => setImporting(false)} onImported={(msg) => setImported(msg)} />}
 
             <div className="mt-8 flex gap-2">
               <Button primary={Boolean(imported)} onClick={() => void act({ type: "finishOnboarding", preset })}>
@@ -137,7 +103,7 @@ export function Onboarding() {
   );
 }
 
-/** The payoff: your Arc spaces, here, each with its own tint. */
+/** The payoff: your imported spaces, here, each with its own tint. */
 function ImportedSpaces({ message }: { message: string }) {
   const { library } = useApp();
   const current = activeSpace(library);

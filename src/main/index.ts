@@ -52,6 +52,7 @@ void app.whenReady().then(() => {
     const hooks = globalThis as { __cairnAct?: (a: Action) => unknown; __cairnState?: () => unknown };
     hooks.__cairnAct = (a: Action) => instance.act(a);
     hooks.__cairnState = () => instance.state();
+    (globalThis as { __cairnBrowsers?: () => unknown }).__cairnBrowsers = () => instance.browsers();
     (globalThis as { __cairnInstallExtension?: (id: string) => Promise<unknown> }).__cairnInstallExtension = async (id: string) => {
       const s = instance.extensionSession;
       if (!s) return "extensions are off (CAIRN_EXTENSIONS=1)";
@@ -67,7 +68,7 @@ void app.whenReady().then(() => {
 
   ipcMain.handle("cairn:state", (e) => (instance.isUi(e) ? instance.state() : null));
   ipcMain.handle("cairn:act", (e, action: Action) => (instance.isUi(e) ? instance.act(action) : { ok: false }));
-  ipcMain.handle("cairn:arc", (e) => (instance.isUi(e) ? instance.arcStatus() : { found: false }));
+  ipcMain.handle("cairn:browsers", (e) => (instance.isUi(e) ? instance.browsers() : []));
 
   for (const url of pendingUrls.splice(0)) instance.openExternalUrl(url);
   for (const arg of process.argv.slice(1)) if (/^https?:\/\//i.test(arg)) instance.openExternalUrl(arg);

@@ -4,7 +4,7 @@
  * range removes every page last visited in it (slightly more than Chrome would,
  * never less), which is the safe direction for "forget the last hour".
  */
-import { copyFileSync, existsSync, readdirSync, unlinkSync } from "node:fs";
+import { copyFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -22,6 +22,7 @@ export interface HistoryHit {
  * conversion to milliseconds since 1970 happens in SQL before the value reaches JavaScript.
  */
 const CHROMIUM_MS_SQL = "(last_visit_time / 1000) - 11644473600000";
+const MAX_IMPORT = 100_000;
 
 /** Only real web pages are remembered; nothing with credentials in the address. */
 export function rememberable(url: string): boolean {
@@ -99,8 +100,8 @@ export class History {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM pages").get() as { n: number }).n);
   }
 
-  /** Merges Chromium-format History databases (Arc's profiles). Returns how many pages were added or updated. */
-  importChromium(files: string[]): number {
+  /** Merges history rows from another browser. Returns how many pages were added or updated. */
+  importRows(rows: Iterable<HistoryHit>): number {
     const merge = this.db.prepare(
       `INSERT INTO pages (url, title, visits, last_visit) VALUES (?, ?, ?, ?)
        ON CONFLICT(url) DO UPDATE SET visits = pages.visits + excluded.visits,
@@ -108,30 +109,65 @@ export class History {
          title = CASE WHEN pages.title = '' THEN excluded.title ELSE pages.title END`,
     );
     let n = 0;
+    this.db.exec("BEGIN");
+    try {
+      for (const r of rows) {
+        if (!rememberable(r.url) || !Number.isFinite(r.lastVisit) || r.lastVisit <= 0) continue;
+        merge.run(r.url, (r.title ?? "").slice(0, 300), Math.max(1, Math.floor(r.visits) || 1), Math.round(r.lastVisit));
+        n++;
+      }
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+    return n;
+  }
+
+  /** Chrome-family History databases (Chrome, Brave, Edge, and others built on Chromium). */
+  importChromium(files: string[]): number {
+    // Times are microseconds since 1601, beyond Number.MAX_SAFE_INTEGER: convert in SQL.
+    return this.importEach(files, (db) =>
+      db.prepare(`SELECT url, title, visit_count AS visits, ${CHROMIUM_MS_SQL} AS lastVisit FROM urls WHERE hidden = 0 AND last_visit_time > 0 ORDER BY last_visit_time DESC LIMIT ${MAX_IMPORT}`).all(),
+    );
+  }
+
+  /** Firefox places.sqlite. */
+  importFirefox(files: string[]): number {
+    return this.importEach(files, (db) =>
+      db.prepare(`SELECT url, IFNULL(title, '') AS title, visit_count AS visits, last_visit_date / 1000 AS lastVisit FROM moz_places WHERE last_visit_date IS NOT NULL AND hidden = 0 ORDER BY last_visit_date DESC LIMIT ${MAX_IMPORT}`).all(),
+    );
+  }
+
+  /** Safari History.db (times are seconds since 2001-01-01). */
+  importSafari(files: string[]): number {
+    return this.importEach(files, (db) =>
+      db
+        .prepare(
+          `SELECT i.url AS url, i.visit_count AS visits, (MAX(v.visit_time) + 978307200) * 1000 AS lastVisit,
+             (SELECT IFNULL(title, '') FROM history_visits WHERE history_item = i.id ORDER BY visit_time DESC LIMIT 1) AS title
+           FROM history_items i JOIN history_visits v ON v.history_item = i.id GROUP BY i.id ORDER BY lastVisit DESC LIMIT ${MAX_IMPORT}`,
+        )
+        .all(),
+    );
+  }
+
+  /** Reads each database from a copy (the other browser may hold it open). Throws if none could be read. */
+  private importEach(files: string[], read: (db: DatabaseSync) => unknown[]): number {
+    let n = 0;
+    let lastError: unknown = null;
+    let readAny = false;
     files.forEach((file, i) => {
-      // Arc may hold the file open: read a copy.
       const copy = join(tmpdir(), `cairn-history-${process.pid}-${i}-${Date.now()}`);
       try {
         copyFileSync(file, copy);
         const src = new DatabaseSync(copy, { readOnly: true });
-        const rows = src
-          .prepare(`SELECT url, title, visit_count, ${CHROMIUM_MS_SQL} AS last_ms FROM urls WHERE hidden = 0 AND last_visit_time > 0 ORDER BY last_visit_time DESC LIMIT 100000`)
-          .all() as { url: string; title: string; visit_count: number; last_ms: number }[];
+        const rows = read(src) as HistoryHit[];
         src.close();
-        this.db.exec("BEGIN");
-        for (const r of rows) {
-          if (!rememberable(r.url)) continue;
-          merge.run(r.url, (r.title ?? "").slice(0, 300), Math.max(1, r.visit_count), r.last_ms);
-          n++;
-        }
-        this.db.exec("COMMIT");
-      } catch {
-        // Locked, corrupt or a newer schema: skip this profile.
-        try {
-          this.db.exec("ROLLBACK");
-        } catch {
-          /* no transaction open */
-        }
+        readAny = true;
+        n += this.importRows(rows);
+      } catch (e) {
+        lastError = e;
       } finally {
         try {
           unlinkSync(copy);
@@ -140,23 +176,11 @@ export class History {
         }
       }
     });
+    if (!readAny && lastError) throw lastError;
     return n;
   }
 
   close(): void {
     this.db.close();
-  }
-}
-
-/** Arc's Chromium History files, one per Arc profile. */
-export function arcHistoryFiles(arcDir: string): string[] {
-  const userData = join(arcDir, "User Data");
-  try {
-    return readdirSync(userData)
-      .filter((n) => n === "Default" || n.startsWith("Profile "))
-      .map((n) => join(userData, n, "History"))
-      .filter((f) => existsSync(f));
-  } catch {
-    return [];
   }
 }

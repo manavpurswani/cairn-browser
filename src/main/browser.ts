@@ -12,7 +12,8 @@ import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConst
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { arcFolder, arcStatus, backupArc, readArc, readArcMarkdown } from "./arc-files";
+import { backupArc, readArcMarkdown } from "./arc-files";
+import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
 import { activeSpace, archiveStale, archiveTabs, isTab, locate, newId, persistable, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
 import type { Library, Space, TabItem } from "../shared/library";
@@ -26,7 +27,7 @@ import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
 import { AdBlock } from "./adblock";
 import { extractArticle, readerHtml } from "./reader";
-import { arcHistoryFiles, History } from "./history";
+import { History } from "./history";
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
 
@@ -42,7 +43,7 @@ const PIP_ENTER = `(() => {
   if (v) v.requestPictureInPicture().catch(() => {});
 })()`;
 const PIP_EXIT = `document.pictureInPictureElement ? document.exitPictureInPicture().catch(() => {}) : undefined`;
-/** Height of the Peek card's toolbar, above its page. */
+/** Height of the preview card's toolbar, above its page. */
 const PEEK_BAR = 44;
 const DEFAULT_PARTITION = "persist:cairn";
 const spacePartition = (spaceId: string) => `persist:cairn-space-${spaceId}`;
@@ -64,7 +65,7 @@ export class Cairn {
   private overlayShown = false;
   /** Reader mode for one tab: an inert view (no JS) shown in place of the page. */
   private reader: { tabId: string; view: WebContentsView } | null = null;
-  /** The page shown in a Peek card, above the overlay. */
+  /** The page shown in a preview card, above the overlay. */
   private peekView: WebContentsView | null = null;
   private readonly tabSession: Session;
   /** Chrome extension APIs for tabs. Experimental: only with CAIRN_EXTENSIONS=1 until verified. */
@@ -114,7 +115,7 @@ export class Cairn {
       window: prefs?.window,
     };
     const rawSetup = readJson(paths.setup);
-    const read = readSetup(rawSetup ?? PRESETS["arc-like"]);
+    const read = readSetup(rawSetup ?? PRESETS.classic);
     this.setup = read.setup;
     this.problems = rawSetup === undefined ? [] : read.problems;
     this.setupText = serializeSetup(this.setup);
@@ -426,7 +427,7 @@ export class Cairn {
     this.emit();
   }
 
-  /** The Peek card: centred over the page area, leaving the page visible around it. */
+  /** The preview card: centred over the page area, leaving the page visible around it. */
   private peekFrame(): { x: number; y: number; width: number; height: number } {
     const b = this.contentBounds();
     const width = Math.min(1040, Math.round(b.width * 0.86));
@@ -494,7 +495,7 @@ export class Cairn {
       this.overlayShown = true;
     }
     this.layout();
-    // Notices sit over the page without taking the keyboard from it; Peek gives it to its page.
+    // Notices sit over the page without taking the keyboard from it; a preview card gives it to its page.
     if (next.kind !== "notice" && next.kind !== "peek") this.overlay.webContents.focus();
     this.emit();
   }
@@ -821,7 +822,7 @@ export class Cairn {
     const item = this.tab(id);
     const where = locate(this.library, id);
     if (!item || !where) return;
-    // Closing a pinned tab or favorite only unloads it, like Arc; closing a today tab removes it.
+    // Closing a pinned tab or favorite only unloads it; closing a today tab removes it.
     if (where.zone === "today") {
       this.closed.push({ url: this.live[id]?.url || item.url, title: item.title });
       removeItem(this.library, id);
@@ -887,7 +888,7 @@ export class Cairn {
     this.activate(order[(i + step + order.length) % order.length]);
   }
 
-  /** Cmd+1..9: the nth favorite, then pinned tabs, like Arc. */
+  /** Cmd+1..9: the nth favorite, then pinned tabs. */
   activateNth(n: number): void {
     const space = activeSpace(this.library);
     const order = [...this.library.favorites, ...tabsIn(this.library, space.pinned)];
@@ -903,7 +904,7 @@ export class Cairn {
     if (archived.length) this.saveLibrary();
   }
 
-  /** Arc's "Clear": today's tabs in this space go to the archive. */
+  /** "Clear": today's tabs in this space go to the archive. */
   private clearToday(): void {
     // Private spaces' tabs are dropped, never archived (archiveTabs skips writing them).
     for (const id of archiveTabs(this.library, new Date(), this.library.activeSpaceId)) this.unload(id);
@@ -1344,13 +1345,8 @@ export class Cairn {
         break;
       }
       case "importArc": {
+        // Arc's exported Markdown file; reading Arc's own files goes through importBrowser.
         try {
-          let backupPath = "";
-          if (a.source === "sidebar") {
-            if (a.backup) backupPath = backupArc();
-            const result = this.mergeImport(readArc());
-            return backupPath ? { ...result, message: `${result.message} ${this.t("import.backedUp", { path: backupPath })}` } : result;
-          }
           const r = await dialog.showOpenDialog(this.win, { properties: ["openFile"], filters: [{ name: "Markdown", extensions: ["md", "markdown", "txt"] }] });
           if (r.canceled || !r.filePaths[0]) return { ok: false };
           return this.mergeImport(readArcMarkdown(r.filePaths[0]));
@@ -1358,12 +1354,24 @@ export class Cairn {
           return { ok: false, message: this.t("import.failed", { error: e instanceof Error ? e.message : String(e) }) };
         }
       }
-      case "backupArc":
+      case "importBrowser": {
         try {
-          return { ok: true, message: this.t("import.backedUp", { path: backupArc() }) };
+          if (a.backup && a.id === "arc") backupArc();
+          const labels = { other: this.t("bookmarks.other"), mobile: this.t("bookmarks.mobile"), menu: this.t("bookmarks.menu") };
+          const r = importBrowser(a.id, { library: a.library, history: a.history }, this.history, labels);
+          const tabs = r.library ? r.library.counts.pinned + r.library.counts.today + r.library.counts.favorites : 0;
+          if (r.library && (r.library.spaces.length || r.library.favorites.length)) this.mergeImport(r.library);
+          const name = detectBrowsers().find((x) => x.id === a.id)?.name ?? a.id;
+          return { ok: true, message: this.t("import.result", { tabs, pages: r.history, browser: name }) };
         } catch (e) {
-          return { ok: false, message: e instanceof Error ? e.message : String(e) };
+          const msg = e instanceof Error ? e.message : String(e);
+          if (msg === "NEEDS_ACCESS") return { ok: false, message: this.t("import.needsAccess") };
+          return { ok: false, message: this.t("import.failed", { error: msg }) };
         }
+      }
+      case "fullDiskAccess":
+        if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles");
+        break;
       case "reopenArchived":
         this.reopenArchived(a.index);
         this.view = "browser";
@@ -1457,12 +1465,6 @@ export class Cairn {
         if (a.op === "copy") clipboard.writeText("arc://password-manager/settings");
         else if (process.platform === "darwin") execFile("open", ["-b", "company.thebrowser.Browser"], () => undefined);
         break;
-      case "importArcHistory": {
-        const dir = arcFolder();
-        const files = dir ? arcHistoryFiles(dir) : [];
-        if (!files.length) return { ok: false, message: this.t("import.arcHistoryNone") };
-        return { ok: true, message: this.t("import.arcHistoryDone", { n: this.history.importChromium(files) }) };
-      }
       case "clearArchive":
         this.library.archive = [];
         this.saveLibrary();
@@ -1532,15 +1534,11 @@ export class Cairn {
     this.openCommand("edit");
   }
 
-  hasArc(): boolean {
-    return arcFolder() !== null;
+  browsers() {
+    return detectBrowsers();
   }
 
-  arcStatus() {
-    return arcStatus();
-  }
-
-  /** Links from other apps (and the Dock, Finder, the command line) open in Peek. */
+  /** Links from other apps (and the Dock, Finder, the command line) open in a preview card. */
   openExternalUrl(url: string): void {
     if (/^https?:/i.test(url)) this.peek(url);
   }

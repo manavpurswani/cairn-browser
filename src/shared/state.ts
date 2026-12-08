@@ -34,6 +34,18 @@ export type Overlay =
   /** A small, non-blocking card over the page; it never takes focus. */
   | { kind: "notice"; notice: "passkey"; tabId: string };
 
+/** A browser found on this computer, and what Cairn can import from it. */
+export interface BrowserSource {
+  id: string;
+  name: string;
+  /** Spaces, pinned tabs and favorites (Arc). */
+  spaces: boolean;
+  bookmarks: boolean;
+  history: boolean;
+  /** macOS protects its files (Safari): Cairn needs Full Disk Access first. */
+  needsAccess?: boolean;
+}
+
 export interface ArcStatus {
   found: boolean;
   /** Where the sidebar file is, shown so people know what's being read. */
@@ -111,12 +123,13 @@ export type Action =
   | { type: "revealSetup" }
   | { type: "exportSetup" }
   | { type: "importSetup" }
-  | { type: "importArc"; source: "sidebar" | "markdown"; backup: boolean }
-  | { type: "backupArc" }
+  /** Arc's exported Markdown file (Arc's own files go through importBrowser). */
+  | { type: "importArc"; source: "markdown"; backup: boolean }
   | { type: "reopenArchived"; index: number }
   | { type: "clearArchive" }
   | { type: "clearHistory"; since: "hour" | "day" | "all" }
-  | { type: "importArcHistory" }
+  | { type: "importBrowser"; id: string; library: boolean; history: boolean; backup: boolean }
+  | { type: "fullDiskAccess" }
   | { type: "arcPasswords"; op: "copy" | "openArc" }
   | { type: "download"; id: number; op: "open" | "reveal" | "cancel" }
   | { type: "clearDownloads" }
@@ -141,7 +154,7 @@ export interface ActionResult {
 export interface CairnBridge {
   getState(): Promise<AppState>;
   act(action: Action): Promise<ActionResult>;
-  arcStatus(): Promise<ArcStatus>;
+  browsers(): Promise<BrowserSource[]>;
   onState(listener: (state: AppState) => void): () => void;
   /** Which surface this renderer is: the window chrome or the floating overlay. */
   surface: "chrome" | "overlay";

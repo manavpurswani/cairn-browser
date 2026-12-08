@@ -116,7 +116,7 @@ export function removeItem(lib: Library, id: string): void {
 }
 
 /**
- * Today tabs you haven't touched in `hours` move to the archive, like Arc.
+ * Today tabs you haven't touched in `hours` move to the archive.
  * Pinned tabs and favorites never archive. Returns the ids archived.
  */
 export function archiveStale(lib: Library, hours: number, now: Date, keep: Set<string> = new Set()): string[] {

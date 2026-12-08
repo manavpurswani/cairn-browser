@@ -36,7 +36,7 @@ const CHECKS = {
     const field = page.locator("#identifierId, input[name=identifier], input[type=email]").first();
     await field.waitFor({ timeout: 20000 });
     // A made-up address: enough to reach Google's browser check, which runs before the password step.
-    await field.fill("cairn.audit.nobody.4821@gmail.com");
+    await field.fill("cairn.audit@example.com");
     await page.keyboard.press("Enter");
     await sleep(7000);
     const text = await page.evaluate(() => document.body.innerText.slice(0, 1500));
@@ -92,8 +92,8 @@ const CHECKS = {
     return { url: page.url(), title: await page.title(), unsupported: /not supported|unsupported|switch to/i.test(text), text: text.replace(/\s+/g, " ").slice(0, 300) };
   },
   async arc(_page, app) {
-    // Reads this machine's real Arc profile into the throwaway Cairn profile; Arc's files are only read.
-    const result = await app.evaluate(() => globalThis.__cairnAct({ type: "importArc", source: "sidebar", backup: false }));
+    // Imports this machine's real Arc profile into the throwaway Cairn profile; Arc's files are only read.
+    const result = await app.evaluate(() => globalThis.__cairnAct({ type: "importBrowser", id: "arc", library: true, history: false, backup: false }));
     await app.evaluate(() => globalThis.__cairnAct({ type: "closeOverlay" }));
     await sleep(2500);
     const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
@@ -225,7 +225,7 @@ const CHECKS = {
     return { audible, mutedAfterClick: mutedState, pipAfterSwitchingAway: popped, pipAfterComingBack: back };
   },
   async peek(page, app) {
-    // A link from another app opens in a Peek card; Open as tab keeps it; dismissing adds nothing.
+    // A link from another app opens in a preview card; Open as tab keeps it; dismissing adds nothing.
     const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
     const state = () => app.evaluate(() => globalThis.__cairnState());
     const fromApp = (url) => app.evaluate(({ app: a }, u) => a.emit("open-url", { preventDefault() {} }, u), url);
@@ -396,13 +396,33 @@ const CHECKS = {
     await chrome.screenshot({ path: join(shots, "downloads-panel.png") });
     return list.map((d) => `${d.name} ${d.state} ${d.received}B`);
   },
+  async browsers(_page, app) {
+    // Detects other browsers and imports from each into the throwaway profile. Counts only, never contents.
+    const list = await app.evaluate(() => globalThis.__cairnBrowsers());
+    const results = {};
+    for (const b of list) {
+      if (b.needsAccess) {
+        results[b.name] = "needs Full Disk Access";
+        continue;
+      }
+      const r = await app.evaluate((_e, id) => globalThis.__cairnAct({ type: "importBrowser", id, library: true, history: true, backup: false }), b.id);
+      results[b.name] = `${r.ok ? "ok" : "failed"}: ${(r.message ?? "").replace(/https?:\S+/g, "<url>")}`;
+    }
+    await app.evaluate(() => globalThis.__cairnAct({ type: "view", view: "settings" }));
+    await sleep(800);
+    const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
+    await chrome.click("button:has-text('Import from another browser')");
+    await sleep(800);
+    await chrome.screenshot({ path: join(shots, "import-dialog.png") });
+    return { found: list.map((b) => `${b.name}${b.needsAccess ? " (needs access)" : ""}`), results };
+  },
   async settingsui(_page, app) {
-    // Screenshots of the Settings sections changed recently (import with the Arc passwords card, history).
+    // Screenshots of Settings sections: import, history.
     await app.evaluate(() => globalThis.__cairnAct({ type: "view", view: "settings" }));
     await sleep(1200);
     const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
     const shots_ = {};
-    for (const [name, text] of [["settings-arc-passwords", "Save your Arc passwords"], ["settings-history", "Clear last hour"]]) {
+    for (const [name, text] of [["settings-import", "Import from another browser"], ["settings-history", "Clear last hour"]]) {
       const found = await chrome.evaluate((t) => {
         const el = [...document.querySelectorAll("p,button")].find((e) => e.textContent?.includes(t));
         el?.scrollIntoView({ block: "center" });
@@ -415,18 +435,18 @@ const CHECKS = {
     return shots_;
   },
   async history(page, app) {
-    // Records visits, searches them, imports Arc's history (read from a copy), clears a range.
+    // Records visits, searches them, imports another browser's history (read from a copy), clears a range.
     // Reports counts only: never prints anyone's history.
     const act = (a) => app.evaluate((_e, x) => globalThis.__cairnAct(x), a);
     const hits = async (q) => (await act({ type: "query", query: q }), await sleep(300), (await app.evaluate(() => globalThis.__cairnState().history)).length);
     await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
     await sleep(800);
     const visited = await hits("example domain");
-    const imported = await act({ type: "importArcHistory" });
+    const imported = await act({ type: "importBrowser", id: "arc", library: false, history: true, backup: false });
     const arcHits = await hits("google");
     const clearedHour = await act({ type: "clearHistory", since: "hour" });
     const afterClear = await hits("example domain");
-    return { visitedFound: visited, imported: imported.message?.replace(/\d+/, "N") + ` (ok=${imported.ok})`, importedCount: Number(imported.message?.match(/\d+/)?.[0] ?? 0), arcHitsForGoogle: arcHits, clearedHour: clearedHour.message, exampleAfterClear: afterClear };
+    return { visitedFound: visited, imported: imported.message?.replace(/\d+/, "N") + ` (ok=${imported.ok})`, importedCount: Number(imported.message?.match(/(\d+) history/)?.[1] ?? 0), arcHitsForGoogle: arcHits, clearedHour: clearedHour.message, exampleAfterClear: afterClear };
   },
   async adblock(page, app) {
     // Built-in blocker: on by default, a site rule with "ads": false lets a site through, and it can be turned off.

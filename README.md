@@ -4,55 +4,62 @@ A calm browser whose whole shape lives in one readable file on your computer.
 
 Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folders, and today's tabs that tidy themselves into an archive. All of it is described by a **Setup**: one JSON file you can read, edit, diff, share, fork, or keep in a synced folder. There's no account and no sync server, and Cairn sends nothing about you.
 
-> **Status: 0.1, an early preview for macOS on Apple Silicon.** It isn't signed yet, so macOS will warn you the first time you open it (see [Install](#install)). Linux and Windows build from source.
+> **Status: 0.1, an early preview.** macOS on Apple Silicon first, with Linux builds (AppImage and .deb). It isn't signed yet, so macOS will warn you the first time you open it (see [Install](#install)).
 
-## Coming from Arc?
+## What's in it
 
-Arc stops working on **December 22, 2026**. Cairn reads Arc's own sidebar file straight from disk, so the import works without Arc running, and keeps working after the shutdown as long as the file is still on your Mac.
+- **Spaces, pinned tabs, folders and favorites**, with today's tabs archived after a while you choose.
+- **History** kept only on your computer, searchable from the command bar, and clearable by the hour, the day or all at once.
+- **Ads and trackers blocked**, with a per-site switch for the sites it breaks.
+- **Split view**: two tabs side by side.
+- **Link previews**: links from other apps open in a small card first, which you can keep as a tab or dismiss.
+- **Separate logins per space**, so work and personal accounts stay signed in side by side.
+- **A private space** (⇧⌘N) whose tabs, cookies and history are never saved.
+- **Reader mode** for articles, and **picture-in-picture** when you switch away from a playing video.
+- **Site settings** from the lock next to the address: permissions, ad blocking and the site's stored data.
+- **Protected video** (Spotify and most streaming sites) through Widevine.
 
-It brings over:
+## Switching from another browser
 
-- your spaces, with their names, emoji and colours
-- pinned tabs and folders, including tabs you renamed
-- favorites
-- open tabs (split views become their individual tabs)
-- each site's icon, from Arc's own icon cache, so everything looks right before a page loads
+Settings, and the first-run screen, have **Import from another browser**. It lists the browsers it finds on your computer and what each can bring over. Cairn only reads the other browser's files; nothing there is changed.
 
-It can also copy Arc's small sidebar files to `Documents/Arc backup <date>` first, so you keep a copy whatever happens to Arc's folder.
+- **Chrome, Brave, Edge, Vivaldi, Opera and Chromium:** bookmarks (as a space of their own, folders kept) and history, from every profile.
+- **Firefox:** bookmarks and history.
+- **Safari:** bookmarks and history. macOS protects Safari's files, so Cairn asks you to give it Full Disk Access first.
+- **Arc:** spaces with their names, emoji and colours; pinned tabs and folders, including tabs you renamed; favorites; open tabs; site icons; and history. Arc stops working on **December 22, 2026**. Cairn reads Arc's files straight from disk, so the import keeps working after that as long as the files are still on your Mac. It can also copy Arc's sidebar files to `Documents/Arc backup <date>` first, and import Arc's exported `Arc Data Export.md`. Passwords can't be read: before December 22, export them from Arc (`arc://password-manager/settings`, "Export passwords") into a password manager you keep. Cairn walks you through it after the import.
 
-If you've already exported from Arc, Cairn also imports the `Arc Data Export.md` file.
-
-Not imported yet: passwords, history, Boosts and Easels. Before December 22, export your passwords from Arc's password manager (`arc://password-manager/settings`, "Export passwords") into a password manager you keep.
+Arc is a trademark of The Browser Company. Cairn is an independent project, not affiliated with or endorsed by The Browser Company, and imports from Arc the way any browser imports from another.
 
 ## The Setup file
 
 ```json
 {
   "setup": 1,
-  "name": "Arc-like",
-  "basedOn": "arc-like",
+  "name": "Classic",
+  "basedOn": "classic",
   "layout": { "sidebar": "left", "compact": false, "favorites": "grid", "address": "sidebar", "spaceSwitcher": "icons" },
-  "behavior": { "archiveAfterHours": 12, "newTab": "command-bar", "restoreSession": true, "searchSuggestions": false },
+  "behavior": { "archiveAfterHours": 12, "newTab": "command-bar", "restoreSession": true, "searchSuggestions": false, "blockAds": true, "history": true, "autoPip": true },
   "theme": { "mode": "system", "accent": "#d4573b", "radius": "soft", "density": "comfortable", "font": "system" },
   "search": { "engine": "duckduckgo" },
-  "sites": [{ "match": "youtube.com", "css": "#related { display: none; }" }]
+  "sites": [{ "match": "youtube.com", "css": "#related { display: none; }" }, { "match": "example.com", "ads": false }]
 }
 ```
 
 - **Every option is one of a fixed set of choices**, tested together. A value Cairn doesn't know falls back to the preset's value, and Settings shows the line it skipped and why. A hand-edited file can't put the browser in a state nobody has tried.
-- **It's data, never code.** A Setup a friend sends you can rearrange and restyle your browser. It can't read your pages or your logins. Site tweaks are CSS only.
+- **It's data, never code.** A Setup a friend sends you can rearrange and restyle your browser. It can't read your pages or your logins. Site tweaks are CSS, zoom, and turning ad blocking off for a site.
 - **Edit it anywhere.** Cairn watches the file and applies changes as you save, from any editor or a sync tool.
 - **See what you changed.** Settings lists every field that differs from the preset you started from, with one click back to the original.
 
-Five presets ship with Cairn: Arc-like, Minimal, Student, Developer and Keyboard-only.
+Five presets ship with Cairn: Classic, Minimal, Student, Developer and Keyboard-only.
 
-The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, next to `library.json` (your spaces and tabs) and `prefs.json` (language and site permissions).
+The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, next to `library.json` (your spaces and tabs), `prefs.json` (language and site permissions) and `history.sqlite`.
 
 ## What Cairn sends
 
 - No account, telemetry, crash reports or sync.
 - Cairn connects to the sites you visit, and to your search engine when you search.
 - Search suggestions are **off** by default. When you turn them on, what you type goes to your search engine as you type.
+- It downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
 
 ## Keyboard
@@ -63,6 +70,8 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 | Edit the address | ⌘L | Ctrl+L |
 | Close tab | ⌘W | Ctrl+W |
 | Reopen closed tab | ⌘⇧T | Ctrl+Shift+T |
+| New private space | ⌘⇧N | Ctrl+Shift+N |
+| Reader mode | ⌥⌘R | Ctrl+Alt+R |
 | Pin or unpin | ⌘D | Ctrl+D |
 | Show or hide the sidebar | ⌘S | Ctrl+S |
 | Find in page | ⌘F | Ctrl+F |
@@ -74,6 +83,8 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 ## Install
 
 **macOS (Apple Silicon):** download the `.dmg` from Releases and drag Cairn to Applications. Because 0.1 isn't signed yet, the first time you open it, go to System Settings, Privacy & Security, and choose "Open Anyway".
+
+**Linux:** download the `.deb` (recommended) or the `.AppImage` from Releases. On distributions that restrict user namespaces (Ubuntu 24.04 and later), the AppImage may need `--no-sandbox`; the `.deb` doesn't.
 
 **From source (any platform):**
 
@@ -87,24 +98,21 @@ npm run dist:mac # or dist:linux, dist:win
 
 ## How it's built
 
-Cairn runs on [Electron](https://www.electronjs.org/), so it uses Chromium's engine and sites work as they do in Chrome, without the project having to compile Chromium itself. Security updates arrive by updating Electron.
+Cairn runs on [castLabs' build of Electron](https://github.com/castlabs/electron-releases), so it uses Chromium's engine and most sites work as they do in other Chromium browsers, without the project having to compile Chromium itself. Security updates arrive by updating Electron.
 
-- `src/main/browser.ts`: the window, one `WebContentsView` per tab, and a transparent overlay for the command bar, find bar and permission prompts.
+- `src/main/browser.ts`: the window, one `WebContentsView` per tab, and a transparent overlay for the command bar, find bar, prompts and link previews.
 - `src/shared/setup.ts`: the Setup format, presets, validation and diff.
-- `src/shared/arc.ts`: the Arc importer. It's written from the format as documented by Firefox's Arc migrator, and none of that code is copied.
+- `src/main/browsers.ts`, `src/shared/bookmarks.ts`, `src/shared/arc.ts`: importing from other browsers. Each reads the other browser's own files, from copies. The Arc reader is written from the format as documented by Firefox's Arc migrator, and none of that code is copied.
 - `src/renderer`: the sidebar, settings and onboarding (React, Tailwind, Framer Motion), in English and Spanish.
 
-Web pages run sandboxed, context-isolated, in their own session, with no access to the browser's IPC. The only script Cairn adds to pages is the ad blocker's, which hides ad slots; turn blocking off (`behavior.blockAds`) and pages get none.
-
-Cairn downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for Netflix, Spotify and other protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile. Cairn identifies itself honestly in its user agent (`… Chrome/x Cairn/y Electron/z`); Google's sign-in rejects browsers that pretend to be Chrome.
+Web pages run sandboxed, context-isolated, in their own session, with no access to the browser's IPC. The only script Cairn adds to pages is the ad blocker's, which hides ad slots; turn blocking off (`behavior.blockAds`) and pages get none. Reader mode shows articles in a separate view with JavaScript turned off.
 
 ## Not yet
 
-- **Passwords.** Use a password manager for now.
-- **Chrome extensions.**
-- **Netflix and other DRM video.** This needs a separate build with Widevine, planned as an opt-in download.
-- **Signed releases**, plus Linux and Windows downloads.
-- **Peek, split view and Little Arc.**
+- **Passwords.** Use a password manager for now; browser extensions for them are being tested.
+- **Passkeys**, until Cairn is signed. When Google asks for a passkey, choose "Try another way".
+- **Netflix**, which needs a signed build. Spotify and most other protected video already play.
+- **Signed releases**, and Windows downloads.
 
 ## License
 

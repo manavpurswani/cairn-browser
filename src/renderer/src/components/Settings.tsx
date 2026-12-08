@@ -5,9 +5,8 @@ import type { ReactNode } from "react";
 import { PRESET_IDS, PRESETS } from "../../../shared/setup";
 import type { Setup, SiteRule } from "../../../shared/setup";
 import type { MessageKey } from "../../../shared/i18n";
-import type { ArcStatus } from "../../../shared/state";
 import { act, hostOf, useApp, useT } from "../use-cairn";
-import { ArcPasswords } from "./ArcPasswords";
+import { ImportDialog } from "./ImportDialog";
 import { Button, Field, Segmented, Toggle } from "./Controls";
 import { PresetPreview } from "./PresetPreview";
 
@@ -243,39 +242,15 @@ function SitesSection() {
   );
 }
 
-export function useArcStatus(): ArcStatus | null {
-  const [status, setStatus] = useState<ArcStatus | null>(null);
-  useEffect(() => {
-    void window.cairn.arcStatus().then(setStatus);
-  }, []);
-  return status;
-}
-
 function ImportSection() {
   const t = useT();
-  const arc = useArcStatus();
-  const [backup, setBackup] = useState(true);
-  const [message, setMessage] = useState("");
+  const [open, setOpen] = useState(false);
   return (
-    <Section title={t("settings.import.title")} hint={t("onboard.arcGone")}>
+    <Section title={t("settings.import.title")} hint={t("import.hint")}>
       <div className="py-3">
-        <p className="text-[13px] text-ink-2">
-          {arc === null ? "…" : arc.found && arc.counts ? t("onboard.arcFound", { spaces: arc.counts.spaces, pinned: arc.counts.pinned, favorites: arc.counts.favorites, today: arc.counts.today }) : t("onboard.arcNone")}
-        </p>
-        {arc?.found && (
-          <label className="mt-2 flex items-center gap-2 text-[13px]">
-            <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} className="accent-[var(--accent)]" />
-            {t("onboard.arcBackup")}
-          </label>
-        )}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {arc?.found && <Button primary onClick={() => void act({ type: "importArc", source: "sidebar", backup }).then((r) => setMessage(r.message ?? ""))}>{t("onboard.arcImport")}</Button>}
-          <Button onClick={() => void act({ type: "importArc", source: "markdown", backup: false }).then((r) => setMessage(r.message ?? ""))}>{t("onboard.arcMarkdown")}</Button>
-          {arc?.found && <Button onClick={() => void act({ type: "importArcHistory" }).then((r) => setMessage(r.message ?? ""))}>{t("import.arcHistory")}</Button>}
-        </div>
-        <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
-        {arc?.found && <ArcPasswords />}
+        <Button primary onClick={() => setOpen(true)}>{t("import.title")}</Button>
       </div>
+      {open && <ImportDialog onClose={() => setOpen(false)} />}
     </Section>
   );
 }
