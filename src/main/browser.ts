@@ -10,6 +10,7 @@
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
 import { join } from "node:path";
+import { execFile } from "node:child_process";
 import { arcFolder, arcStatus, backupArc, readArc, readArcMarkdown } from "./arc-files";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
 import { activeSpace, archiveStale, archiveTabs, isTab, locate, newId, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
@@ -1111,6 +1112,10 @@ export class Cairn {
         const n = this.history.clear(since);
         return { ok: true, message: this.t("history.cleared", { n }) };
       }
+      case "arcPasswords":
+        if (a.op === "copy") clipboard.writeText("arc://password-manager/settings");
+        else if (process.platform === "darwin") execFile("open", ["-b", "company.thebrowser.Browser"], () => undefined);
+        break;
       case "importArcHistory": {
         const dir = arcFolder();
         const files = dir ? arcHistoryFiles(dir) : [];

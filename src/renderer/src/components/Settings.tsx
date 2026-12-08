@@ -7,6 +7,7 @@ import type { Setup, SiteRule } from "../../../shared/setup";
 import type { MessageKey } from "../../../shared/i18n";
 import type { ArcStatus } from "../../../shared/state";
 import { act, hostOf, useApp, useT } from "../use-cairn";
+import { ArcPasswords } from "./ArcPasswords";
 import { Button, Field, Segmented, Toggle } from "./Controls";
 import { PresetPreview } from "./PresetPreview";
 
@@ -269,6 +270,7 @@ function ImportSection() {
           {arc?.found && <Button onClick={() => void act({ type: "importArcHistory" }).then((r) => setMessage(r.message ?? ""))}>{t("import.arcHistory")}</Button>}
         </div>
         <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
+        {arc?.found && <ArcPasswords />}
       </div>
     </Section>
   );

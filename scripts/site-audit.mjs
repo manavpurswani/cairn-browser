@@ -150,6 +150,24 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async settingsui(_page, app) {
+    // Screenshots of the Settings sections changed recently (import with the Arc passwords card, history).
+    await app.evaluate(() => globalThis.__cairnAct({ type: "view", view: "settings" }));
+    await sleep(1200);
+    const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
+    const shots_ = {};
+    for (const [name, text] of [["settings-arc-passwords", "Save your Arc passwords"], ["settings-history", "Clear last hour"]]) {
+      const found = await chrome.evaluate((t) => {
+        const el = [...document.querySelectorAll("p,button")].find((e) => e.textContent?.includes(t));
+        el?.scrollIntoView({ block: "center" });
+        return Boolean(el);
+      }, text);
+      await sleep(400);
+      await chrome.screenshot({ path: join(shots, `${name}.png`) });
+      shots_[name] = found;
+    }
+    return shots_;
+  },
   async history(page, app) {
     // Records visits, searches them, imports Arc's history (read from a copy), clears a range.
     // Reports counts only: never prints anyone's history.

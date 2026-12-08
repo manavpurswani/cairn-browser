@@ -98,6 +98,7 @@ export type Action =
   | { type: "clearArchive" }
   | { type: "clearHistory"; since: "hour" | "day" | "all" }
   | { type: "importArcHistory" }
+  | { type: "arcPasswords"; op: "copy" | "openArc" }
   | { type: "lang"; lang: Lang }
   | { type: "finishOnboarding"; preset: PresetId };
 

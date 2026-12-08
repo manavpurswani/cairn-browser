@@ -10,6 +10,7 @@ import { BrandMark } from "./BrandMark";
 import { Button, Segmented } from "./Controls";
 import { PresetPreview } from "./PresetPreview";
 import { useArcStatus } from "./Settings";
+import { ArcPasswords } from "./ArcPasswords";
 
 /** First run: language, a starting Setup, then bring everything from Arc if it's here. */
 export function Onboarding() {
@@ -85,7 +86,10 @@ export function Onboarding() {
             <p className="mt-2 max-w-lg text-[14px] text-ink-2">{t("onboard.arcGone")}</p>
 
             {imported ? (
-              <ImportedSpaces message={imported} />
+              <>
+                <ImportedSpaces message={imported} />
+                {arc?.found && <ArcPasswords />}
+              </>
             ) : (
               <div className="mt-6 max-w-lg rounded-[16px] bg-surface p-5 ring-1 ring-line">
                 <p className="text-[14px]">
@@ -99,7 +103,17 @@ export function Onboarding() {
                 )}
                 <div className="mt-4 flex flex-wrap gap-2">
                   {arc?.found && (
-                    <Button primary onClick={() => void act({ type: "importArc", source: "sidebar", backup }).then((r) => (r.ok ? setImported(r.message ?? "") : setError(r.message ?? "")))}>
+                    <Button
+                      primary
+                      onClick={() =>
+                        void act({ type: "importArc", source: "sidebar", backup }).then(async (r) => {
+                          if (!r.ok) return setError(r.message ?? "");
+                          // History comes along: one click brings over everything Cairn can read.
+                          const h = await act({ type: "importArcHistory" });
+                          setImported([r.message, h.ok ? h.message : ""].filter(Boolean).join(" "));
+                        })
+                      }
+                    >
                       {t("onboard.arcImport")}
                     </Button>
                   )}
