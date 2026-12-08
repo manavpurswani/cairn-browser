@@ -1,7 +1,9 @@
 import { m } from "framer-motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, Folder, FolderPlus, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, ChevronRight, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
+import type { MessageKey } from "../../../shared/i18n";
+import type { SiteRule } from "../../../shared/setup";
 import { activeSpace, isTab, SPACE_TINTS } from "../../../shared/library";
 import type { Space } from "../../../shared/library";
 import { act, hostOf, useApp, useT } from "../use-cairn";
@@ -165,6 +167,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const activeLive = state.activeTabId ? state.live[state.activeTabId] : undefined;
   const activeItem = state.activeTabId ? library.items[state.activeTabId] : undefined;
   const address = activeLive?.url ?? (isTab(activeItem) ? activeItem.url : "");
+  const [sitePanel, setSitePanel] = useState(false);
 
   return (
     <aside
@@ -187,15 +190,22 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
       </div>
 
       {setup.layout.address === "sidebar" && (
-        <button
-          type="button"
-          onClick={() => void act({ type: "command", mode: address ? "edit" : "new" })}
-          className="no-drag press mx-2 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-c bg-hover px-3 text-left text-ink-2 hover:text-ink"
-        >
-          {address.startsWith("https:") && <Lock size={12} aria-hidden className="shrink-0" />}
-          <span className="truncate">{address ? hostOf(address) : t("sidebar.address")}</span>
-        </button>
+        <div className="no-drag mx-2 mb-2 flex h-9 shrink-0 items-center rounded-c bg-hover text-ink-2">
+          {/^https?:/.test(address) && (
+            <button type="button" aria-label={t("site.title")} title={t("site.title")} onClick={() => setSitePanel(true)} className="press grid h-9 w-8 shrink-0 place-items-center rounded-c pl-1 hover:text-ink">
+              {address.startsWith("https:") ? <Lock size={12} aria-hidden /> : <Globe size={12} aria-hidden />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void act({ type: "command", mode: address ? "edit" : "new" })}
+            className={`press flex h-9 min-w-0 flex-1 items-center text-left hover:text-ink ${/^https?:/.test(address) ? "pr-3" : "px-3"}`}
+          >
+            <span className="truncate">{address ? hostOf(address) : t("sidebar.address")}</span>
+          </button>
+        </div>
       )}
+      {sitePanel && /^https?:/.test(address) && <SitePanel url={address} onClose={() => setSitePanel(false)} />}
 
       {favorites !== "off" && (library.favorites.length > 0 || drop?.zone === "favorites") && (
         <div
@@ -443,6 +453,75 @@ function DownloadsButton() {
         </Popover>
       )}
     </>
+  );
+}
+
+const PERMISSION_LABELS: Record<string, MessageKey> = {
+  media: "site.perm.media",
+  geolocation: "site.perm.geolocation",
+  notifications: "site.perm.notifications",
+  "clipboard-read": "site.perm.clipboard-read",
+  midi: "site.perm.midi",
+  midiSysex: "site.perm.midi",
+};
+
+/** Everything Cairn knows about the current site, in one place: permissions, ads, its stored data. */
+function SitePanel({ url, onClose }: { url: string; onClose: () => void }) {
+  const { prefs, setup } = useApp();
+  const t = useT();
+  const [cleared, setCleared] = useState("");
+  const origin = new URL(url).origin;
+  const host = new URL(url).hostname.replace(/^www\./, "");
+  const perms = Object.entries(prefs.permissions).filter(([k]) => k.startsWith(`${origin} `));
+  const rule = setup.sites.find((r) => r.match === host);
+  const adsBlocked = setup.behavior.blockAds && rule?.ads !== false;
+  const setAds = (block: boolean) => {
+    const others = setup.sites.filter((r) => r.match !== host);
+    const { ads: _drop, ...rest }: SiteRule = rule ?? { match: host };
+    const next: SiteRule = block ? rest : { ...rest, ads: false };
+    const keep = next.css || next.zoom || next.ads === false;
+    void act({ type: "setSites", sites: keep ? [...others, next] : others });
+  };
+  return (
+    <Popover y={96} onClose={onClose}>
+      <div className="px-2.5 pt-2 pb-1">
+        <p className="truncate text-[13px] font-semibold">{host}</p>
+        <p className="text-[11.5px] text-ink-3">{t("site.title")}</p>
+      </div>
+      <p className="px-2.5 pt-2 text-[11.5px] font-semibold text-ink-3">{t("site.permissions")}</p>
+      {perms.length === 0 ? (
+        <p className="px-2.5 py-1.5 text-[12.5px] text-ink-3">{t("site.noPermissions")}</p>
+      ) : (
+        <ul>
+          {perms.map(([key, allowed]) => {
+            const name = key.slice(origin.length + 1);
+            return (
+              <li key={key} className="flex items-center gap-2 px-2.5 py-1">
+                <span className="min-w-0 flex-1 truncate text-[12.5px]">{PERMISSION_LABELS[name] ? t(PERMISSION_LABELS[name]) : name}</span>
+                <span className={`text-[11.5px] ${allowed ? "text-ink-2" : "text-ink-3"}`}>{allowed ? t("site.allowed") : t("site.blocked")}</span>
+                <button type="button" onClick={() => void act({ type: "resetPermission", key })} className="press rounded-[6px] px-1.5 py-0.5 text-[11.5px] text-accent hover:bg-hover">
+                  {t("site.reset")}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {setup.behavior.blockAds && (
+        <label className="mt-1 flex h-8 cursor-pointer items-center gap-2 rounded-[8px] px-2.5 text-[12.5px] hover:bg-hover">
+          <input type="checkbox" checked={adsBlocked} onChange={(e) => setAds(e.target.checked)} className="accent-[var(--accent)]" />
+          {t("site.blockAds")}
+        </label>
+      )}
+      <button
+        type="button"
+        onClick={() => void act({ type: "clearSiteData", origin }).then((r) => setCleared(r.message ?? ""))}
+        className="mt-1 flex w-full flex-col items-start rounded-[8px] px-2.5 py-1.5 text-left hover:bg-hover"
+      >
+        <span className="text-[12.5px] text-[#c0392b]">{cleared || t("site.clearData")}</span>
+        <span className="text-[11.5px] text-ink-3">{t("site.clearDataHint")}</span>
+      </button>
+    </Popover>
   );
 }
 

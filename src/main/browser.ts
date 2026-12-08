@@ -1139,6 +1139,30 @@ export class Cairn {
         if (a.op === "open" && d.state === "completed") void shell.openPath(d.path);
         break;
       }
+      case "resetPermission":
+        delete this.prefs.permissions[a.key];
+        this.savePrefs();
+        this.emit();
+        break;
+      case "clearSiteData": {
+        let origin: string;
+        try {
+          origin = new URL(a.origin).origin;
+        } catch {
+          return { ok: false };
+        }
+        await this.tabSession.clearStorageData({ origin });
+        // Cookies are per site, not per origin: clear the whole registrable host's cookies too.
+        const host = new URL(origin).hostname.replace(/^www\./, "");
+        for (const c of await this.tabSession.cookies.get({})) {
+          const d = (c.domain ?? "").replace(/^\./, "");
+          if (d === host || d.endsWith(`.${host}`) || host.endsWith(`.${d}`)) {
+            await this.tabSession.cookies.remove(`${c.secure ? "https" : "http"}://${d}${c.path ?? "/"}`, c.name).catch(() => undefined);
+          }
+        }
+        this.activeContents()?.reload();
+        return { ok: true, message: this.t("site.cleared") };
+      }
       case "clearDownloads":
         this.downloads = this.downloads.filter((d) => d.state === "progressing");
         this.emit();

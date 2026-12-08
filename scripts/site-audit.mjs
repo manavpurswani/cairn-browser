@@ -150,6 +150,33 @@ const CHECKS = {
     const after = await app.evaluate(() => globalThis.__cairnState().overlay);
     return { landed, during, after };
   },
+  async sitepanel(page, app) {
+    // Site settings: a granted permission shows and resets, the ads toggle writes a site rule, clearing data works.
+    const state = () => app.evaluate(() => globalThis.__cairnState());
+    await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
+    void page.evaluate(() => navigator.mediaDevices.getUserMedia({ video: true }).then((s) => s.getTracks().forEach((t) => t.stop()), () => undefined)).catch(() => undefined);
+    await sleep(1500);
+    const prompt = (await state()).overlay;
+    if (prompt?.kind === "permission") await app.evaluate((_e, id) => globalThis.__cairnAct({ type: "permission", id, allow: true }), prompt.id);
+    await page.evaluate(() => {
+      document.cookie = "cairn_test=1; max-age=3600; path=/";
+      localStorage.setItem("cairn_test", "1");
+    });
+    const chrome = app.windows().find((w) => w.url().includes("surface=chrome"));
+    await chrome.click('button[aria-label="Site settings"]');
+    await sleep(500);
+    await chrome.screenshot({ path: join(shots, "site-panel.png") });
+    await chrome.click("text=Block ads on this site");
+    await sleep(500);
+    const rule = (await state()).setup.sites.find((r) => r.match === "example.com");
+    await chrome.click("text=Clear this site's data");
+    await sleep(2500);
+    const stored = await page.evaluate(() => ({ cookie: document.cookie, local: localStorage.getItem("cairn_test") }));
+    await chrome.click("text=Reset");
+    await sleep(500);
+    const perms = Object.keys((await state()).prefs.permissions);
+    return { permissionPrompted: prompt?.kind, adsRule: rule, afterClear: stored, permissionsAfterReset: perms };
+  },
   async downloads(page, app) {
     // Two downloads with the same name: the second must not overwrite the first. Then the panel.
     await page.goto("https://example.com/", { waitUntil: "domcontentloaded" });
