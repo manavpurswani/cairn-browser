@@ -53,6 +53,8 @@ public struct Setup: Equatable, Sendable {
     public var accent: String
     public var search: Search
     public var blockAds: Bool
+    /// Host patterns from site rules with "ads": false: sites the blocker lets through.
+    public var allowAds: [String] = []
 
     public static let presetIDs = ["classic", "minimal", "student", "developer", "keyboard"]
 
@@ -89,7 +91,24 @@ public struct Setup: Equatable, Sendable {
             else { out.search = base.search }
         }
         if let block = raw[path: "behavior.blockAds"]?.bool { out.blockAds = block }
+        // Site rules: the phone only uses "ads": false. A rule needs a valid host and something
+        // to do, as on the Mac; one whose CSS was refused still counts for its other parts.
+        for site in (raw["sites"]?.array ?? []).prefix(200) {
+            guard site["ads"]?.bool == false, let m = site["match"]?.string?.jsTrimmed.lowercased(),
+                  m.matches(#"^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$"#, caseInsensitive: true) else { continue }
+            out.allowAds.append(m)
+        }
         return out
+    }
+}
+
+extension Setup {
+    /// Whether ads are let through on this host (the Mac's ruleMatches).
+    public func allowsAds(host: String) -> Bool {
+        let h = host.lowercased()
+        return allowAds.contains { m in
+            m.hasPrefix("*.") ? h.hasSuffix(String(m.dropFirst())) : (h == m || h.hasSuffix(".\(m)"))
+        }
     }
 }
 

@@ -50,8 +50,17 @@ final class AppStore {
     private(set) var phoneTabs: [String: [PhoneTab]] = [:]
 
     let sessions = SessionPool()
+    let blocker = Blocker()
 
     init() {
+        #if DEBUG
+        // UI tests start every run from a fresh install's state.
+        if UserDefaults.standard.bool(forKey: "CairnReset") {
+            for key in ["cairn.space", "cairn.standalone", "cairn.folderBookmark"] { UserDefaults.standard.removeObject(forKey: key) }
+            for name in ["phone-tabs.json", SyncFolder.setupFile, SyncFolder.libraryFile] { Cache.remove(name) }
+            spaceID = ""
+        }
+        #endif
         if let data = Cache.load("phone-tabs.json"), let tabs = try? JSONDecoder().decode([String: [PhoneTab]].self, from: data) { phoneTabs = tabs }
         if UserDefaults.standard.bool(forKey: "cairn.standalone") { source = .standalone }
         if SyncFolder.hasFolder || SyncFolder.resolve() != nil { source = .mac }
@@ -60,6 +69,12 @@ final class AppStore {
             if let data = Cache.load(SyncFolder.libraryFile), let lib = Library.read(data) { library = lib }
         }
         if !library.spaces.contains(where: { $0.id == spaceID }) { spaceID = library.spaces[0].id }
+        sessions.allowsAds = { [weak self] host in self?.setup.allowsAds(host: host) ?? false }
+        sessions.openInNewTab = { [weak self] url in self?.addTab(url.absoluteString, in: self?.openTab?.spaceID) }
+        blocker.onChange = { [weak self] in
+            guard let self else { return }
+            sessions.rules = blocker.compiled
+        }
     }
 
     var colorScheme: ColorScheme? {
@@ -80,6 +95,7 @@ final class AppStore {
 
     func start() async {
         await refresh()
+        await blocker.apply(enabled: setup.blockAds)
         #if DEBUG
         // Screenshots: open a page straight away, since the simulator is driven without taps.
         if let url = UserDefaults.standard.string(forKey: "CairnDemoOpen") { go(url) }
@@ -106,6 +122,7 @@ final class AppStore {
             }
         }
         if contents.problem == nil { lastRead = .now }
+        if setup.blockAds != (blocker.state != .off) { Task { await blocker.apply(enabled: setup.blockAds) } }
         if !library.spaces.contains(where: { $0.id == spaceID }) { spaceID = library.spaces[0].id }
         if let open = openTab, space(open.spaceID) == nil { openTab = nil }
     }
@@ -153,10 +170,17 @@ final class AppStore {
     /// Opens what was typed in the address bar as a new tab in this space.
     func go(_ text: String) {
         let url = resolveInput(text, search: setup.search)
+        addTab(url, in: spaceID)
+    }
+
+    /// A new tab on this phone, in a space (the one on screen by default), opened straight away.
+    func addTab(_ url: String, in space: String? = nil) {
         guard isNavigable(url) else { return }
+        let target = space.flatMap { self.space($0)?.id } ?? spaceID
         let tab = PhoneTab(id: "phone_\(UUID().uuidString.prefix(8))", url: url, title: "")
-        phoneTabs[spaceID, default: []].insert(tab, at: 0)
+        phoneTabs[target, default: []].insert(tab, at: 0)
         savePhoneTabs()
+        spaceID = target
         open(tab)
     }
 

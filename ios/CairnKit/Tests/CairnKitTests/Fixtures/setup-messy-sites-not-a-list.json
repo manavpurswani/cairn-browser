@@ -1,0 +1,7 @@
+{
+ "setup": 1,
+ "sites": {
+  "match": "x.com",
+  "ads": false
+ }
+}

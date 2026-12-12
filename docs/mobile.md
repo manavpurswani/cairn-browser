@@ -1,6 +1,6 @@
 # Cairn Browser for iPhone: plan
 
-Status: version 1 started 2026-12-12 in `ios/` (see `ios/README.md`). Done: the file reader with contract tests against the Mac's own code, first run with the folder picker, spaces you swipe between, favorites, pinned tabs and folders, phone-only tabs, one cookie store per account, the address bar, theme and search from the Setup, signing out per account. Not yet: ad blocking, the empty state for a space whose account never signed in on the phone, App Store name and listing. Desktop launch work (bugs from the first real users) still goes ahead of this.
+Status: version 1 built 2026-12-12 in `ios/` (see `ios/README.md`): the file reader with contract tests against the Mac's own code, first run with the folder picker, spaces you swipe between, favorites, pinned tabs and folders, phone-only tabs, one cookie store per account with a sign-in prompt for accounts not used on the phone yet, the address bar, theme and search from the Setup, ad and tracker blocking (EasyList and EasyPrivacy as WebKit content rules, sites with "ads": false let through), sign-in pop-ups, downloads, signing out per account, UI tests in CI. Still to decide before the App Store: the name and listing, an iPhone section in the privacy policy, and the signing account. Desktop launch work (bugs from the first real users) still goes ahead of this.
 
 ## What it is
 
@@ -34,7 +34,7 @@ Rules for the phone:
 - In each space: favorites, pinned tabs and folders (read-only), plus the phone's own "today" tabs, which stay on the phone.
 - One `WKWebsiteDataStore` per Cairn account (keyed by a UUID derived from the account's partition name in `library.json`, which never changes), so the logins follow the spaces. Signing in happens once per space on the phone; cookies never move between devices.
 - Address bar with search using the Setup's search engine.
-- Ad and tracker blocking with `WKContentRuleList`, built from the same filter lists. Safari's format caps each list at 150,000 rules, so split lists and compile them in the background on first run.
+- Ad and tracker blocking with `WKContentRuleList`. The Mac uses Ghostery's prebuilt lists, which iOS can't run, so the phone converts EasyList and EasyPrivacy itself (`ios/CairnKit/Sources/CairnKit/FilterList.swift`): about 114,000 request rules and 10,000 hiding rules, under WebKit's 150,000 per list, compiled in the background on first run and refreshed weekly. Scriptlets and extended selectors don't exist in WebKit, so YouTube-style anti-adblock workarounds aren't on the phone.
 - Light and dark from the Setup's theme.
 - Nothing leaves the phone except what any browser sends to the sites you visit and to the filter-list host.
 

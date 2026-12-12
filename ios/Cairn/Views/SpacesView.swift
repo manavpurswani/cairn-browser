@@ -77,6 +77,12 @@ struct SpaceHome: View {
                     .accessibilityLabel("Settings")
                 }
 
+                if store.source == .mac, let email = account.email, signedIn == false {
+                    SignInCard(account: account, email: email, tint: tint) {
+                        store.addTab(googleSignIn(email), in: space.id)
+                    }
+                }
+
                 if !store.library.favorites.isEmpty {
                     Favorites(ids: store.library.favorites, tint: tint)
                 }
@@ -121,6 +127,42 @@ struct SpaceHome: View {
         }
         .scrollIndicators(.hidden)
         .refreshable { await store.refresh() }
+        // Checked again whenever a page closes, since that's where signing in happens.
+        .task(id: "\(account.id)|\(store.openTab == nil)") {
+            if store.openTab == nil { signedIn = await store.sessions.hasCookies(account) }
+        }
+    }
+
+    @State private var signedIn: Bool?
+}
+
+/// Google's sign-in page with the Mac's account filled in.
+func googleSignIn(_ email: String) -> String {
+    "https://accounts.google.com/ServiceLogin?Email=\(encodeURIComponent(email))&continue=\(encodeURIComponent("https://myaccount.google.com/"))"
+}
+
+/// A space whose login hasn't been used on this phone yet: the Mac knows the account, the phone doesn't have its cookies.
+private struct SignInCard: View {
+    let account: Account
+    let email: String
+    let tint: UIColor
+    let signIn: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Not signed in on this phone yet")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Palette.tintInk(tint))
+            Text("On your Mac, \(account.name) uses \(email). Sign in once here and this space stays signed in.")
+                .font(.callout)
+                .foregroundStyle(Color.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Sign in as \(email)", action: signIn)
+                .buttonStyle(PrimaryButton(tint: tint))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.ground(tint)))
     }
 }
 

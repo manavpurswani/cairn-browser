@@ -9,7 +9,8 @@
   "search": {
    "engine": "duckduckgo"
   },
-  "blockAds": true
+  "blockAds": true,
+  "allowAds": []
  },
  "developer-bad-accent": {
   "name": "Developer",
@@ -21,7 +22,8 @@
   "search": {
    "engine": "kagi"
   },
-  "blockAds": true
+  "blockAds": true,
+  "allowAds": []
  },
  "custom-search": {
   "name": "Mine",
@@ -34,7 +36,8 @@
    "engine": "custom",
    "customUrl": "https://search.example/?s=%s&x=1"
   },
-  "blockAds": false
+  "blockAds": false,
+  "allowAds": []
  },
  "custom-search-bad": {
   "name": "Minimal",
@@ -46,7 +49,8 @@
   "search": {
    "engine": "duckduckgo"
   },
-  "blockAds": true
+  "blockAds": true,
+  "allowAds": []
  },
  "arc-like": {
   "name": "Classic",
@@ -58,7 +62,8 @@
   "search": {
    "engine": "duckduckgo"
   },
-  "blockAds": true
+  "blockAds": true,
+  "allowAds": []
  },
  "future-version": {
   "name": "Keyboard-only",
@@ -70,6 +75,37 @@
   "search": {
    "engine": "duckduckgo"
   },
-  "blockAds": true
+  "blockAds": true,
+  "allowAds": []
+ },
+ "site-rules": {
+  "name": "Classic",
+  "basedOn": "classic",
+  "theme": {
+   "mode": "system",
+   "accent": "#d4573b"
+  },
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "blockAds": true,
+  "allowAds": [
+   "shop.example.com",
+   "*.news.example",
+   "video.example"
+  ]
+ },
+ "sites-not-a-list": {
+  "name": "Classic",
+  "basedOn": "classic",
+  "theme": {
+   "mode": "system",
+   "accent": "#d4573b"
+  },
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "blockAds": true,
+  "allowAds": []
  }
 }

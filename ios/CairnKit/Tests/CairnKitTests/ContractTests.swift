@@ -91,7 +91,19 @@ final class ContractTests: XCTestCase {
             XCTAssertEqual(got.search.engine.rawValue, w.search.engine, name)
             XCTAssertEqual(got.search.customURL, w.search.customUrl, name)
             XCTAssertEqual(got.blockAds, w.blockAds, name)
+            XCTAssertEqual(got.allowAds, w.allowAds, name)
         }
+    }
+
+    func testSitesThatAllowAds() throws {
+        let setup = Setup.read(try fixture("setup-messy-site-rules.json"))
+        XCTAssertTrue(setup.allowsAds(host: "shop.example.com"))
+        XCTAssertTrue(setup.allowsAds(host: "m.shop.example.com"))
+        XCTAssertFalse(setup.allowsAds(host: "example.com"))
+        XCTAssertFalse(setup.allowsAds(host: "notshop.example.com"))
+        XCTAssertTrue(setup.allowsAds(host: "www.news.example"))
+        XCTAssertFalse(setup.allowsAds(host: "news.example"), "*. means subdomains only")
+        XCTAssertFalse(setup.allowsAds(host: "zoomed.example"))
     }
 
     func testAddressBarMatchesTheMac() throws {
@@ -129,6 +141,7 @@ final class ContractTests: XCTestCase {
         var theme: T
         var search: S
         var blockAds: Bool
+        var allowAds: [String]
     }
 
     struct ResolveCase: Decodable {

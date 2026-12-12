@@ -23,6 +23,14 @@ UPDATE_FIXTURES=1 npx vitest run test/ios-contract.test.ts
 cd ios/CairnKit && swift test
 ```
 
+UI tests (`CairnUITests/`) tap through the app in a simulator. They run in CI (`.github/workflows/ci.yml`), not on the owner's Mac: a simulator touching files can raise macOS permission prompts there. To check the real filter lists compile in WebKit:
+
+```sh
+mkdir lists && curl -o lists/easylist.txt https://easylist.to/easylist/easylist.txt \
+  && curl -o lists/easyprivacy.txt https://easylist.to/easylist/easyprivacy.txt
+CAIRN_FILTER_LISTS=$PWD/lists swift test --package-path ios/CairnKit --filter testWebKitCompilesRealLists
+```
+
 ## Running it
 
 On your own iPhone: open `ios/Cairn.xcodeproj` in Xcode, pick your Apple ID under Signing & Capabilities (a free one works for your own phone), plug the phone in and press Run.

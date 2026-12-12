@@ -1,0 +1,36 @@
+{
+ "setup": 1,
+ "sites": [
+  {
+   "match": " Shop.Example.com ",
+   "ads": false
+  },
+  {
+   "match": "*.news.example",
+   "ads": false,
+   "css": "body{background:url(x)}"
+  },
+  {
+   "match": "zoomed.example",
+   "zoom": 1.5
+  },
+  {
+   "match": "bad host!",
+   "ads": false
+  },
+  {
+   "match": "noop.example"
+  },
+  {
+   "match": "styled.example",
+   "ads": true,
+   "css": ".x{color:red}"
+  },
+  "not a rule",
+  {
+   "match": "video.example",
+   "ads": false,
+   "zoom": 9
+  }
+ ]
+}

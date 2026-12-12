@@ -54,6 +54,20 @@ struct SettingsView: View {
                     Text("Each login keeps its own cookies, so a space signs in once and stays signed in. Cookies and passwords never leave the phone.")
                 }
 
+                Section {
+                    LabeledContent("Ad and tracker blocking", value: blockingLabel)
+                    if let updated = store.blocker.updated, store.setup.blockAds {
+                        LabeledContent("Lists updated", value: updated.formatted(date: .abbreviated, time: .omitted))
+                    }
+                    if !store.setup.allowAds.isEmpty, store.setup.blockAds {
+                        LabeledContent("Let through", value: store.setup.allowAds.joined(separator: ", "))
+                    }
+                } header: {
+                    Text("Blocking")
+                } footer: {
+                    Text("Set in your Setup on the Mac. Uses EasyList and EasyPrivacy from easylist.to, fetched about once a week. Blocking sends nothing anywhere.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     Link("cairnbrowser.com", destination: URL(string: "https://cairnbrowser.com")!)
@@ -80,6 +94,15 @@ struct SettingsView: View {
             } message: {
                 Text("Cookies and site data for this login are removed from the phone. Your Mac isn't affected.")
             }
+        }
+    }
+
+    private var blockingLabel: String {
+        switch store.blocker.state {
+        case .off: "Off"
+        case .preparing: "Getting ready…"
+        case let .ready(rules): "On, \(rules.formatted()) rules"
+        case let .failed(message): message
         }
     }
 

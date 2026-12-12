@@ -34,7 +34,13 @@ struct BrowserView: View {
                     LoadFailure(message: failure, host: session.url?.host() ?? URL(string: open.url)?.host(), tint: tint) { session.reload() }
                 }
             }
+            if let download = session.download {
+                DownloadBar(download: download, tint: tint) { session.download = nil }
+            }
             Toolbar(space: space, tint: tint, session: session, editing: $editing, text: $text, typing: $typing)
+        }
+        .sheet(isPresented: Binding(get: { session.popup != nil }, set: { if !$0 { session.popup = nil } })) {
+            if let popup = session.popup { PopupView(popup: popup) { session.popup = nil } }
         }
         .background(Palette.chrome(tint).ignoresSafeArea())
         .onAppear {
@@ -113,6 +119,54 @@ private struct Toolbar: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 6)
+    }
+}
+
+/// A window the page opened, like a sign-in pop-up. It closes itself when the page is done with it.
+private struct PopupView: View {
+    let popup: TabSession
+    let done: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            WebViewHost(webView: popup.webView)
+                .ignoresSafeArea(edges: .bottom)
+                .navigationTitle(popup.url?.host() ?? "")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
+        }
+        .onChange(of: popup.closed) { _, closed in if closed { done() } }
+    }
+}
+
+private struct DownloadBar: View {
+    let download: TabSession.Download
+    let tint: UIColor
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: download.failed ? "exclamationmark.triangle" : "arrow.down.circle")
+                .foregroundStyle(Palette.tintInk(tint))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(download.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink).lineLimit(1)
+                Text(download.failed ? "Download failed" : download.file == nil ? "Downloading…" : "Downloaded")
+                    .font(.caption).foregroundStyle(Palette.secondaryInk())
+            }
+            Spacer(minLength: 0)
+            if let file = download.file {
+                ShareLink(item: file) { Text("Save or share").font(.subheadline.weight(.semibold)) }
+                    .foregroundStyle(Palette.tintInk(tint))
+            }
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).frame(width: 44, height: 44)
+            }
+            .foregroundStyle(Palette.secondaryInk())
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.leading, 14)
+        .background(Palette.ground(tint))
     }
 }
 

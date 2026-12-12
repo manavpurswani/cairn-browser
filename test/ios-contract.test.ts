@@ -100,10 +100,24 @@ const MESSY_SETUPS: Record<string, unknown> = {
   "custom-search-bad": { setup: 1, basedOn: "minimal", search: { engine: "custom", customUrl: "http://insecure.example/?q=%s" } },
   "arc-like": { setup: 1, basedOn: "arc-like", name: "Arc-like" },
   "future-version": { setup: 2, basedOn: "keyboard", theme: { mode: "dark" }, newThing: true },
+  "site-rules": {
+    setup: 1,
+    sites: [
+      { match: " Shop.Example.com ", ads: false },
+      { match: "*.news.example", ads: false, css: "body{background:url(x)}" },
+      { match: "zoomed.example", zoom: 1.5 },
+      { match: "bad host!", ads: false },
+      { match: "noop.example" },
+      { match: "styled.example", ads: true, css: ".x{color:red}" },
+      "not a rule",
+      { match: "video.example", ads: false, zoom: 9 },
+    ],
+  },
+  "sites-not-a-list": { setup: 1, sites: { match: "x.com", ads: false } },
 };
 
 /** What the phone reads from a Setup. Anything else in the file is the Mac's business. */
-const phoneView = (s: Setup) => ({ name: s.name, basedOn: s.basedOn, theme: { mode: s.theme.mode, accent: s.theme.accent }, search: s.search, blockAds: s.behavior.blockAds });
+const phoneView = (s: Setup) => ({ name: s.name, basedOn: s.basedOn, theme: { mode: s.theme.mode, accent: s.theme.accent }, search: s.search, blockAds: s.behavior.blockAds, allowAds: s.sites.filter((r) => r.ads === false).map((r) => r.match) });
 
 const INPUTS = [
   "",
