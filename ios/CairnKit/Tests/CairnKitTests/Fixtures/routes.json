@@ -1,0 +1,46 @@
+[
+ {
+  "url": "https://canvas.school.example/courses/1",
+  "space": "space_school"
+ },
+ {
+  "url": "https://www.canvas.school.example/",
+  "space": "space_school"
+ },
+ {
+  "url": "http://sub.canvas.school.example",
+  "space": "space_school"
+ },
+ {
+  "url": "https://docs.example.com/a/school/doc",
+  "space": "space_school"
+ },
+ {
+  "url": "https://docs.example.com/a/schoolwork",
+  "space": null
+ },
+ {
+  "url": "https://docs.example.com/a/school",
+  "space": "space_school"
+ },
+ {
+  "url": "https://news.example.org/world/europe",
+  "space": "space_personal"
+ },
+ {
+  "url": "https://news.example.org/sport",
+  "space": null
+ },
+ {
+  "url": "https://elsewhere.example/",
+  "space": null
+ },
+ {
+  "url": "ftp://canvas.school.example/",
+  "space": null
+ },
+ {
+  "url": "not a url",
+  "space": null
+ }
+]

@@ -31,6 +31,30 @@
    "match": "video.example",
    "ads": false,
    "zoom": 9
+  },
+  {
+   "match": "read.example",
+   "zoom": 1.256,
+   "css": "p { line-height: 1.7 }"
+  },
+  {
+   "match": "leak.example",
+   "css": "a[href^=x] { background: u\\72l(https://x) }"
+  },
+  {
+   "match": "*.wide.example",
+   "zoom": 0.4
   }
- ]
+ ],
+ "theme": {
+  "contrast": "high",
+  "density": "large",
+  "font": "rounded",
+  "radius": "round"
+ },
+ "behavior": {
+  "archiveAfterHours": 168,
+  "history": false,
+  "searchSuggestions": true
+ }
 }

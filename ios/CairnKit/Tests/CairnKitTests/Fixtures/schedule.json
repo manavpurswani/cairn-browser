@@ -1,0 +1,422 @@
+[
+ {
+  "day": 0,
+  "time": "00:00",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "08:29",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "08:30",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "10:00",
+  "space": "space_personal"
+ },
+ {
+  "day": 0,
+  "time": "11:59",
+  "space": "space_personal"
+ },
+ {
+  "day": 0,
+  "time": "12:00",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "14:59",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "15:00",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "18:00",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "19:29",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "19:30",
+  "space": null
+ },
+ {
+  "day": 0,
+  "time": "23:59",
+  "space": null
+ },
+ {
+  "day": 1,
+  "time": "00:00",
+  "space": null
+ },
+ {
+  "day": 1,
+  "time": "08:29",
+  "space": null
+ },
+ {
+  "day": 1,
+  "time": "08:30",
+  "space": "space_school"
+ },
+ {
+  "day": 1,
+  "time": "10:00",
+  "space": "space_school"
+ },
+ {
+  "day": 1,
+  "time": "11:59",
+  "space": "space_school"
+ },
+ {
+  "day": 1,
+  "time": "12:00",
+  "space": "space_school"
+ },
+ {
+  "day": 1,
+  "time": "14:59",
+  "space": "space_school"
+ },
+ {
+  "day": 1,
+  "time": "15:00",
+  "space": null
+ },
+ {
+  "day": 1,
+  "time": "18:00",
+  "space": null
+ },
+ {
+  "day": 1,
+  "time": "19:29",
+  "space": null
+ },
+ {
+  "day": 1,
+  "time": "19:30",
+  "space": null
+ },
+ {
+  "day": 1,
+  "time": "23:59",
+  "space": null
+ },
+ {
+  "day": 2,
+  "time": "00:00",
+  "space": null
+ },
+ {
+  "day": 2,
+  "time": "08:29",
+  "space": null
+ },
+ {
+  "day": 2,
+  "time": "08:30",
+  "space": "space_school"
+ },
+ {
+  "day": 2,
+  "time": "10:00",
+  "space": "space_school"
+ },
+ {
+  "day": 2,
+  "time": "11:59",
+  "space": "space_school"
+ },
+ {
+  "day": 2,
+  "time": "12:00",
+  "space": "space_school"
+ },
+ {
+  "day": 2,
+  "time": "14:59",
+  "space": "space_school"
+ },
+ {
+  "day": 2,
+  "time": "15:00",
+  "space": null
+ },
+ {
+  "day": 2,
+  "time": "18:00",
+  "space": null
+ },
+ {
+  "day": 2,
+  "time": "19:29",
+  "space": null
+ },
+ {
+  "day": 2,
+  "time": "19:30",
+  "space": null
+ },
+ {
+  "day": 2,
+  "time": "23:59",
+  "space": null
+ },
+ {
+  "day": 3,
+  "time": "00:00",
+  "space": null
+ },
+ {
+  "day": 3,
+  "time": "08:29",
+  "space": null
+ },
+ {
+  "day": 3,
+  "time": "08:30",
+  "space": "space_school"
+ },
+ {
+  "day": 3,
+  "time": "10:00",
+  "space": "space_school"
+ },
+ {
+  "day": 3,
+  "time": "11:59",
+  "space": "space_school"
+ },
+ {
+  "day": 3,
+  "time": "12:00",
+  "space": "space_school"
+ },
+ {
+  "day": 3,
+  "time": "14:59",
+  "space": "space_school"
+ },
+ {
+  "day": 3,
+  "time": "15:00",
+  "space": null
+ },
+ {
+  "day": 3,
+  "time": "18:00",
+  "space": "space_school"
+ },
+ {
+  "day": 3,
+  "time": "19:29",
+  "space": "space_school"
+ },
+ {
+  "day": 3,
+  "time": "19:30",
+  "space": null
+ },
+ {
+  "day": 3,
+  "time": "23:59",
+  "space": null
+ },
+ {
+  "day": 4,
+  "time": "00:00",
+  "space": null
+ },
+ {
+  "day": 4,
+  "time": "08:29",
+  "space": null
+ },
+ {
+  "day": 4,
+  "time": "08:30",
+  "space": "space_school"
+ },
+ {
+  "day": 4,
+  "time": "10:00",
+  "space": "space_school"
+ },
+ {
+  "day": 4,
+  "time": "11:59",
+  "space": "space_school"
+ },
+ {
+  "day": 4,
+  "time": "12:00",
+  "space": "space_school"
+ },
+ {
+  "day": 4,
+  "time": "14:59",
+  "space": "space_school"
+ },
+ {
+  "day": 4,
+  "time": "15:00",
+  "space": null
+ },
+ {
+  "day": 4,
+  "time": "18:00",
+  "space": null
+ },
+ {
+  "day": 4,
+  "time": "19:29",
+  "space": null
+ },
+ {
+  "day": 4,
+  "time": "19:30",
+  "space": null
+ },
+ {
+  "day": 4,
+  "time": "23:59",
+  "space": null
+ },
+ {
+  "day": 5,
+  "time": "00:00",
+  "space": null
+ },
+ {
+  "day": 5,
+  "time": "08:29",
+  "space": null
+ },
+ {
+  "day": 5,
+  "time": "08:30",
+  "space": "space_school"
+ },
+ {
+  "day": 5,
+  "time": "10:00",
+  "space": "space_school"
+ },
+ {
+  "day": 5,
+  "time": "11:59",
+  "space": "space_school"
+ },
+ {
+  "day": 5,
+  "time": "12:00",
+  "space": "space_school"
+ },
+ {
+  "day": 5,
+  "time": "14:59",
+  "space": "space_school"
+ },
+ {
+  "day": 5,
+  "time": "15:00",
+  "space": null
+ },
+ {
+  "day": 5,
+  "time": "18:00",
+  "space": null
+ },
+ {
+  "day": 5,
+  "time": "19:29",
+  "space": null
+ },
+ {
+  "day": 5,
+  "time": "19:30",
+  "space": null
+ },
+ {
+  "day": 5,
+  "time": "23:59",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "00:00",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "08:29",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "08:30",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "10:00",
+  "space": "space_personal"
+ },
+ {
+  "day": 6,
+  "time": "11:59",
+  "space": "space_personal"
+ },
+ {
+  "day": 6,
+  "time": "12:00",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "14:59",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "15:00",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "18:00",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "19:29",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "19:30",
+  "space": null
+ },
+ {
+  "day": 6,
+  "time": "23:59",
+  "space": null
+ }
+]

@@ -1,0 +1,90 @@
+[
+ {
+  "meta": {
+   "title": "How cairns are built",
+   "site": "Trail Notes",
+   "url": "https://trail.example/cairns",
+   "author": "Jane Q. Doe",
+   "published": "2024-03-05T10:00:00Z"
+  },
+  "apa": "Doe, J. Q. (2024, March 5). How cairns are built. Trail Notes. https://trail.example/cairns",
+  "mla": "Doe, Jane Q. \"How cairns are built.\" Trail Notes, 5 Mar. 2024, trail.example/cairns. Accessed 12 Dec. 2026."
+ },
+ {
+  "meta": {
+   "title": "Two authors",
+   "site": "Journal",
+   "url": "https://j.example/a",
+   "author": "Ann Lee, Bo Chen",
+   "published": "2023-11-30"
+  },
+  "apa": "Lee, A., & Chen, B. (2023, November 30). Two authors. Journal. https://j.example/a",
+  "mla": "Lee, Ann, and Bo Chen. \"Two authors.\" Journal, 30 Nov. 2023, j.example/a. Accessed 12 Dec. 2026."
+ },
+ {
+  "meta": {
+   "title": "Many hands",
+   "site": "Lab",
+   "url": "https://lab.example/x",
+   "author": "Ann Lee; Bo Chen; Cy Diaz",
+   "published": ""
+  },
+  "apa": "Lee, A., Chen, B., & Diaz, C. (n.d.). Many hands. Lab. https://lab.example/x",
+  "mla": "Lee, Ann, et al. \"Many hands.\" Lab, lab.example/x. Accessed 12 Dec. 2026."
+ },
+ {
+  "meta": {
+   "title": "Group work",
+   "site": "BBC News",
+   "url": "https://bbc.example/n",
+   "author": "BBC News Staff",
+   "published": "2025-01-01T00:00:00+00:00"
+  },
+  "apa": "BBC News Staff. (2025, January 1). Group work. BBC News. https://bbc.example/n",
+  "mla": "BBC News Staff. \"Group work.\" BBC News, 1 Jan. 2025, bbc.example/n. Accessed 12 Dec. 2026."
+ },
+ {
+  "meta": {
+   "title": "",
+   "site": "",
+   "url": "https://untitled.example/",
+   "author": "",
+   "published": ""
+  },
+  "apa": "https://untitled.example/. (n.d.). https://untitled.example/",
+  "mla": "\"https://untitled.example/.\" untitled.example/. Accessed 12 Dec. 2026."
+ },
+ {
+  "meta": {
+   "title": "Ends with a question?",
+   "site": "Q",
+   "url": "https://q.example/",
+   "author": "Madonna",
+   "published": "2020-02-29"
+  },
+  "apa": "Madonna. (2020, February 29). Ends with a question? Q. https://q.example/",
+  "mla": "Madonna. \"Ends with a question?\" Q, 29 Feb. 2020, q.example/. Accessed 12 Dec. 2026."
+ },
+ {
+  "meta": {
+   "title": "Linked author",
+   "site": "S",
+   "url": "https://s.example/",
+   "author": "https://s.example/people/x",
+   "published": "nonsense"
+  },
+  "apa": "Linked author. (n.d.). S. https://s.example/",
+  "mla": "\"Linked author.\" S, s.example/. Accessed 12 Dec. 2026."
+ },
+ {
+  "meta": {
+   "title": "Same as site",
+   "site": "Ann Lee",
+   "url": "https://ann.example/",
+   "author": "Ann Lee",
+   "published": "2021-07-04T23:30:00Z"
+  },
+  "apa": "Lee, A. (2021, July 4). Same as site. https://ann.example/",
+  "mla": "Lee, Ann. \"Same as site.\" Ann Lee, 4 July 2021, ann.example/. Accessed 12 Dec. 2026."
+ }
+]

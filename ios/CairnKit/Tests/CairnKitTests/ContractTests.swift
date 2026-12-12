@@ -92,6 +92,65 @@ final class ContractTests: XCTestCase {
             XCTAssertEqual(got.search.customURL, w.search.customUrl, name)
             XCTAssertEqual(got.blockAds, w.blockAds, name)
             XCTAssertEqual(got.allowAds, w.allowAds, name)
+            XCTAssertEqual(got.radius.rawValue, w.theme.radius, name)
+            XCTAssertEqual(got.density.rawValue, w.theme.density, name)
+            XCTAssertEqual(got.font.rawValue, w.theme.font, name)
+            XCTAssertEqual(got.contrast.rawValue, w.theme.contrast, name)
+            XCTAssertEqual(got.sites, w.sites.map { SiteRule(match: $0.match, css: $0.css, zoom: $0.zoom, ads: $0.ads) }, name)
+            XCTAssertEqual(got.archiveAfterHours, w.archiveAfterHours, name)
+            XCTAssertEqual(got.history, w.history, name)
+            XCTAssertEqual(got.searchSuggestions, w.searchSuggestions, name)
+        }
+    }
+
+    func testSiteZoomAndCSSFollowTheMac() throws {
+        let setup = Setup.read(try fixture("setup-messy-site-rules.json"))
+        let space = Space(id: "s", name: "S", textSize: 1.1)
+        XCTAssertEqual(setup.zoom(host: "read.example", space: space), 1.26, "rounded to hundredths, and a site's zoom beats the space's")
+        XCTAssertEqual(setup.zoom(host: "elsewhere.example", space: space), 1.1)
+        XCTAssertEqual(setup.zoom(host: "elsewhere.example", space: nil), 1)
+        XCTAssertEqual(setup.rules(host: "read.example").compactMap(\.css), ["p { line-height: 1.7 }"])
+        XCTAssertTrue(setup.rules(host: "leak.example").isEmpty, "CSS that can load something is refused")
+        XCTAssertTrue(setup.rules(host: "a.wide.example").isEmpty, "zoom under 0.5 is ignored")
+    }
+
+    func testRoutesSendSitesToTheirSpace() throws {
+        let lib = try XCTUnwrap(Library.read(try fixture("library.json")))
+        XCTAssertEqual(lib.spaces[1].routes, ["canvas.school.example", "docs.example.com/a/school"])
+        XCTAssertEqual(lib.spaces[1].schedule.count, 2)
+        let cases = try JSONDecoder().decode([RouteCase].self, from: try fixture("routes.json"))
+        XCTAssertGreaterThan(cases.count, 5)
+        for c in cases { XCTAssertEqual(lib.routeFor(c.url)?.id, c.space, c.url) }
+    }
+
+    func testTimetablesBringTheirSpaceForward() throws {
+        let lib = try XCTUnwrap(Library.read(try fixture("library.json")))
+        let cases = try JSONDecoder().decode([ScheduleCase].self, from: try fixture("schedule.json"))
+        XCTAssertEqual(cases.count, 7 * 12)
+        for c in cases {
+            let p = c.time.split(separator: ":").compactMap { Int($0) }
+            XCTAssertEqual(lib.scheduledSpace(weekday: c.day, minute: p[0] * 60 + p[1])?.id, c.space, "\(c.day) \(c.time)")
+            // The same through a real date: 2026-12-13 is a Sunday.
+            let date = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 13 + c.day, hour: p[0], minute: p[1])))
+            XCTAssertEqual(lib.scheduledSpace(at: date)?.id, c.space)
+        }
+    }
+
+    func testRoutesAreTidiedLikeTheMac() {
+        XCTAssertEqual(cleanRoute(" https://www.Docs.Google.com/a/// "), "docs.google.com/a")
+        XCTAssertEqual(cleanRoute("localhost"), nil)
+        XCTAssertEqual(cleanRoute("has space.com"), nil)
+        XCTAssertFalse(routeMatches("example.com", "https://notexample.com/"))
+        XCTAssertTrue(routeMatches("example.com/a", "https://example.com/A/b"))
+    }
+
+    func testCitationsMatchTheMac() throws {
+        let cases = try JSONDecoder().decode([CiteCase].self, from: try fixture("citations.json"))
+        XCTAssertGreaterThan(cases.count, 5)
+        let accessed = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 12)))
+        for c in cases {
+            XCTAssertEqual(Cite.apa(c.meta), c.apa)
+            XCTAssertEqual(Cite.mla(c.meta, accessed: accessed), c.mla)
         }
     }
 
@@ -135,14 +194,22 @@ final class ContractTests: XCTestCase {
     }
 
     struct ExpectedSetup: Decodable {
-        struct T: Decodable { var mode, accent: String }
+        struct T: Decodable { var mode, accent, radius, density, font, contrast: String }
+        struct R: Decodable { var match: String; var css: String?; var zoom: Double?; var ads: Bool? }
         struct S: Decodable { var engine: String; var customUrl: String? }
         var name, basedOn: String
         var theme: T
         var search: S
         var blockAds: Bool
         var allowAds: [String]
+        var sites: [R]
+        var archiveAfterHours: Int
+        var history, searchSuggestions: Bool
     }
+
+    struct RouteCase: Decodable { var url: String; var space: String? }
+    struct ScheduleCase: Decodable { var day: Int; var time: String; var space: String? }
+    struct CiteCase: Decodable { var meta: PageMeta; var apa, mla: String }
 
     struct ResolveCase: Decodable {
         var search: ExpectedSetup.S

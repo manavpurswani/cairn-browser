@@ -65,6 +65,10 @@ public struct Space: Equatable, Hashable, Sendable, Identifiable {
     public var account: String?
     /// Page zoom for the space (1 = 100%), when the Mac set one.
     public var textSize: Double?
+    /// Sites that always open in this space: "docs.google.com", "canvas.school.edu/courses".
+    public var routes: [String] = []
+    /// When this space comes forward on its own.
+    public var schedule: [ScheduleSlot] = []
 
     public init(id: String, name: String, icon: String = "", tint: String = spaceTints[0], pinned: [String] = [], account: String? = nil, textSize: Double? = nil) {
         self.id = id
@@ -199,6 +203,8 @@ public struct Library: Equatable, Sendable {
             let tint = s["tint"]?.string.flatMap { $0.matches("^#[0-9a-f]{6}$", caseInsensitive: true) ? $0 : nil } ?? spaceTints[0]
             var space = Space(id: id, name: jsString(s["name"]) ?? "Space", icon: jsString(s["icon"]) ?? "", tint: tint, pinned: known(s["pinned"]), account: s["account"]?.string)
             if let size = s["textSize"]?.number, textSizes.contains(size), size != 1 { space.textSize = size }
+            space.routes = Array((s["routes"]?.array ?? []).compactMap { $0.string.flatMap(cleanRoute) }.prefix(100))
+            space.schedule = Array((s["schedule"]?.array ?? []).compactMap(ScheduleSlot.read).prefix(50))
             if s["isolated"]?.bool == true { isolated.insert(id) }
             spaces.append(space)
         }
@@ -252,5 +258,76 @@ public struct Library: Equatable, Sendable {
         case let .number(n)?: n == n.rounded() && abs(n) < 1e15 ? String(Int(n)) : String(n)
         case .array?, .object?: nil
         }
+    }
+}
+
+/* ---------- Routes and timetables (the Mac's routeFor, scheduledSpace) ---------- */
+
+/// A weekly time slot. days: 0 = Sunday … 6 = Saturday; times "HH:MM", 24-hour, local.
+public struct ScheduleSlot: Equatable, Hashable, Sendable {
+    public var days: [Int]
+    public var start: String
+    public var end: String
+
+    static func minutes(_ hhmm: String) -> Int {
+        let p = hhmm.split(separator: ":").compactMap { Int($0) }
+        return p.count == 2 ? p[0] * 60 + p[1] : 0
+    }
+
+    /// A slot as the Mac keeps it, or nil when it isn't one.
+    static func read(_ raw: JSON) -> ScheduleSlot? {
+        guard let days = raw["days"]?.array, !days.isEmpty, let start = raw["start"]?.string, let end = raw["end"]?.string else { return nil }
+        let nums = days.compactMap(\.number)
+        guard nums.count == days.count, nums.allSatisfy({ $0 == $0.rounded() && $0 >= 0 && $0 <= 6 }) else { return nil }
+        let time = "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        guard start.matches(time), end.matches(time), minutes(start) < minutes(end) else { return nil }
+        return ScheduleSlot(days: Array(Set(nums.map { Int($0) })).sorted(), start: start, end: end)
+    }
+}
+
+/// A route as typed ("https://Docs.Google.com/") made tidy, or nil if it isn't one.
+public func cleanRoute(_ text: String) -> String? {
+    var r = text.jsTrimmed.lowercased()
+    if let range = r.range(of: "^https?://", options: .regularExpression) { r.removeSubrange(range) }
+    if r.hasPrefix("www.") { r.removeFirst(4) }
+    while r.hasSuffix("/") { r.removeLast() }
+    return r.matches(#"^[a-z0-9-]+(\.[a-z0-9-]+)+(/[^\s]*)?$"#, caseInsensitive: true) ? r : nil
+}
+
+/// Does a route ("host" or "host/path") cover this address? Subdomains count; paths match by prefix.
+public func routeMatches(_ route: String, _ url: String) -> Bool {
+    guard let u = URL(string: url), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https", let rawHost = u.host() else { return false }
+    let slash = route.firstIndex(of: "/")
+    let host = slash.map { String(route[..<$0]) } ?? route
+    let path = slash.map { String(route[$0...]) } ?? ""
+    var h = rawHost.lowercased()
+    if h.hasPrefix("www.") { h.removeFirst(4) }
+    guard h == host || h.hasSuffix(".\(host)") else { return false }
+    if path.isEmpty { return true }
+    var p = u.path(percentEncoded: true).lowercased()
+    if p.isEmpty { p = "/" }
+    return p == path || p.hasPrefix(path.hasSuffix("/") ? path : "\(path)/")
+}
+
+extension Library {
+    /// The space an address belongs to by its routes; the most specific route wins.
+    public func routeFor(_ url: String) -> Space? {
+        var best: (space: Space, length: Int)?
+        for space in spaces {
+            for r in space.routes where routeMatches(r, url) && r.count > (best?.length ?? -1) { best = (space, r.count) }
+        }
+        return best?.space
+    }
+
+    /// The space whose time slot is on at this weekday (0 = Sunday) and minute of the day.
+    public func scheduledSpace(weekday: Int, minute: Int) -> Space? {
+        spaces.first { space in
+            space.schedule.contains { $0.days.contains(weekday) && minute >= ScheduleSlot.minutes($0.start) && minute < ScheduleSlot.minutes($0.end) }
+        }
+    }
+
+    public func scheduledSpace(at date: Date, calendar: Calendar = .current) -> Space? {
+        let c = calendar.dateComponents([.weekday, .hour, .minute], from: date)
+        return scheduledSpace(weekday: (c.weekday ?? 1) - 1, minute: (c.hour ?? 0) * 60 + (c.minute ?? 0))
     }
 }

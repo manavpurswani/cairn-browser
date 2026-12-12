@@ -11,16 +11,21 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { LIBRARY_VERSION, readLibrary, syncedView, type Library } from "../src/shared/library";
+import { LIBRARY_VERSION, readLibrary, routeFor, scheduledSpace, syncedView, type Library } from "../src/shared/library";
+import { citeApa, citeMla, type PageMeta } from "../src/shared/cite";
+import { PAGE_META } from "../src/main/page-scripts";
+import { createRequire } from "node:module";
 import { PRESETS, readSetup, resolveInput, serializeSetup, SETUP_VERSION, type Setup } from "../src/shared/setup";
 
 const DIR = join(__dirname, "..", "ios", "CairnKit", "Tests", "CairnKitTests", "Fixtures");
+/** Scripts the phone runs in pages, the same text the Mac runs. */
+const SCRIPTS = join(__dirname, "..", "ios", "Cairn", "Scripts");
 const update = process.env.UPDATE_FIXTURES === "1";
 
-function fixture(name: string, text: string): void {
-  const path = join(DIR, name);
+function fixture(name: string, text: string, dir = DIR): void {
+  const path = join(dir, name);
   if (update) {
-    mkdirSync(DIR, { recursive: true });
+    mkdirSync(dir, { recursive: true });
     writeFileSync(path, text);
     return;
   }
@@ -43,8 +48,8 @@ function richLibrary(): Library {
       { id: "acct_school", name: "School", partition: "persist:cairn-account-school", email: "student@school.example", forgetOnQuit: true },
     ],
     spaces: [
-      { id: "space_personal", name: "Personal", icon: "", tint: "#d4573b", pinned: ["pin_news", "folder_read"], today: ["today_a"] },
-      { id: "space_school", name: "School", icon: "📚", tint: "#2f6fdf", pinned: ["pin_canvas"], today: [], account: "acct_school", routes: ["canvas.school.example"], schedule: [{ days: [1, 2, 3, 4, 5], start: "08:30", end: "15:00" }], textSize: 1.1 },
+      { id: "space_personal", name: "Personal", icon: "", tint: "#d4573b", pinned: ["pin_news", "folder_read"], today: ["today_a"], routes: ["news.example.org/world"], schedule: [{ days: [0, 6], start: "10:00", end: "12:00" }] },
+      { id: "space_school", name: "School", icon: "📚", tint: "#2f6fdf", pinned: ["pin_canvas"], today: [], account: "acct_school", routes: ["canvas.school.example", "docs.example.com/a/school"], schedule: [{ days: [1, 2, 3, 4, 5], start: "08:30", end: "15:00" }, { days: [3], start: "18:00", end: "19:30" }], textSize: 1.1 },
       { id: "space_secret", name: "Private", icon: "🕶️", tint: "#6b6f78", pinned: ["pin_secret"], today: [], private: true },
     ],
     items: {
@@ -111,13 +116,29 @@ const MESSY_SETUPS: Record<string, unknown> = {
       { match: "styled.example", ads: true, css: ".x{color:red}" },
       "not a rule",
       { match: "video.example", ads: false, zoom: 9 },
+      { match: "read.example", zoom: 1.256, css: "p { line-height: 1.7 }" },
+      { match: "leak.example", css: "a[href^=x] { background: u\\72l(https://x) }" },
+      { match: "*.wide.example", zoom: 0.4 },
     ],
+    theme: { contrast: "high", density: "large", font: "rounded", radius: "round" },
+    behavior: { archiveAfterHours: 168, history: false, searchSuggestions: true },
   },
   "sites-not-a-list": { setup: 1, sites: { match: "x.com", ads: false } },
 };
 
 /** What the phone reads from a Setup. Anything else in the file is the Mac's business. */
-const phoneView = (s: Setup) => ({ name: s.name, basedOn: s.basedOn, theme: { mode: s.theme.mode, accent: s.theme.accent }, search: s.search, blockAds: s.behavior.blockAds, allowAds: s.sites.filter((r) => r.ads === false).map((r) => r.match) });
+const phoneView = (s: Setup) => ({
+  name: s.name,
+  basedOn: s.basedOn,
+  theme: s.theme,
+  search: s.search,
+  blockAds: s.behavior.blockAds,
+  allowAds: s.sites.filter((r) => r.ads === false).map((r) => r.match),
+  sites: s.sites,
+  archiveAfterHours: s.behavior.archiveAfterHours,
+  history: s.behavior.history,
+  searchSuggestions: s.behavior.searchSuggestions,
+});
 
 const INPUTS = [
   "",
@@ -172,6 +193,43 @@ describe("iPhone contract fixtures", () => {
     }
     fixture("setup-messy.expected.json", json(expected));
     expect(SETUP_VERSION).toBe(1);
+  });
+
+  it("which space a site opens in, and which space a timetable brings forward", () => {
+    const lib = readLibrary(JSON.parse(JSON.stringify(syncedView(readLibrary(richLibrary())))));
+    const urls = ["https://canvas.school.example/courses/1", "https://www.canvas.school.example/", "http://sub.canvas.school.example", "https://docs.example.com/a/school/doc", "https://docs.example.com/a/schoolwork", "https://docs.example.com/a/school", "https://news.example.org/world/europe", "https://news.example.org/sport", "https://elsewhere.example/", "ftp://canvas.school.example/", "not a url"];
+    fixture("routes.json", json(urls.map((url) => ({ url, space: routeFor(lib, url)?.id ?? null }))));
+    const cases = [];
+    for (let day = 0; day < 7; day++) {
+      for (const time of ["00:00", "08:29", "08:30", "10:00", "11:59", "12:00", "14:59", "15:00", "18:00", "19:29", "19:30", "23:59"]) {
+        const [h, m] = time.split(":").map(Number);
+        // 2026-12-13 is a Sunday; local time, as the Mac reads it.
+        const when = new Date(2026, 11, 13 + day, h, m);
+        cases.push({ day, time, space: scheduledSpace(lib, when)?.id ?? null });
+      }
+    }
+    fixture("schedule.json", json(cases));
+  });
+
+  it("citations, from what pages say about themselves", () => {
+    const metas: PageMeta[] = [
+      { title: "How cairns are built", site: "Trail Notes", url: "https://trail.example/cairns", author: "Jane Q. Doe", published: "2024-03-05T10:00:00Z" },
+      { title: "Two authors", site: "Journal", url: "https://j.example/a", author: "Ann Lee, Bo Chen", published: "2023-11-30" },
+      { title: "Many hands", site: "Lab", url: "https://lab.example/x", author: "Ann Lee; Bo Chen; Cy Diaz", published: "" },
+      { title: "Group work", site: "BBC News", url: "https://bbc.example/n", author: "BBC News Staff", published: "2025-01-01T00:00:00+00:00" },
+      { title: "", site: "", url: "https://untitled.example/", author: "", published: "" },
+      { title: "Ends with a question?", site: "Q", url: "https://q.example/", author: "Madonna", published: "2020-02-29" },
+      { title: "Linked author", site: "S", url: "https://s.example/", author: "https://s.example/people/x", published: "nonsense" },
+      { title: "Same as site", site: "Ann Lee", url: "https://ann.example/", author: "Ann Lee", published: "2021-07-04T23:30:00Z" },
+    ];
+    const accessed = new Date(2026, 11, 12);
+    fixture("citations.json", json(metas.map((meta) => ({ meta, apa: citeApa(meta), mla: citeMla(meta, accessed) }))));
+  });
+
+  it("the scripts the phone runs in pages are the Mac's", () => {
+    fixture("page-meta.js", `${PAGE_META}\n`, SCRIPTS);
+    const readability = readFileSync(createRequire(__filename).resolve("@mozilla/readability/Readability.js"), "utf8");
+    fixture("Readability.js", readability, SCRIPTS);
   });
 
   it("what the address bar makes of typed text", () => {

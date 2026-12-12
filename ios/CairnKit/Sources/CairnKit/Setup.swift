@@ -1,8 +1,8 @@
 import Foundation
 
 /*
- The part of a Setup (iCloud Drive/Cairn/setup.json) the phone uses: theme, search and
- whether to block ads. Read like the Mac's readSetup in src/shared/setup.ts: a bad field
+ The part of a Setup (iCloud Drive/Cairn/setup.json) the phone uses: theme, search, site
+ rules, blocking, history and archiving. Read like the Mac's readSetup in src/shared/setup.ts: a bad field
  takes the base preset's value, the rest of the file still counts.
  */
 
@@ -10,6 +10,47 @@ public let setupVersion = 1
 
 public enum ThemeMode: String, Sendable, CaseIterable {
     case system, light, dark
+}
+
+public enum Radius: String, Sendable, CaseIterable { case square, soft, round }
+public enum Density: String, Sendable, CaseIterable { case comfortable, compact, large }
+public enum Font: String, Sendable, CaseIterable { case system, rounded, mono }
+public enum Contrast: String, Sendable, CaseIterable { case normal, high }
+
+/// A per-site tweak from the Mac: CSS, zoom, or letting ads through.
+public struct SiteRule: Equatable, Sendable {
+    /// "youtube.com" matches it and its subdomains; "*.example.com" only subdomains.
+    public var match: String
+    public var css: String?
+    /// 0.5 to 3, rounded to hundredths.
+    public var zoom: Double?
+    /// false lets this site show ads.
+    public var ads: Bool?
+
+    public init(match: String, css: String? = nil, zoom: Double? = nil, ads: Bool? = nil) {
+        self.match = match; self.css = css; self.zoom = zoom; self.ads = ads
+    }
+
+    /// Does this rule apply to a page on this host? (The Mac's ruleMatches.)
+    public func matches(host: String) -> Bool {
+        let h = host.lowercased()
+        return match.hasPrefix("*.") ? h.hasSuffix(String(match.dropFirst())) : (h == match || h.hasSuffix(".\(match)"))
+    }
+
+    /// Anything in CSS that makes a request. Any backslash counts (escapes can spell url( in pieces).
+    static let loadsSomething = #"url\s*\(|@import|image-set\s*\(|-webkit-image-set\s*\(|src\s*\(|\\"#
+
+    /// The Mac's readSiteRule plus its refusal of CSS that loads something.
+    static func read(_ raw: JSON) -> SiteRule? {
+        guard raw.object != nil, let m = raw["match"]?.string?.jsTrimmed.lowercased(),
+              m.matches(#"^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$"#, caseInsensitive: true) else { return nil }
+        var rule = SiteRule(match: m)
+        if let css = raw["css"]?.string, !css.jsTrimmed.isEmpty { rule.css = css.jsPrefix(20_000) }
+        if let z = raw["zoom"]?.number, z >= 0.5, z <= 3 { rule.zoom = (z * 100).rounded() / 100 }
+        if raw["ads"]?.bool == false { rule.ads = false }
+        if let css = rule.css, css.matches(loadsSomething, caseInsensitive: true) { rule.css = nil }
+        return rule.css != nil || rule.zoom != nil || rule.ads == false ? rule : nil
+    }
 }
 
 public enum SearchEngine: String, Sendable, CaseIterable {
@@ -53,19 +94,41 @@ public struct Setup: Equatable, Sendable {
     public var accent: String
     public var search: Search
     public var blockAds: Bool
+    public var radius: Radius = .soft
+    public var density: Density = .comfortable
+    public var font: Font = .system
+    public var contrast: Contrast = .normal
+    public var sites: [SiteRule] = []
+    /// Hours before an untouched tab is archived; 0 never.
+    public var archiveAfterHours: Int = 12
+    public var history = true
+    public var searchSuggestions = false
+
     /// Host patterns from site rules with "ads": false: sites the blocker lets through.
-    public var allowAds: [String] = []
+    public var allowAds: [String] { sites.filter { $0.ads == false }.map(\.match) }
 
     public static let presetIDs = ["classic", "minimal", "student", "developer", "keyboard"]
 
     public static func preset(_ id: String) -> Setup {
+        let ddg = Search(engine: .duckduckgo)
+        var s: Setup
         switch id {
-        case "minimal": Setup(name: "Minimal", basedOn: id, themeMode: .system, accent: "#3c3a36", search: Search(engine: .duckduckgo), blockAds: true)
-        case "student": Setup(name: "Student", basedOn: id, themeMode: .system, accent: "#2f6fdf", search: Search(engine: .duckduckgo), blockAds: true)
-        case "developer": Setup(name: "Developer", basedOn: id, themeMode: .dark, accent: "#3aa676", search: Search(engine: .duckduckgo), blockAds: true)
-        case "keyboard": Setup(name: "Keyboard-only", basedOn: id, themeMode: .system, accent: "#8a5cf6", search: Search(engine: .duckduckgo), blockAds: true)
-        default: Setup(name: "Classic", basedOn: "classic", themeMode: .system, accent: "#d4573b", search: Search(engine: .duckduckgo), blockAds: true)
+        case "minimal":
+            s = Setup(name: "Minimal", basedOn: id, themeMode: .system, accent: "#3c3a36", search: ddg, blockAds: true)
+            s.radius = .square; s.density = .compact; s.archiveAfterHours = 24
+        case "student":
+            s = Setup(name: "Student", basedOn: id, themeMode: .system, accent: "#2f6fdf", search: ddg, blockAds: true)
+            s.radius = .round; s.font = .rounded; s.archiveAfterHours = 168
+        case "developer":
+            s = Setup(name: "Developer", basedOn: id, themeMode: .dark, accent: "#3aa676", search: ddg, blockAds: true)
+            s.radius = .square; s.density = .compact; s.font = .mono; s.archiveAfterHours = 24
+        case "keyboard":
+            s = Setup(name: "Keyboard-only", basedOn: id, themeMode: .system, accent: "#8a5cf6", search: ddg, blockAds: true)
+            s.density = .compact
+        default:
+            s = Setup(name: "Classic", basedOn: "classic", themeMode: .system, accent: "#d4573b", search: ddg, blockAds: true)
         }
+        return s
     }
 
     public static let classic = preset("classic")
@@ -91,13 +154,16 @@ public struct Setup: Equatable, Sendable {
             else { out.search = base.search }
         }
         if let block = raw[path: "behavior.blockAds"]?.bool { out.blockAds = block }
-        // Site rules: the phone only uses "ads": false. A rule needs a valid host and something
-        // to do, as on the Mac; one whose CSS was refused still counts for its other parts.
-        for site in (raw["sites"]?.array ?? []).prefix(200) {
-            guard site["ads"]?.bool == false, let m = site["match"]?.string?.jsTrimmed.lowercased(),
-                  m.matches(#"^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$"#, caseInsensitive: true) else { continue }
-            out.allowAds.append(m)
-        }
+        if let v = raw[path: "theme.radius"]?.string.flatMap(Radius.init(rawValue:)) { out.radius = v }
+        if let v = raw[path: "theme.density"]?.string.flatMap(Density.init(rawValue:)) { out.density = v }
+        if let v = raw[path: "theme.font"]?.string.flatMap(Font.init(rawValue:)) { out.font = v }
+        if let v = raw[path: "theme.contrast"]?.string.flatMap(Contrast.init(rawValue:)) { out.contrast = v }
+        if let h = raw[path: "behavior.archiveAfterHours"]?.number, [0.0, 6, 12, 24, 168].contains(h) { out.archiveAfterHours = Int(h) }
+        if let v = raw[path: "behavior.history"]?.bool { out.history = v }
+        if let v = raw[path: "behavior.searchSuggestions"]?.bool { out.searchSuggestions = v }
+        // A rule needs a valid host and something to do, as on the Mac; one whose CSS was
+        // refused still counts for its other parts.
+        if let sites = raw["sites"]?.array { out.sites = sites.prefix(200).compactMap(SiteRule.read) }
         return out
     }
 }
@@ -105,10 +171,15 @@ public struct Setup: Equatable, Sendable {
 extension Setup {
     /// Whether ads are let through on this host (the Mac's ruleMatches).
     public func allowsAds(host: String) -> Bool {
-        let h = host.lowercased()
-        return allowAds.contains { m in
-            m.hasPrefix("*.") ? h.hasSuffix(String(m.dropFirst())) : (h == m || h.hasSuffix(".\(m)"))
-        }
+        sites.contains { $0.ads == false && $0.matches(host: host) }
+    }
+
+    /// The rules for a page on this host, in file order.
+    public func rules(host: String) -> [SiteRule] { sites.filter { $0.matches(host: host) } }
+
+    /// The zoom a page opens at: the first matching rule with a zoom, else the space's text size.
+    public func zoom(host: String, space: Space?) -> Double {
+        rules(host: host).first { $0.zoom != nil }?.zoom ?? space?.textSize ?? 1
     }
 }
 

@@ -10,7 +10,20 @@
     "pin_news",
     "folder_read"
    ],
-   "today": []
+   "today": [],
+   "routes": [
+    "news.example.org/world"
+   ],
+   "schedule": [
+    {
+     "days": [
+      0,
+      6
+     ],
+     "start": "10:00",
+     "end": "12:00"
+    }
+   ]
   },
   {
    "id": "space_school",
@@ -23,7 +36,8 @@
    "today": [],
    "account": "acct_school",
    "routes": [
-    "canvas.school.example"
+    "canvas.school.example",
+    "docs.example.com/a/school"
    ],
    "schedule": [
     {
@@ -36,6 +50,13 @@
      ],
      "start": "08:30",
      "end": "15:00"
+    },
+    {
+     "days": [
+      3
+     ],
+     "start": "18:00",
+     "end": "19:30"
     }
    ],
    "textSize": 1.1

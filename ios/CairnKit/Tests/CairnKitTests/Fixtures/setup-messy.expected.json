@@ -4,86 +4,138 @@
   "basedOn": "classic",
   "theme": {
    "mode": "system",
-   "accent": "#d4573b"
+   "accent": "#d4573b",
+   "radius": "soft",
+   "density": "comfortable",
+   "font": "system",
+   "contrast": "normal"
   },
   "search": {
    "engine": "duckduckgo"
   },
   "blockAds": true,
-  "allowAds": []
+  "allowAds": [],
+  "sites": [],
+  "archiveAfterHours": 12,
+  "history": true,
+  "searchSuggestions": false
  },
  "developer-bad-accent": {
   "name": "Developer",
   "basedOn": "developer",
   "theme": {
    "mode": "dark",
-   "accent": "#3aa676"
+   "accent": "#3aa676",
+   "radius": "square",
+   "density": "compact",
+   "font": "mono",
+   "contrast": "normal"
   },
   "search": {
    "engine": "kagi"
   },
   "blockAds": true,
-  "allowAds": []
+  "allowAds": [],
+  "sites": [],
+  "archiveAfterHours": 24,
+  "history": true,
+  "searchSuggestions": false
  },
  "custom-search": {
   "name": "Mine",
   "basedOn": "student",
   "theme": {
    "mode": "light",
-   "accent": "#abcdef"
+   "accent": "#abcdef",
+   "radius": "round",
+   "density": "comfortable",
+   "font": "rounded",
+   "contrast": "normal"
   },
   "search": {
    "engine": "custom",
    "customUrl": "https://search.example/?s=%s&x=1"
   },
   "blockAds": false,
-  "allowAds": []
+  "allowAds": [],
+  "sites": [],
+  "archiveAfterHours": 168,
+  "history": true,
+  "searchSuggestions": false
  },
  "custom-search-bad": {
   "name": "Minimal",
   "basedOn": "minimal",
   "theme": {
    "mode": "system",
-   "accent": "#3c3a36"
+   "accent": "#3c3a36",
+   "radius": "square",
+   "density": "compact",
+   "font": "system",
+   "contrast": "normal"
   },
   "search": {
    "engine": "duckduckgo"
   },
   "blockAds": true,
-  "allowAds": []
+  "allowAds": [],
+  "sites": [],
+  "archiveAfterHours": 24,
+  "history": true,
+  "searchSuggestions": false
  },
  "arc-like": {
   "name": "Classic",
   "basedOn": "classic",
   "theme": {
    "mode": "system",
-   "accent": "#d4573b"
+   "accent": "#d4573b",
+   "radius": "soft",
+   "density": "comfortable",
+   "font": "system",
+   "contrast": "normal"
   },
   "search": {
    "engine": "duckduckgo"
   },
   "blockAds": true,
-  "allowAds": []
+  "allowAds": [],
+  "sites": [],
+  "archiveAfterHours": 12,
+  "history": true,
+  "searchSuggestions": false
  },
  "future-version": {
   "name": "Keyboard-only",
   "basedOn": "keyboard",
   "theme": {
    "mode": "dark",
-   "accent": "#8a5cf6"
+   "accent": "#8a5cf6",
+   "radius": "soft",
+   "density": "compact",
+   "font": "system",
+   "contrast": "normal"
   },
   "search": {
    "engine": "duckduckgo"
   },
   "blockAds": true,
-  "allowAds": []
+  "allowAds": [],
+  "sites": [],
+  "archiveAfterHours": 12,
+  "history": true,
+  "searchSuggestions": false
  },
  "site-rules": {
   "name": "Classic",
   "basedOn": "classic",
   "theme": {
    "mode": "system",
-   "accent": "#d4573b"
+   "accent": "#d4573b",
+   "radius": "round",
+   "density": "large",
+   "font": "rounded",
+   "contrast": "high"
   },
   "search": {
    "engine": "duckduckgo"
@@ -93,19 +145,57 @@
    "shop.example.com",
    "*.news.example",
    "video.example"
-  ]
+  ],
+  "sites": [
+   {
+    "match": "shop.example.com",
+    "ads": false
+   },
+   {
+    "match": "*.news.example",
+    "ads": false
+   },
+   {
+    "match": "zoomed.example",
+    "zoom": 1.5
+   },
+   {
+    "match": "styled.example",
+    "css": ".x{color:red}"
+   },
+   {
+    "match": "video.example",
+    "ads": false
+   },
+   {
+    "match": "read.example",
+    "css": "p { line-height: 1.7 }",
+    "zoom": 1.26
+   }
+  ],
+  "archiveAfterHours": 168,
+  "history": false,
+  "searchSuggestions": true
  },
  "sites-not-a-list": {
   "name": "Classic",
   "basedOn": "classic",
   "theme": {
    "mode": "system",
-   "accent": "#d4573b"
+   "accent": "#d4573b",
+   "radius": "soft",
+   "density": "comfortable",
+   "font": "system",
+   "contrast": "normal"
   },
   "search": {
    "engine": "duckduckgo"
   },
   "blockAds": true,
-  "allowAds": []
+  "allowAds": [],
+  "sites": [],
+  "archiveAfterHours": 12,
+  "history": true,
+  "searchSuggestions": false
  }
 }
