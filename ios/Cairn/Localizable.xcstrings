@@ -124,6 +124,16 @@
         }
       }
     },
+    "Address: %@, not secure. Edit": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección: %@, no segura. Editar"
+          }
+        }
+      }
+    },
     "Address: %@. Edit": {
       "localizations": {
         "es": {
@@ -703,6 +713,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ningún espacio la usa"
+          }
+        }
+      }
+    },
+    "Not secure": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No seguro"
           }
         }
       }

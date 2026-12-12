@@ -171,6 +171,8 @@ private struct Toolbar: View {
                         HStack(spacing: 5) {
                             if session.url?.scheme == "https" {
                                 Image(systemName: "lock.fill").font(.caption2).foregroundStyle(Palette.secondaryInk())
+                            } else if session.url?.scheme == "http" {
+                                Text("Not secure").font(.caption.weight(.semibold)).foregroundStyle(Palette.secondaryInk())
                             }
                             Text(session.url?.host()?.replacingOccurrences(of: "www.", with: "", options: .anchored) ?? String(localized: "Loading"))
                                 .font(.subheadline.weight(.medium))
@@ -180,7 +182,7 @@ private struct Toolbar: View {
                         .padding(.leading, 12)
                         .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .accessibilityLabel(session.url?.host().map { String(localized: "Address: \($0). Edit") } ?? String(localized: "Loading"))
+                    .accessibilityLabel(session.url?.host().map { session.url?.scheme == "http" ? String(localized: "Address: \($0), not secure. Edit") : String(localized: "Address: \($0). Edit") } ?? String(localized: "Loading"))
                     Button { session.loading ? session.webView.stopLoading() : session.reload() } label: {
                         Image(systemName: session.loading ? "xmark" : "arrow.clockwise")
                             .font(.footnote.weight(.semibold))
