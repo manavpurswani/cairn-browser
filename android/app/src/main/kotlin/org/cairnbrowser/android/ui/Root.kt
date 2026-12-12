@@ -32,7 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Workspaces
@@ -152,7 +152,7 @@ private fun PageContextSheet(cairn: Cairn, c: org.cairnbrowser.android.PageConte
             )
             fun act(f: () -> Unit) { f(); dismiss() }
             if (c.link != null) {
-                SheetRow(Icons.Outlined.OpenInNew, stringResource(R.string.open_in_new_tab)) { act { cairn.addTab(c.link, c.tab.spaceId, isPrivate = c.tab.isPrivate) } }
+                SheetRow(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.open_in_new_tab)) { act { cairn.addTab(c.link, c.tab.spaceId, isPrivate = c.tab.isPrivate) } }
                 if (!c.tab.isPrivate) SheetRow(Icons.Outlined.VisibilityOff, stringResource(R.string.open_in_private_tab)) { act { cairn.addTab(c.link, c.tab.spaceId, isPrivate = true) } }
                 cairn.library.spaces.filter { it.id != c.tab.spaceId }.takeIf { !c.tab.isPrivate }?.forEach { s ->
                     SheetRow(Icons.Outlined.Workspaces, stringResource(R.string.open_in_space, s.name)) { act { cairn.addTab(c.link, s.id) } }
