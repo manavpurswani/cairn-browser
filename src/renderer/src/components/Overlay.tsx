@@ -173,11 +173,16 @@ function CommandBar() {
                 e.preventDefault();
                 r.run();
               }}
-              className={`flex h-10 cursor-default items-center gap-3 rounded-[10px] px-3 ${i === safeCursor ? "bg-accent text-on-accent" : ""}`}
+              className={`relative flex h-10 cursor-default items-center gap-3 rounded-[10px] px-3 ${i === safeCursor ? "bg-active text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06)]" : "text-ink-2"}`}
             >
-              <span className="grid size-5 shrink-0 place-items-center">{r.icon}</span>
-              <span className="min-w-0 flex-1 truncate">{r.label}</span>
-              {r.hint && <span className={`shrink-0 text-[12px] ${i === safeCursor ? "opacity-80" : "text-ink-3"}`}>{r.hint}</span>}
+              {i === safeCursor && <span aria-hidden className="absolute inset-y-2.5 left-0 w-[3px] rounded-full bg-accent" />}
+              <span className={`grid size-5 shrink-0 place-items-center ${i === safeCursor ? "text-accent" : ""}`}>{r.icon}</span>
+              <span className={`min-w-0 flex-1 truncate ${i === safeCursor ? "text-ink" : "text-ink"}`}>{r.label}</span>
+              {i === safeCursor ? (
+                <kbd className="shrink-0 rounded-[5px] bg-hover px-1.5 py-0.5 font-ui text-[11px] text-ink-2">↵</kbd>
+              ) : (
+                r.hint && r.hint !== results[i - 1]?.hint && <span className="shrink-0 text-[11.5px] text-ink-3">{r.hint}</span>
+              )}
             </li>
           ))}
         </ul>

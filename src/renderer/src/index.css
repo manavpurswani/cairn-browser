@@ -7,16 +7,16 @@
  * that means "act here".
  */
 :root {
-  --stone: #eef0f2;
-  --stone-2: #f8f9fa;
-  --ink: #1a1d21;
+  --stone: #efedea;
+  --stone-2: #fbfaf8;
+  --ink: #1d1b19;
   --tint: #d4573b;
   --accent: #d4573b;
   --r: 10px;
   --row: 32px;
   --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --chrome: color-mix(in oklab, var(--tint) 15%, var(--stone));
-  --chrome-deep: color-mix(in oklab, var(--tint) 24%, var(--stone));
+  --chrome: color-mix(in oklab, var(--tint) 11%, var(--stone));
+  --chrome-deep: color-mix(in oklab, var(--tint) 19%, var(--stone));
   --surface: var(--stone-2);
   --ink-2: color-mix(in oklab, var(--ink) 66%, var(--chrome));
   --ink-3: color-mix(in oklab, var(--ink) 44%, var(--chrome));
@@ -31,11 +31,11 @@
 
 /* Dark comes from the Setup (or the system, through it), set by the app as data-theme. */
 :root[data-theme="dark"] {
-  --stone: #15181c;
-  --stone-2: #1e2228;
-  --ink: #e8eaed;
-  --chrome: color-mix(in oklab, var(--tint) 18%, var(--stone));
-  --chrome-deep: color-mix(in oklab, var(--tint) 28%, var(--stone));
+  --stone: #181716;
+  --stone-2: #22201e;
+  --ink: #edebe8;
+  --chrome: color-mix(in oklab, var(--tint) 8%, var(--stone));
+  --chrome-deep: color-mix(in oklab, var(--tint) 14%, var(--stone));
   --active: color-mix(in oklab, white 11%, transparent);
   --hover: color-mix(in oklab, white 6%, transparent);
   --line: color-mix(in oklab, white 10%, transparent);
@@ -97,6 +97,13 @@ body.overlay {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* Dark favicons (GitHub, Notion, X) vanish on dark chrome; sit them on a light plate. */
+:root[data-theme="dark"] img.favicon {
+  background: rgb(255 255 255 / 0.92);
+  padding: 1px;
+  border-radius: 4px;
 }
 
 .press:active {

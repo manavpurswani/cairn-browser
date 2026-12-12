@@ -415,9 +415,15 @@ function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () =>
                 onSwitch();
                 void act({ type: "switchSpace", id: s.id });
               }}
-              className={`press flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-[7px] text-[12px] ${names ? "px-2.5" : "w-7"} ${active ? "bg-active font-semibold text-ink" : "text-ink-2 hover:bg-hover"}`}
+              className={`press flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "bg-active font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:bg-hover"}`}
             >
-              {s.icon ? <span aria-hidden>{s.icon}</span> : !names && <span aria-hidden className="size-2.5 rounded-full" style={{ background: s.tint }} />}
+              <span
+                aria-hidden
+                className={`grid size-[22px] shrink-0 place-items-center rounded-[6px] text-[12px] font-semibold ${active ? "" : "opacity-75"}`}
+                style={{ background: `color-mix(in srgb, ${s.tint} ${active ? 34 : 22}%, transparent)`, color: `color-mix(in srgb, ${s.tint} 70%, var(--ink))` }}
+              >
+                {s.private ? "·" : s.icon || s.name.slice(0, 1).toUpperCase()}
+              </span>
               {(names || false) && <span className="max-w-24 truncate">{s.name}</span>}
               {!names && <span className="sr-only">{s.name}</span>}
             </button>

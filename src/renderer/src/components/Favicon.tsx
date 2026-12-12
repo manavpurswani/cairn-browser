@@ -12,5 +12,5 @@ export function Favicon({ src, url, size = 16 }: { src?: string; url: string; si
       </span>
     );
   }
-  return <img alt="" src={src} width={size} height={size} draggable={false} className="shrink-0 rounded-[3px] object-contain" onError={() => setFailed(src)} />;
+  return <img alt="" src={src} width={size} height={size} draggable={false} className="favicon shrink-0 rounded-[3px] object-contain" onError={() => setFailed(src)} />;
 }
