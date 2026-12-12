@@ -1270,6 +1270,16 @@
         }
       }
     },
+    "This page can't be cited yet. Try again once it has loaded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página aún no se puede citar. Inténtalo cuando termine de cargar."
+          }
+        }
+      }
+    },
     "Try again": {
       "localizations": {
         "es": {

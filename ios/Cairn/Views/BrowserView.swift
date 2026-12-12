@@ -243,7 +243,10 @@ private struct PageMenu: View {
 
     private func cite(apa: Bool) {
         Task {
-            guard let meta = await session.pageMeta() else { return }
+            guard let meta = await session.pageMeta() else {
+                store.show(String(localized: "This page can't be cited yet. Try again once it has loaded."))
+                return
+            }
             UIPasteboard.general.string = apa ? Cite.apa(meta) : Cite.mla(meta, accessed: .now)
             store.show(apa ? String(localized: "APA citation copied") : String(localized: "MLA citation copied"))
         }

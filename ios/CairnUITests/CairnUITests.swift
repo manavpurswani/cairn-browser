@@ -161,6 +161,7 @@ final class CairnUITests: XCTestCase {
 
     func testCitationIsCopied() throws {
         let server = try launchWithPage("/article")
+        XCTAssertTrue(app.webViews.staticTexts["How cairns are built"].waitForExistence(timeout: 15), "the page has loaded")
         app.buttons["Page actions"].tap()
         app.buttons["Copy Citation"].tap()
         app.buttons["APA"].tap()

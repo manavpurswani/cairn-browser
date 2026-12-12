@@ -108,7 +108,7 @@ browser,spaces,tabs,ad blocker,private,reader,citation,school,arc,tracker,privac
 2. Upload the bundle from `./gradlew :app:bundleRelease` signed with the upload key (`CAIRN_ANDROID_*`). Use Play App Signing.
 3. Add the SHA-1 of **Play's app signing key** (Play Console, App integrity) to the Android OAuth client in Google Cloud too, or Drive sign-in fails for store installs.
 
-**Graphics:** 512 × 512 icon (from `android/app/src/main/res/drawable/ic_launcher_foreground.xml` on its background), a 1024 × 500 feature graphic, and 2 to 8 phone screenshots (the `store-screenshots` workflow makes them).
+**Graphics:** a 512 × 512 icon (the iPhone's full-bleed `ios/Cairn/Assets.xcassets/AppIcon.appiconset/icon-1024.png`, scaled down: `sips -z 512 512 icon-1024.png --out play-icon.png`; Play rounds the corners itself), a 1024 × 500 feature graphic (still to make), and 2 to 8 phone screenshots (the `store-screenshots` workflow makes them).
 
 ## Google Cloud (Drive sync)
 
