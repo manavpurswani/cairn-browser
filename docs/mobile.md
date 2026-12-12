@@ -1,4 +1,4 @@
-# Cairn Browser for iPhone: plan
+# Cairn Browser for iPhone and Android: plan
 
 Status: version 1 built 2026-12-12 in `ios/` (see `ios/README.md`). It reads the Mac's files, with contract tests against the Mac's own code, and has what the Mac has where a phone can do it:
 - spaces you swipe between, with favorites, pinned tabs, folders and phone-only tabs;
@@ -15,6 +15,8 @@ Status: version 1 built 2026-12-12 in `ios/` (see `ios/README.md`). It reads the
 - hardware keyboard shortcuts;
 - Spanish;
 - UI tests in CI.
+
+**Android:** version 1 built 2026-12-12 in `android/` (see `android/README.md`), with the same list, on GeckoView. It reads the computer's files from Google Drive's hidden app-data folder (the desktop's **Sync through Google Drive**, on Mac, Windows and Linux) or from a synced folder the user picks. Its file readers are tested against the same fixtures as the iPhone's, and its UI tests run on an emulator in CI.
 
 Still to decide before the App Store: the name and listing, an iPhone section in the privacy policy, the signing account, and whether to ask Apple for the default-browser entitlement (`com.apple.developer.web-browser`), without which Cairn can't be chosen as the iPhone's default browser.
 
@@ -54,13 +56,13 @@ Rules for the phone:
 - Light and dark from the Setup's theme.
 - Nothing leaves the phone except what any browser sends to the sites you visit and to the filter-list host.
 
-Not in version 1: writing back to iCloud, history sync, split view, extensions, iPad layout, Android.
+Not in version 1: writing back to iCloud, history sync, split view, extensions, iPad layout.
 
 ## Later phases
 
 1. **Two-way:** today's tabs and "send this tab to my Mac", through a third file in the same folder so the Setup and library files keep a single writer per change.
 2. **iPad layout** with a real sidebar.
-3. **Android:** a separate app (Kotlin, GeckoView or WebView). Sync there would go through a hidden app folder in the user's own Google Drive (OAuth, `drive.appdata`), which also needs no Cairn server but requires Google's app verification. The Mac app would need the same option to pair with it.
+3. **Android:** done (see above). Before Google Play: Google's verification of the `drive.appdata` scope, and Play's closed test (12 testers for 14 days) for a new personal developer account.
 
 ## How it's built and tested
 

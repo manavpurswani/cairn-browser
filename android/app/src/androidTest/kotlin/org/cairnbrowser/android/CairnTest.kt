@@ -41,6 +41,14 @@ class CairnTest {
     private var scenario: ActivityScenario<MainActivity>? = null
     private val context: Context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val long = 45_000L
+    private val cairn: Cairn get() = (context.applicationContext as CairnApp).cairn
+
+    /** Reads the app's state on the main thread, where GeckoView insists on being asked. */
+    private fun <T> onMain(read: () -> T): T {
+        var value: Result<T>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { value = runCatching(read) }
+        return value!!.getOrThrow()
+    }
 
     @Before fun start() {
         server = PageServer()
@@ -62,7 +70,7 @@ class CairnTest {
         compose.onNodeWithTag("address").performImeAction()
         compose.waitUntilAtLeastOneExists(hasTestTag("address-shown") and hasText("127.0.0.1"), long)
         // The page's own title arrives once it has loaded.
-        compose.waitUntil(long) { (context.applicationContext as CairnApp).cairn.current?.title == "Trail Notes" }
+        compose.waitUntil(long) { onMain { cairn.current?.title } == "Trail Notes" }
     }
 
     private fun menu(tag: String) {
@@ -128,7 +136,7 @@ class CairnTest {
         compose.onNodeWithContentDescription("Private tab").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Private tabs"), long)
         compose.onNodeWithText("tab on this phone", substring = true).assertDoesNotExist()
-        assertTrue((context.applicationContext as CairnApp).cairn.history.visits.isEmpty())
+        assertTrue(onMain { cairn.history.visits.isEmpty() })
     }
 
     @Test fun visitedPagesAreSuggested() {
@@ -148,9 +156,8 @@ class CairnTest {
         compose.waitUntilAtLeastOneExists(hasText("School"), long)
         compose.onNodeWithText("Personal").assertExists()
         // A site the School space claims opens there, whichever space you typed it in.
-        val cairn = (context.applicationContext as CairnApp).cairn
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { cairn.go("https://canvas.school.example/courses/1") }
-        compose.waitUntil(long) { cairn.currentSpace.id == "space_school" }
+        onMain { cairn.go("https://canvas.school.example/courses/1") }
+        compose.waitUntil(long) { onMain { cairn.currentSpace.id } == "space_school" }
     }
 }
 

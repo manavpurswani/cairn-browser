@@ -24,7 +24,7 @@ Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folde
 - **Link hints** (⌘J) to click links from the keyboard, and **shortcuts you can change** in Settings.
 - **For developers**: JSON opens as a tree, and the command bar finds servers running on localhost.
 - **Text size per space**, a large layout with bigger tabs, and a high-contrast theme.
-- **Sync through iCloud Drive**, off until you turn it on.
+- **Sync through iCloud Drive or Google Drive**, off until you turn it on. The iPhone and Android apps read your spaces from there.
 
 ## Switching from another browser
 
@@ -63,11 +63,12 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 
 ## What Cairn sends
 
-- No account, telemetry, crash reports or sync.
+- No account, telemetry or crash reports, and no sync unless you turn it on.
 - Cairn connects to the sites you visit, and to your search engine when you search.
 - Search suggestions are **off** by default. When you turn them on, what you type goes to your search engine as you type.
 - It downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile.
 - **iCloud sync** is off by default. Turned on, it copies your Setup and spaces to a Cairn folder in your iCloud Drive; history, cookies and today's tabs stay on your Mac.
+- **Google Drive sync** is off by default too. Turned on, you sign in with Google in your browser, and Cairn keeps the same two files in a hidden folder in your Drive that only Cairn can see. It never sees your other files. Turning it off deletes Cairn's sign-in from your computer and tells Google to forget it.
 - When a space is signed in to Google, Cairn asks Google which address that is (the request Chrome makes for its profile menu), to show it next to the space.
 - Twice a day it asks GitHub for the number of the latest Cairn release, so it can tell you when a new one is out. Turn this off with `behavior.checkUpdates` or in Settings.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
@@ -100,9 +101,11 @@ Every shortcut in the menus can be changed in Settings, under Shortcuts.
 
 **macOS:** download `Cairn-mac-arm64.dmg` (Apple silicon, M1 or later) or `Cairn-mac-x64.dmg` (Intel) from Releases and drag Cairn to Applications. Because 0.1 isn't signed yet, the first time you open it, go to System Settings, Privacy & Security, and choose "Open Anyway".
 
-**Windows:** download `Cairn-win-x64.exe` from Releases and run it (64-bit Windows 10 and 11). The installer isn't code-signed yet, so Windows says it protected your PC: click **More info**, then **Run anyway**. To make Cairn your default browser, use the button in Settings; Windows opens its Default apps page with Cairn listed. Sync through iCloud Drive is Mac-only for now.
+**Windows:** download `Cairn-win-x64.exe` from Releases and run it (64-bit Windows 10 and 11). The installer isn't code-signed yet, so Windows says it protected your PC: click **More info**, then **Run anyway**. To make Cairn your default browser, use the button in Settings; Windows opens its Default apps page with Cairn listed. On Windows and Linux, sync through Google Drive to use your spaces on a phone.
 
 **Linux:** download the `.deb` from Releases for Ubuntu and Debian, or the `.AppImage` for other distributions. On Ubuntu 24.04 and later the AppImage won't start, because Ubuntu restricts the user namespaces Chromium's sandbox needs; use the `.deb` there. Don't run Cairn with `--no-sandbox`: it turns off the sandbox that keeps websites away from your computer.
+
+**iPhone and Android:** not in the stores yet. To build them yourself, see [ios/README.md](ios/README.md) and [android/README.md](android/README.md).
 
 **From source (any platform):**
 

@@ -9,7 +9,7 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Cairn. You only do this once.
 4. macOS then asks for your keychain password so Cairn can read the key that encrypts your cookies. Type your Mac login password and choose **Always Allow**. Until Cairn is signed, this happens again after each update.
 
-**Windows:** run `Cairn-win-x64.exe` (64-bit Windows 10 and 11). The installer isn't code-signed yet, so Windows says it protected your PC: click **More info**, then **Run anyway**. Sync through iCloud Drive is Mac-only for now.
+**Windows:** run `Cairn-win-x64.exe` (64-bit Windows 10 and 11). The installer isn't code-signed yet, so Windows says it protected your PC: click **More info**, then **Run anyway**. To take your spaces to a phone, turn on Sync through Google Drive in Settings.
 
 **Linux:** use the `.deb` on Ubuntu and Debian. The `.AppImage` is for other distributions; on Ubuntu 24.04 and later it won't start, because Ubuntu restricts the sandbox it needs. Don't run it with `--no-sandbox`, which turns off the sandbox that keeps websites away from your computer.
 
@@ -26,7 +26,7 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 - Spaces can follow a timetable, and a focus timer shuts the other spaces for 25 or 50 minutes.
 - Copy a citation (APA or MLA), click links from the keyboard (⌘J), and change any shortcut in Settings.
 - JSON opens as a tree; type "localhost" in ⌘T to find your dev servers.
-- Text size per space, a large layout, a high-contrast theme, and optional sync through iCloud Drive.
+- Text size per space, a large layout, a high-contrast theme, and optional sync through iCloud Drive or Google Drive.
 - Reorder spaces by dragging their icons. Swipe two fingers on the sidebar to switch spaces, or on a page to go back and forward.
 - When a newer version is out, the sidebar says so and links to the download. Preview builds can't update themselves yet. You can turn the check off in Settings.
 
@@ -38,6 +38,6 @@ Arc stops working on December 22, 2026. Before then, also export your Arc passwo
 
 ### Not in this preview
 
-Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and code signing on Windows. No account or telemetry: Cairn sends nothing about you.
+Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and code signing on Windows. No account or telemetry: Cairn sends nothing about you. Google Drive sync only uses a hidden folder of its own in your Drive.
 
 Found a problem? Open an issue on this repository.

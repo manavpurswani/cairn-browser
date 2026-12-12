@@ -123,16 +123,20 @@ final class CairnUITests: XCTestCase {
         _ = server
     }
 
+    /// Keyboard shortcuts (⌘F, ⌘+) are buttons with the same names as the menu's, kept off screen: tap the one you can see.
+    private func tapVisible(_ name: String) throws {
+        let matches = app.buttons.matching(identifier: name)
+        XCTAssertTrue(matches.firstMatch.waitForExistence(timeout: 3), "no \(name)")
+        try XCTUnwrap(matches.allElementsBoundByIndex.last(where: \.isHittable), "no visible \(name)").tap()
+    }
+
     func testFindAndTextSize() throws {
         let server = try launchWithPage("/article")
         app.buttons["Page actions"].tap()
-        // The keyboard shortcut (⌘+) is a button with the same name, off screen: tap the menu's.
-        let bigger = app.buttons.matching(identifier: "Bigger Text")
-        XCTAssertTrue(bigger.firstMatch.waitForExistence(timeout: 3))
-        try XCTUnwrap(bigger.allElementsBoundByIndex.last(where: \.isHittable), "no visible Bigger Text").tap()
+        try tapVisible("Bigger Text")
         app.buttons["Page actions"].tap()
         XCTAssertTrue(app.buttons["110%"].waitForExistence(timeout: 3), "one step up from 100%")
-        app.buttons["Find on Page"].tap()
+        try tapVisible("Find on Page")
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5) || app.textFields.firstMatch.waitForExistence(timeout: 1))
         _ = server
     }

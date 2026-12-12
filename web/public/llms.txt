@@ -1,6 +1,6 @@
 # Cairn Browser
 
-> Cairn Browser (Cairn for short) is a free, open-source web browser for Mac (Apple silicon and Intel), Windows (64-bit) and Linux. It has a sidebar with spaces, split view, link previews and ad blocking built in, and everything about how it looks and behaves lives in one readable JSON file on your computer, called the Setup. There is no account and no sync server, and Cairn sends nothing about you.
+> Cairn Browser (Cairn for short) is a free, open-source web browser for Mac (Apple silicon and Intel), Windows (64-bit) and Linux. It has a sidebar with spaces, split view, link previews and ad blocking built in, and everything about how it looks and behaves lives in one readable JSON file on your computer, called the Setup. There is no account and no Cairn server, and Cairn sends nothing about you. Optional sync goes through your own iCloud Drive or Google Drive.
 
 Cairn is in early preview (version 0.1). It is MIT licensed and built on Chromium (through Electron), so sites work as they do in Chrome, including protected video on Spotify and most streaming sites.
 
@@ -12,6 +12,7 @@ Cairn is in early preview (version 0.1). It is MIT licensed and built on Chromiu
 - Ad and tracker blocking before pages load, with a per-site switch next to the address.
 - History kept only on your computer, searchable from the command bar (Cmd+T), and clearable by the hour, the day or all of it.
 - The Setup file: theme, layout, behavior and per-site settings (zoom, styling, ads on or off) as JSON you can read, edit, diff, share or keep in a synced folder. Cairn applies changes the moment you save.
+- Phone apps for iPhone and Android (not in the stores yet) that read your spaces from iCloud Drive or Google Drive, with a separate login per space, ad blocking, reader mode and citations.
 - Importing: bookmarks and history from Chrome, Brave, Edge, Vivaldi, Opera, Firefox and Safari. From Arc, it also imports spaces, pinned tabs and folders. Cairn only reads the other browser's files.
 
 ## Links
