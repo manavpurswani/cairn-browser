@@ -74,6 +74,16 @@ final class CairnUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Plain http:// sites still exist (old blogs, school intranets, router pages); a browser opens them.
+    func testPlainHttpSitesOpen() throws {
+        try launchWithMac()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("http://example.com\n")
+        XCTAssertTrue(app.webViews.staticTexts["Example Domain"].waitForExistence(timeout: 20), "a plain http page loads")
+    }
+
     func testFirstRunOffersTheFolderOrNoMac() {
         app.launch()
         XCTAssertTrue(app.staticTexts["Your Mac's spaces, on your phone"].waitForExistence(timeout: 10))
