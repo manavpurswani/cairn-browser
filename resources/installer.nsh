@@ -16,7 +16,8 @@
   WriteRegStr HKCU "Software\Classes\CairnURL" "" "Cairn web address"
   WriteRegStr HKCU "Software\Classes\CairnURL" "URL Protocol" ""
   WriteRegStr HKCU "Software\Classes\CairnURL\DefaultIcon" "" "$INSTDIR\Cairn.exe,0"
-  WriteRegStr HKCU "Software\Classes\CairnURL\shell\open\command" "" '"$INSTDIR\Cairn.exe" "%1"'
+  ; "--" ends Chromium's switches, so a crafted link can never be read as a command-line flag.
+  WriteRegStr HKCU "Software\Classes\CairnURL\shell\open\command" "" '"$INSTDIR\Cairn.exe" -- "%1"'
   ; Tell Explorer the associations changed.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 !macroend
