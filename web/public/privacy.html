@@ -46,11 +46,13 @@
     <p>Each of these services handles requests under its own privacy policy. Cairn sends no telemetry, usage statistics or crash reports to anyone.</p>
 
     <h2>On your phone</h2>
-    <p>Cairn for iPhone and Android reads the files your computer syncs, from iCloud Drive, Google Drive or a folder you choose, and never writes them. The tabs you open on the phone, its history and its site data stay on the phone. Neither app sends telemetry, usage statistics or crash reports.</p>
+    <p>The iPhone app reads the files your computer syncs to iCloud Drive, or to a folder you choose. The Android app reads them from Google Drive, or from a folder you choose. Neither writes them. The tabs you open on the phone, its history and its site data stay on the phone. Neither app sends telemetry, usage statistics or crash reports.</p>
     <ul>
-      <li>On Android, pages run on Mozilla's GeckoView. Ads and trackers are blocked with Ghostery's engine and lists, as on the computer, and the list download carries nothing about your browsing.</li>
-      <li>Google Drive on Android uses Google Play services to sign in, and covers only Cairn's hidden app folder. Android's own backups leave Cairn's data out.</li>
       <li>Search suggestions on the phone follow your Setup: off unless you turned them on.</li>
+      <li>On iPhone, pages run on Apple's WebKit. Ads and trackers are blocked with the EasyList and EasyPrivacy lists, which the app downloads from easylist.to once a week. The request carries nothing about your browsing. WebKit's fraudulent-website warning is on, as in Safari: it checks addresses against Google Safe Browsing through Apple, which sends only a short hash prefix of an address, never the address itself.</li>
+      <li>On Android, pages run on Mozilla's GeckoView, the engine of Firefox for Android. Ads and trackers are blocked with Ghostery's engine and lists, as on the computer. Like Firefox, GeckoView keeps its own security lists up to date from Mozilla's servers (its tracking protection lists and certificate revocation lists), and checks pages against Google Safe Browsing to warn you about dangerous sites, which sends only a short hash prefix of an address, never the address itself.</li>
+      <li>Google Drive on Android uses Google Play services to sign in, and covers only Cairn's hidden app folder. Android's own backups leave Cairn's data out.</li>
+      <li>When a page asks for your camera, microphone or location, the phone asks you first. What you allow goes to that site, not to Cairn.</li>
     </ul>
 
     <h2>Deleting everything</h2>

@@ -67,6 +67,41 @@ function richLibrary(): Library {
   };
 }
 
+/** The library the store screenshots show (ios/CairnUITests, android/app/src/androidTest): real, public pages. */
+function storeLibrary(): Library {
+  const tab = (id: string, url: string, title: string, extra: object = {}) => ({ id, kind: "tab" as const, url, title, lastActive: "2026-12-01T10:00:00.000Z", ...extra });
+  return {
+    version: LIBRARY_VERSION,
+    activeSpaceId: "space_personal",
+    favorites: ["fav_wiki", "fav_map", "fav_books"],
+    archive: [],
+    accounts: [
+      { id: "main", name: "Personal", partition: "persist:cairn", email: "alex@example.com" },
+      { id: "acct_school", name: "School", partition: "persist:cairn-account-school", email: "alex@example.edu" },
+    ],
+    spaces: [
+      { id: "space_personal", name: "Personal", icon: "🏔️", tint: "#d4573b", pinned: ["pin_cairn", "folder_trip"], today: [] },
+      { id: "space_school", name: "School", icon: "📚", tint: "#2f6fdf", pinned: ["pin_photo", "pin_cell", "folder_essay"], today: [], account: "acct_school", routes: ["openlibrary.org"] },
+      { id: "space_reading", name: "Reading", icon: "📖", tint: "#3aa676", pinned: ["pin_gutenberg", "pin_featured"], today: [] },
+    ],
+    items: {
+      fav_wiki: tab("fav_wiki", "https://en.wikipedia.org/", "Wikipedia"),
+      fav_map: tab("fav_map", "https://www.openstreetmap.org/", "OpenStreetMap"),
+      fav_books: tab("fav_books", "https://openlibrary.org/", "Open Library"),
+      pin_cairn: tab("pin_cairn", "https://en.wikipedia.org/wiki/Cairn", "Cairn - Wikipedia", { rename: "Cairn" }),
+      folder_trip: { id: "folder_trip", kind: "folder", name: "Lake District trip", children: ["trip_1", "trip_2"], open: true },
+      trip_1: tab("trip_1", "https://en.wikipedia.org/wiki/Scafell_Pike", "Scafell Pike - Wikipedia", { rename: "Scafell Pike" }),
+      trip_2: tab("trip_2", "https://www.openstreetmap.org/#map=12/54.4542/-3.2116", "OpenStreetMap", { rename: "Route map" }),
+      pin_photo: tab("pin_photo", "https://en.wikipedia.org/wiki/Photosynthesis", "Photosynthesis - Wikipedia", { rename: "Photosynthesis" }),
+      pin_cell: tab("pin_cell", "https://en.wikipedia.org/wiki/Cell_(biology)", "Cell (biology) - Wikipedia", { rename: "Cells" }),
+      folder_essay: { id: "folder_essay", kind: "folder", name: "Essay sources", children: ["essay_1"], open: true },
+      essay_1: tab("essay_1", "https://openlibrary.org/works/OL45804W", "Open Library", { rename: "On the Origin of Species" }),
+      pin_gutenberg: tab("pin_gutenberg", "https://www.gutenberg.org/", "Project Gutenberg"),
+      pin_featured: tab("pin_featured", "https://en.wikipedia.org/wiki/Wikipedia:Featured_articles", "Featured articles", { rename: "Featured articles" }),
+    },
+  };
+}
+
 /** What a hand-edited or older library.json can look like; readLibrary decides what survives. */
 const MESSY_LIBRARY = {
   version: LIBRARY_VERSION,
@@ -174,6 +209,10 @@ const INPUTS = [
 describe("iPhone contract fixtures", () => {
   it("library.json as the Mac writes it to iCloud", () => {
     fixture("library.json", JSON.stringify(syncedView(readLibrary(richLibrary())), null, 1));
+  });
+
+  it("the library the store screenshots use", () => {
+    fixture("library-store.json", JSON.stringify(syncedView(readLibrary(storeLibrary())), null, 1));
   });
 
   it("a messy library.json and what readLibrary keeps of it", () => {

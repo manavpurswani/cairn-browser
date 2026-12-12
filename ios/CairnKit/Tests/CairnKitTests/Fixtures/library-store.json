@@ -1,0 +1,169 @@
+{
+ "version": 1,
+ "spaces": [
+  {
+   "id": "space_personal",
+   "name": "Personal",
+   "icon": "🏔️",
+   "tint": "#d4573b",
+   "pinned": [
+    "pin_cairn",
+    "folder_trip"
+   ],
+   "today": []
+  },
+  {
+   "id": "space_school",
+   "name": "School",
+   "icon": "📚",
+   "tint": "#2f6fdf",
+   "pinned": [
+    "pin_photo",
+    "pin_cell",
+    "folder_essay"
+   ],
+   "today": [],
+   "account": "acct_school",
+   "routes": [
+    "openlibrary.org"
+   ]
+  },
+  {
+   "id": "space_reading",
+   "name": "Reading",
+   "icon": "📖",
+   "tint": "#3aa676",
+   "pinned": [
+    "pin_gutenberg",
+    "pin_featured"
+   ],
+   "today": []
+  }
+ ],
+ "activeSpaceId": "space_personal",
+ "favorites": [
+  "fav_wiki",
+  "fav_map",
+  "fav_books"
+ ],
+ "items": {
+  "fav_wiki": {
+   "id": "fav_wiki",
+   "kind": "tab",
+   "url": "https://en.wikipedia.org/",
+   "title": "Wikipedia",
+   "lastActive": ""
+  },
+  "fav_map": {
+   "id": "fav_map",
+   "kind": "tab",
+   "url": "https://www.openstreetmap.org/",
+   "title": "OpenStreetMap",
+   "lastActive": ""
+  },
+  "fav_books": {
+   "id": "fav_books",
+   "kind": "tab",
+   "url": "https://openlibrary.org/",
+   "title": "Open Library",
+   "lastActive": ""
+  },
+  "pin_cairn": {
+   "id": "pin_cairn",
+   "kind": "tab",
+   "url": "https://en.wikipedia.org/wiki/Cairn",
+   "title": "Cairn - Wikipedia",
+   "lastActive": "",
+   "rename": "Cairn"
+  },
+  "folder_trip": {
+   "id": "folder_trip",
+   "kind": "folder",
+   "name": "Lake District trip",
+   "children": [
+    "trip_1",
+    "trip_2"
+   ],
+   "open": true
+  },
+  "trip_1": {
+   "id": "trip_1",
+   "kind": "tab",
+   "url": "https://en.wikipedia.org/wiki/Scafell_Pike",
+   "title": "Scafell Pike - Wikipedia",
+   "lastActive": "",
+   "rename": "Scafell Pike"
+  },
+  "trip_2": {
+   "id": "trip_2",
+   "kind": "tab",
+   "url": "https://www.openstreetmap.org/#map=12/54.4542/-3.2116",
+   "title": "OpenStreetMap",
+   "lastActive": "",
+   "rename": "Route map"
+  },
+  "pin_photo": {
+   "id": "pin_photo",
+   "kind": "tab",
+   "url": "https://en.wikipedia.org/wiki/Photosynthesis",
+   "title": "Photosynthesis - Wikipedia",
+   "lastActive": "",
+   "rename": "Photosynthesis"
+  },
+  "pin_cell": {
+   "id": "pin_cell",
+   "kind": "tab",
+   "url": "https://en.wikipedia.org/wiki/Cell_(biology)",
+   "title": "Cell (biology) - Wikipedia",
+   "lastActive": "",
+   "rename": "Cells"
+  },
+  "folder_essay": {
+   "id": "folder_essay",
+   "kind": "folder",
+   "name": "Essay sources",
+   "children": [
+    "essay_1"
+   ],
+   "open": true
+  },
+  "essay_1": {
+   "id": "essay_1",
+   "kind": "tab",
+   "url": "https://openlibrary.org/works/OL45804W",
+   "title": "Open Library",
+   "lastActive": "",
+   "rename": "On the Origin of Species"
+  },
+  "pin_gutenberg": {
+   "id": "pin_gutenberg",
+   "kind": "tab",
+   "url": "https://www.gutenberg.org/",
+   "title": "Project Gutenberg",
+   "lastActive": ""
+  },
+  "pin_featured": {
+   "id": "pin_featured",
+   "kind": "tab",
+   "url": "https://en.wikipedia.org/wiki/Wikipedia:Featured_articles",
+   "title": "Featured articles",
+   "lastActive": "",
+   "rename": "Featured articles"
+  }
+ },
+ "archive": [],
+ "accounts": [
+  {
+   "id": "main",
+   "name": "Personal",
+   "partition": "persist:cairn",
+   "email": "alex@example.com"
+  },
+  {
+   "id": "acct_school",
+   "name": "School",
+   "partition": "persist:cairn-account-school",
+   "email": "alex@example.edu"
+  }
+ ]
+}

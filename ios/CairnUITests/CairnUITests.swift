@@ -28,6 +28,51 @@ final class CairnUITests: XCTestCase {
         app.launch()
     }
 
+    /// The App Store screenshots, from the store-screenshots workflow only (it sets
+    /// TEST_RUNNER_CAIRN_STORE_SCREENSHOTS=1). Real public pages, a demo library from the Mac's code.
+    func testStoreScreenshots() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["CAIRN_STORE_SCREENSHOTS"] == "1", "only for the store-screenshots workflow")
+        let fixtures = try XCTUnwrap(Bundle(for: CairnUITests.self).url(forResource: "Fixtures", withExtension: nil))
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Cairn-store", isDirectory: true)
+        try? FileManager.default.removeItem(at: dir)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("library-store.json"), to: dir.appendingPathComponent("library.json"))
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("setup-classic.json"), to: dir.appendingPathComponent("setup.json"))
+        app.launchArguments += ["-CairnDemoFolder", dir.path]
+        app.launch()
+
+        let cairn = app.staticTexts["Cairn"].firstMatch
+        XCTAssertTrue(cairn.waitForExistence(timeout: 15))
+        sleep(3)
+        shot("1-spaces")
+
+        cairn.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'wikipedia.org'")).firstMatch.waitForExistence(timeout: 20))
+        sleep(5)
+        shot("2-page")
+
+        app.buttons["Page actions"].tap()
+        sleep(1)
+        shot("3-menu")
+        app.buttons["Reader"].tap()
+        sleep(3)
+        shot("4-reader")
+        app.buttons["Done"].firstMatch.tap()
+
+        app.buttons["Back to Personal"].tap()
+        XCTAssertTrue(app.buttons["School"].waitForExistence(timeout: 5))
+        app.buttons["School"].tap()
+        sleep(2)
+        shot("5-school")
+    }
+
+    private func shot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testFirstRunOffersTheFolderOrNoMac() {
         app.launch()
         XCTAssertTrue(app.staticTexts["Your Mac's spaces, on your phone"].waitForExistence(timeout: 10))
