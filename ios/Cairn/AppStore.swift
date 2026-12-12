@@ -155,8 +155,12 @@ final class AppStore {
         await refresh()
         archiveStale()
         checkSchedule()
-        // Cheap when the rules are compiled and fresh: it only refetches when they're a week old or never worked.
-        if setup.blockAds || blocker.state != .off { await blocker.apply(enabled: setup.blockAds) }
+        // Cheap when the rules are compiled and fresh: it only refetches when they're a week old or
+        // never worked. Not awaited: a first download mustn't hold up the spaces or a page.
+        if setup.blockAds || blocker.state != .off {
+            let enabled = setup.blockAds
+            Task { await blocker.apply(enabled: enabled) }
+        }
     }
 
     /// Reads the Mac's files again. Keeps showing the last good copy if they can't be read.

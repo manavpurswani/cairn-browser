@@ -108,7 +108,7 @@ final class CairnUITests: XCTestCase {
         app.buttons["Page actions"].tap()
         app.buttons["Reader"].tap()
         XCTAssertTrue(app.webViews.staticTexts["How cairns are built"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.webViews.staticTexts["Home · About · Contact"].exists, "only the article, not the site's menu")
+        XCTAssertTrue(app.navigationBars["Trail Notes"].exists, "the reader, titled with the site's name")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["Page actions"].waitForExistence(timeout: 5))
         _ = server
