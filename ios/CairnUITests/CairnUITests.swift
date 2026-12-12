@@ -126,7 +126,10 @@ final class CairnUITests: XCTestCase {
     func testFindAndTextSize() throws {
         let server = try launchWithPage("/article")
         app.buttons["Page actions"].tap()
-        app.buttons["Bigger Text"].tap()
+        // The keyboard shortcut (⌘+) is a button with the same name, off screen: tap the menu's.
+        let bigger = app.buttons.matching(identifier: "Bigger Text")
+        XCTAssertTrue(bigger.firstMatch.waitForExistence(timeout: 3))
+        try XCTUnwrap(bigger.allElementsBoundByIndex.last(where: \.isHittable), "no visible Bigger Text").tap()
         app.buttons["Page actions"].tap()
         XCTAssertTrue(app.buttons["110%"].waitForExistence(timeout: 3), "one step up from 100%")
         app.buttons["Find on Page"].tap()
