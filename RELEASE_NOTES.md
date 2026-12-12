@@ -2,9 +2,9 @@ Cairn is a calm, local-only browser. Its whole shape (layout, behaviour, theme) 
 
 ### Install
 
-**macOS (Apple Silicon)**
+**macOS**
 
-1. Download `Cairn-mac-arm64.dmg` below and drag Cairn to Applications.
+1. Download `Cairn-mac-arm64.dmg` for a Mac with Apple silicon (M1 or later), or `Cairn-mac-x64.dmg` for an Intel Mac. Apple menu → About This Mac shows which one you have: a "Chip" line means Apple silicon, a "Processor" line means Intel. Open it and drag Cairn to Applications.
 2. Open it. macOS will say it can't verify the developer, because this preview isn't signed with an Apple Developer ID yet.
 3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Cairn. You only do this once.
 4. macOS then asks for your keychain password so Cairn can read the key that encrypts your cookies. Type your Mac login password and choose **Always Allow**. Until Cairn is signed, this happens again after each update.
@@ -36,6 +36,6 @@ Arc stops working on December 22, 2026. Before then, also export your Arc passwo
 
 ### Not in this preview
 
-Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), Intel Macs and Windows. No account or telemetry: Cairn sends nothing about you.
+Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and Windows. No account or telemetry: Cairn sends nothing about you.
 
 Found a problem? Open an issue on this repository.

@@ -21,28 +21,59 @@ function platform(): "mac" | "linux" | "windows" | "mobile" | "other" {
   return "other";
 }
 
+/**
+ * Apple silicon or Intel. Chrome and Edge say so outright; Safari and Firefox only hint at it
+ * through the graphics chip's name, and often hide even that. Unknown means Apple silicon
+ * (every new Mac since 2023), with the Intel download one link away.
+ */
+async function macChip(): Promise<"arm" | "intel" | "unknown"> {
+  type UAData = { getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string }> };
+  try {
+    const ua = (navigator as Navigator & { userAgentData?: UAData }).userAgentData;
+    const { architecture } = (await ua?.getHighEntropyValues?.(["architecture"])) ?? {};
+    if (architecture === "arm") return "arm";
+    if (architecture === "x86") return "intel";
+  } catch {
+    // Not offered: fall through to the graphics chip.
+  }
+  try {
+    const gl = document.createElement("canvas").getContext("webgl");
+    const info = gl?.getExtension("WEBGL_debug_renderer_info");
+    const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    if (/apple m\d/i.test(name)) return "arm";
+    if (/intel|radeon|amd|nvidia/i.test(name)) return "intel";
+  } catch {
+    // No WebGL: unknown.
+  }
+  return "unknown";
+}
+
 /** The right download for this computer, from the latest GitHub release. */
 function useDownload(): Dl {
   const [dl, setDl] = useState<Dl>({ label: "Download", href: `${GITHUB}/releases`, note: "Free and open source, for Mac and Linux.", others: [] });
   useEffect(() => {
     const os = platform();
-    fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null)
-      .then((rel: { tag_name: string; html_url: string; assets: { name: string; browser_download_url: string }[] } | null) => {
+    Promise.all([
+      fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      os === "mac" ? macChip() : Promise.resolve("unknown" as const),
+    ]).then(([rel, chip]: [{ tag_name: string; html_url: string; assets: { name: string; browser_download_url: string }[] } | null, "arm" | "intel" | "unknown"]) => {
         if (!rel) {
           setDl({ label: "Coming soon", href: `${GITHUB}/releases`, note: "The first public release is on its way. Watch the repository on GitHub to hear when it's out.", others: [] });
           return;
         }
         const find = (re: RegExp) => rel.assets.find((a) => re.test(a.name))?.browser_download_url;
-        const mac = find(/\.dmg$/i), deb = find(/\.deb$/i), appimage = find(/\.AppImage$/i);
+        const arm = find(/arm64\.dmg$/i) ?? find(/\.dmg$/i), intel = find(/x64\.dmg$/i), deb = find(/\.deb$/i), appimage = find(/\.AppImage$/i);
+        const mac = chip === "intel" && intel ? intel : arm;
         const v = rel.tag_name.replace(/^v/, "");
         const all = [
-          { label: "Mac (.dmg)", href: mac },
+          { label: "Mac with Apple silicon (.dmg)", href: arm },
+          { label: "Mac with Intel (.dmg)", href: intel },
           { label: "Linux (.deb)", href: deb },
           { label: "Linux (AppImage)", href: appimage },
         ].filter((x): x is { label: string; href: string } => Boolean(x.href));
-        if (os === "mac" && mac) setDl({ label: "Download for Mac", href: mac, note: `Version ${v}, for Macs with Apple silicon (M1 or later).`, others: all.filter((x) => x.href !== mac) });
+        if (os === "mac" && mac) setDl({ label: "Download for Mac", href: mac, note: mac === intel ? `Version ${v}, for Macs with an Intel processor.` : `Version ${v}, for Macs with Apple silicon (M1 or later).`, others: all.filter((x) => x.href !== mac) });
         else if (os === "linux" && deb) setDl({ label: "Download for Linux", href: deb, note: `Version ${v}, for 64-bit Linux.`, others: all.filter((x) => x.href !== deb) });
         else setDl({ label: "All downloads", href: rel.html_url, note: os === "windows" ? `Version ${v} is for Mac and Linux. Windows comes later.` : `Version ${v}, for Mac and Linux computers.`, others: all });
       });

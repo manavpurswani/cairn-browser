@@ -4,7 +4,7 @@ Cairn is a free, open-source web browser for Mac and Linux, with spaces, split v
 
 Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folders, and today's tabs that tidy themselves into an archive. All of it is described by a **Setup**: one JSON file you can read, edit, diff, share, fork, or keep in a synced folder. There's no account and no sync server, and Cairn sends nothing about you.
 
-> **Status: 0.1, an early preview.** macOS on Apple Silicon first, with Linux builds (AppImage and .deb). It isn't signed yet, so macOS will warn you the first time you open it (see [Install](#install)).
+> **Status: 0.1, an early preview.** macOS (Apple silicon and Intel) first, with Linux builds (AppImage and .deb). It isn't signed yet, so macOS will warn you the first time you open it (see [Install](#install)).
 
 ## What's in it
 
@@ -98,7 +98,7 @@ Every shortcut in the menus can be changed in Settings, under Shortcuts.
 
 ## Install
 
-**macOS (Apple Silicon):** download the `.dmg` from Releases and drag Cairn to Applications. Because 0.1 isn't signed yet, the first time you open it, go to System Settings, Privacy & Security, and choose "Open Anyway".
+**macOS:** download `Cairn-mac-arm64.dmg` (Apple silicon, M1 or later) or `Cairn-mac-x64.dmg` (Intel) from Releases and drag Cairn to Applications. Because 0.1 isn't signed yet, the first time you open it, go to System Settings, Privacy & Security, and choose "Open Anyway".
 
 **Linux:** download the `.deb` from Releases for Ubuntu and Debian, or the `.AppImage` for other distributions. On Ubuntu 24.04 and later the AppImage won't start, because Ubuntu restricts the user namespaces Chromium's sandbox needs; use the `.deb` there. Don't run Cairn with `--no-sandbox`: it turns off the sandbox that keeps websites away from your computer.
 
@@ -128,7 +128,7 @@ Web pages run sandboxed, context-isolated, in their own session, with no access 
 - **Passwords.** Use a password manager for now; browser extensions for them are being tested.
 - **Passkeys**, until Cairn is signed. When Google asks for a passkey, choose "Try another way".
 - **Signed releases.** Until Cairn is signed with an Apple Developer ID, macOS asks for your keychain password after each update; type it and choose Always Allow.
-- **Intel Macs and Windows.**
+- **Windows.**
 
 ## License
 

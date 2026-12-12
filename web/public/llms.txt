@@ -1,6 +1,6 @@
 # Cairn
 
-> Cairn is a free, open-source web browser for Mac (Apple Silicon) and Linux. It has a sidebar with spaces, split view, link previews and ad blocking built in, and everything about how it looks and behaves lives in one readable JSON file on your computer, called the Setup. There is no account and no sync server, and Cairn sends nothing about you.
+> Cairn is a free, open-source web browser for Mac (Apple silicon and Intel) and Linux. It has a sidebar with spaces, split view, link previews and ad blocking built in, and everything about how it looks and behaves lives in one readable JSON file on your computer, called the Setup. There is no account and no sync server, and Cairn sends nothing about you.
 
 Cairn is in early preview (version 0.1). It is MIT licensed and built on Chromium (through Electron), so sites work as they do in Chrome, including protected video on Spotify and most streaming sites.
 
