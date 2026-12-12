@@ -60,12 +60,14 @@ export class AdBlock {
   ) {
     this.addSession(session);
     // The preload's questions. Both answer nothing while blocking is off for that page's session.
+    // Pages can call these too (the preload runs in their process), so take only sane sizes.
     ipcMain.on("cairn:adblock:start", (e, url: unknown) => {
-      e.returnValue = typeof url === "string" ? this.cosmetics(e.sender, url, undefined) : null;
+      e.returnValue = typeof url === "string" && url.length <= MAX_TEXT ? this.cosmetics(e.sender, url, undefined) : null;
     });
-    ipcMain.handle("cairn:adblock:update", (e, url: unknown, features: unknown) =>
-      typeof url === "string" && isFeatures(features) ? (this.cosmetics(e.sender, url, features)?.styles ?? "") : "",
-    );
+    ipcMain.handle("cairn:adblock:update", (e, url: unknown, features: unknown) => {
+      const f = readFeatures(features);
+      return typeof url === "string" && url.length <= MAX_TEXT && f ? (this.cosmetics(e.sender, url, f)?.styles ?? "") : "";
+    });
   }
 
   /** Spaces with separate logins have their own session and get the same blocking. */
@@ -162,8 +164,20 @@ export class AdBlock {
   }
 }
 
-function isFeatures(x: unknown): x is DomFeatures {
-  if (typeof x !== "object" || x === null) return false;
+const MAX_TEXT = 2048;
+const MAX_FEATURES = 5000;
+
+/**
+ * The class names, links and ids a page reported, checked and capped: a hostile page could send
+ * millions of them, or huge strings, to slow the whole browser down.
+ */
+export function readFeatures(x: unknown): DomFeatures | null {
+  if (typeof x !== "object" || x === null) return null;
   const f = x as Record<string, unknown>;
-  return ["classes", "hrefs", "ids"].every((k) => Array.isArray(f[k]) && (f[k] as unknown[]).every((v) => typeof v === "string"));
+  const list = (v: unknown): string[] | null =>
+    Array.isArray(v) ? v.slice(0, MAX_FEATURES).filter((s): s is string => typeof s === "string" && s.length <= MAX_TEXT) : null;
+  const classes = list(f.classes);
+  const hrefs = list(f.hrefs);
+  const ids = list(f.ids);
+  return classes && hrefs && ids ? { classes, hrefs, ids } : null;
 }
