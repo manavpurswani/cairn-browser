@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- Google Play's feature graphic, 1024 x 500. Rendered by scripts/store-graphics.mjs.
+     The phones show real screenshots from the store-screenshots workflow. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Bricolage"; src: url("../../web/public/fonts/bricolage.woff2") format("woff2"); font-weight: 200 800; }
+  :root {
+    --bg: #15181c; --surface: #1c2025; --ink: #eef0f2; --accent: #d4573b;
+    --mark: color-mix(in srgb, var(--accent) 38%, var(--bg));
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1024px; height: 500px; overflow: hidden; background: var(--bg); }
+  body { position: relative; color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+
+  .copy { position: absolute; left: 72px; top: 92px; width: 480px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 48px; height: 48px; border-radius: 12px; }
+  .brand span { font-family: "Bricolage", sans-serif; font-weight: 600; font-size: 27px; letter-spacing: -0.01em; }
+  h1 { margin-top: 38px; font-family: "Bricolage", sans-serif; font-weight: 700; font-size: 62px; line-height: 1.02; letter-spacing: -0.025em; }
+  .swipe { position: relative; white-space: nowrap; isolation: isolate; }
+  .swipe svg { position: absolute; left: -2%; bottom: 0.02em; width: 104%; height: 0.5em; z-index: -1; }
+  p { margin-top: 26px; font-size: 22px; line-height: 1.4; color: color-mix(in srgb, var(--ink) 72%, var(--bg)); }
+
+  .phone { position: absolute; width: 224px; padding: 7px; border-radius: 34px; background: #0b0d10;
+           box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent), 0 24px 48px rgb(0 0 0 / 0.45); }
+  .phone img { display: block; width: 100%; border-radius: 27px; }
+  .back { left: 596px; top: 58px; }
+  .front { left: 760px; top: 112px; }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="brand"><img src="../../web/public/img/icon-512.png" alt=""><span>Cairn Browser</span></div>
+    <h1>Your spaces,<br><span class="swipe">on your phone<svg viewBox="0 0 300 26" preserveAspectRatio="none" aria-hidden="true"><path d="M3 15 C 60 7, 140 6, 297 10 L 296 21 C 190 18, 90 20, 5 23 Z" fill="var(--mark)"/></svg></span>.</h1>
+    <p>A login for each space. Ads and trackers blocked.</p>
+  </div>
+  <div class="phone back"><img src="android-spaces.png" alt="Cairn's Personal space with favorites and pinned tabs"></div>
+  <div class="phone front"><img src="android-page.png" alt="A Wikipedia article open in Cairn"></div>
+</body>
+</html>
