@@ -7,6 +7,7 @@
  * preload and no IPC: they're sandboxed, context-isolated and in their own
  * session, so a page can't reach the browser's internals.
  */
+import { iconIsDark } from "./icon-tone";
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
 import { join } from "node:path";
@@ -116,6 +117,9 @@ export class Cairn {
    */
   private pipAt = new Map<number, number>();
   private switchCause: AppState["switchCause"];
+  /** Favicons checked this run, and whether each is dark all over (dark chrome flips those light). */
+  private iconTone = new Map<string, boolean>();
+  private darkIcons: string[] = [];
 
   private setup: Setup;
   private problems: SetupProblem[];
@@ -207,6 +211,7 @@ export class Cairn {
       if (wc === this.activeContents()) void this.slideAway(wc, dir === -1 ? 1 : -1, navigate, wc);
       else navigate();
     });
+    this.checkIcons();
     // Experimental: development builds only, so nothing outside Cairn can switch it on in a shipped copy.
     if (!app.isPackaged && process.env.CAIRN_EXTENSIONS === "1") this.enableExtensions();
     this.loadSurface(this.win.webContents, "chrome");
@@ -448,6 +453,7 @@ export class Cairn {
     return {
       platform: process.platform,
       switchCause: this.switchCause,
+      darkIcons: this.darkIcons,
       dark: nativeTheme.shouldUseDarkColors,
       setup: this.setup,
       setupPath: this.paths.setup,
@@ -503,7 +509,24 @@ export class Cairn {
     });
   }
 
+  /** Checks each favicon once, in the background; dark ones are announced in state. */
+  private checkIcon(url: string | undefined): void {
+    if (!url || this.iconTone.has(url) || this.iconTone.size > 2000) return;
+    this.iconTone.set(url, false);
+    void iconIsDark(url).then((dark) => {
+      if (!dark) return;
+      this.iconTone.set(url, true);
+      this.darkIcons = [...this.darkIcons, url];
+      this.emit();
+    });
+  }
+
+  private checkIcons(): void {
+    for (const item of Object.values(this.library.items)) if ("favicon" in item) this.checkIcon(item.favicon);
+  }
+
   private saveLibrary(): void {
+    this.checkIcons();
     if (this.cloud) {
       if (this.cloudTimer) clearTimeout(this.cloudTimer);
       this.cloudTimer = setTimeout(() => this.pushCloud(), 1500);
@@ -884,6 +907,7 @@ export class Cairn {
     });
     wc.on("page-favicon-updated", (_e, favicons) => {
       const favicon = favicons.find((f) => /^https:/.test(f)) ?? favicons[0];
+      this.checkIcon(favicon);
       update({ favicon });
       const item = this.tab(id);
       if (item && favicon && item.favicon !== favicon) {

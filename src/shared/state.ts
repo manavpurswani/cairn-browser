@@ -80,6 +80,8 @@ export interface AppState {
   platform: NodeJS.Platform;
   /** How the last space switch happened: the sidebar animates pointer and swipe switches, never keyboard ones. */
   switchCause?: { space: string; by: "pointer" | "swipe"; at: number };
+  /** Favicon URLs that are dark all over; on dark chrome they are flipped light so they stay visible. */
+  darkIcons: string[];
   /** Resolved light or dark, from the Setup and the system. */
   dark: boolean;
   setup: Setup;

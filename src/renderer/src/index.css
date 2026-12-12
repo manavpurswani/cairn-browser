@@ -113,11 +113,10 @@ body.overlay {
   outline-offset: 1px;
 }
 
-/* Dark favicons (GitHub, Notion, X) vanish on dark chrome; sit them on a light plate. */
-:root[data-theme="dark"] img.favicon {
-  background: rgb(255 255 255 / 0.92);
-  padding: 1px;
-  border-radius: 4px;
+/* Icons that are dark all over (main checks each one) would vanish on dark chrome. Flip their
+   lightness and keep their hue, so GitHub's black cat turns white instead of sitting on a box. */
+:root[data-theme="dark"] img.favicon-dark {
+  filter: invert(1) hue-rotate(180deg);
 }
 
 .press:active {

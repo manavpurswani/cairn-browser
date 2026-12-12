@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { siteName } from "../use-cairn";
+import { siteName, useApp } from "../use-cairn";
 
 /** The site's icon, or its first letter on the space's tint when it has none (or it fails to load). */
 export function Favicon({ src, url, size = 16 }: { src?: string; url: string; size?: number }) {
   const [failed, setFailed] = useState<string | null>(null);
+  const flip = useApp().darkIcons.includes(src ?? "");
   const letter = (siteName(url)[0] ?? "·").toUpperCase();
   if (!src || failed === src) {
     return (
@@ -12,5 +13,5 @@ export function Favicon({ src, url, size = 16 }: { src?: string; url: string; si
       </span>
     );
   }
-  return <img alt="" src={src} width={size} height={size} draggable={false} className="favicon shrink-0 rounded-[3px] object-contain" onError={() => setFailed(src)} />;
+  return <img alt="" src={src} width={size} height={size} draggable={false} className={`${flip ? "favicon-dark " : ""}shrink-0 rounded-[3px] object-contain`} onError={() => setFailed(src)} />;
 }
