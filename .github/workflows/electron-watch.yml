@@ -1,10 +1,10 @@
 name: electron-watch
 # Cairn's Chromium comes from castLabs' Electron builds, which Dependabot can't follow (it's a
-# git dependency). Once a week, compare the version in package.json with castLabs' latest stable
+# git dependency). Every day, compare the version in package.json with castLabs' latest stable
 # release, and open an issue when a newer one is out, since those carry Chromium security fixes.
 on:
   schedule:
-    - cron: '17 6 * * 1'
+    - cron: '17 6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
