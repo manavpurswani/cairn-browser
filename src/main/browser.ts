@@ -23,7 +23,7 @@ import type { Setup, SetupProblem } from "../shared/setup";
 import { pickLang, translate } from "../shared/i18n";
 import type { Lang, MessageKey } from "../shared/i18n";
 import type { Action, ActionResult, AppState, DownloadInfo, LiveTab, Overlay, Prefs } from "../shared/state";
-import { uniqueName } from "./downloads";
+import { markDownloaded, uniqueName } from "./downloads";
 import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
 import { AdBlock } from "./adblock";
@@ -1676,12 +1676,9 @@ export class Cairn {
         entry.received = item.getReceivedBytes();
         entry.state = state;
         this.emit();
-        if (state === "completed" && process.platform === "darwin") {
-          // Mark it as downloaded from the internet, as Safari and Chrome do, so macOS checks it on first open.
-          const stamp = Math.floor(Date.now() / 1000).toString(16);
-          execFile("xattr", ["-w", "com.apple.quarantine", `0083;${stamp};Cairn;`, entry.path], () => undefined);
-          app.dock?.downloadFinished(entry.path);
-        }
+        if (state !== "completed") return;
+        markDownloaded(entry.path, item.getURL(), (cmd, args, done) => execFile(cmd, args, (err) => done(err)), (path, text) => writeFileSync(path, text));
+        if (process.platform === "darwin") app.dock?.downloadFinished(entry.path);
       });
       this.emit();
     });
