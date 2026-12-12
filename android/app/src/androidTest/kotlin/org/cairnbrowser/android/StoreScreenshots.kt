@@ -58,8 +58,8 @@ class StoreScreenshots {
         shot("1-spaces")
 
         compose.onAllNodesWithText("Cairn").onFirst().performClick()
-        compose.waitUntil(long) { onMain { cairn.current?.title }?.contains("Cairn") == true }
-        pause(5)
+        compose.waitUntil(long) { onMain { cairn.current?.let { it.title.contains("Cairn") && !it.loading } } == true }
+        pause(8)
         shot("2-page")
 
         compose.onNodeWithTag("page-actions").performClick()

@@ -47,8 +47,9 @@ final class CairnUITests: XCTestCase {
         shot("1-spaces")
 
         cairn.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'wikipedia.org'")).firstMatch.waitForExistence(timeout: 20))
-        sleep(5)
+        // The address shows before the page has drawn: wait for the article's own text.
+        XCTAssertTrue(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'human-made'")).firstMatch.waitForExistence(timeout: 30))
+        sleep(3)
         shot("2-page")
 
         app.buttons["Page actions"].tap()

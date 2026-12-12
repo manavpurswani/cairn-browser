@@ -156,8 +156,7 @@
   {
    "id": "main",
    "name": "Personal",
-   "partition": "persist:cairn",
-   "email": "alex@example.com"
+   "partition": "persist:cairn"
   },
   {
    "id": "acct_school",

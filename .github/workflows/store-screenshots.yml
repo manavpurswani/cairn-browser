@@ -23,7 +23,9 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" -only-testing:CairnUITests/CairnUITests/testStoreScreenshots \
             -resultBundlePath "$RUNNER_TEMP/store.xcresult" CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
           mkdir -p "$RUNNER_TEMP/shots"
-          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/store.xcresult" --output-path "$RUNNER_TEMP/shots"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/store.xcresult" --output-path "$RUNNER_TEMP/raw"
+          # Name each picture after the test's name for it (1-spaces.png, ...).
+          python3 -c 'import json,os,shutil,sys; r,o=sys.argv[1:]; [shutil.copy(os.path.join(r,a["exportedFileName"]), os.path.join(o,a["suggestedHumanReadableName"].split("_")[0]+".png")) for t in json.load(open(os.path.join(r,"manifest.json"))) for a in t["attachments"]]' "$RUNNER_TEMP/raw" "$RUNNER_TEMP/shots"
           ls -l "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -59,11 +61,15 @@ jobs:
           # Play takes pictures no more than twice as tall as wide: 1080 x 2160. A tidy status bar.
           script: |
             adb shell wm size 1080x2160
+            # A slow CI emulator's launcher can raise "isn't responding" over the app: hide those, and let it settle.
+            adb shell settings put global hide_error_dialogs 1
+            sleep 30
             adb shell settings put global sysui_demo_allowed 1
             adb shell am broadcast -a com.android.systemui.demo -e command enter
             adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941
             adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false
-            adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4
+            adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true
+            adb shell am broadcast -a com.android.systemui.demo -e command network -e mobile show -e datatype none -e level 4 -e fully true
             adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk

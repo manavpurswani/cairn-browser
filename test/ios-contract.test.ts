@@ -76,7 +76,7 @@ function storeLibrary(): Library {
     favorites: ["fav_wiki", "fav_map", "fav_books"],
     archive: [],
     accounts: [
-      { id: "main", name: "Personal", partition: "persist:cairn", email: "alex@example.com" },
+      { id: "main", name: "Personal", partition: "persist:cairn" },
       { id: "acct_school", name: "School", partition: "persist:cairn-account-school", email: "alex@example.edu" },
     ],
     spaces: [

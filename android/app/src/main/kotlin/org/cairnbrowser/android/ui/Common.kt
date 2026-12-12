@@ -62,13 +62,13 @@ fun Badge(text: String, tint: Color, size: Int = 28) {
     }
 }
 
-/** A page's row: its title, and its site under it. */
+/** A page's row: its title, and its site under it. The badge takes the title's first letter, as on iPhone. */
 @Composable
 fun PageRow(title: String, url: String, tint: Color, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
     val p = LocalPalette.current
     val host = WebAddress.parse(url)?.host?.removePrefix("www.") ?: url
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Badge(host.firstOrNull()?.uppercase() ?: "•", tint, 32)
+        Badge((title.ifBlank { host }).firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•", tint, 32)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title.ifBlank { host }, color = p.ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(host, color = p.secondaryInk, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
