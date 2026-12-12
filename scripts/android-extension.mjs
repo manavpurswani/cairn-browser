@@ -12,13 +12,16 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const SRC = join(ROOT, "android", "extension");
 export const OUT = join(ROOT, "android", "app", "src", "main", "assets", "extension");
 
+/** Reads a source as LF, so a Windows checkout builds the same bytes as everyone else's. */
+const read = (path) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+
 /** The desktop's page-meta script (src/main/page-scripts.ts), as a function the content script calls. */
 const pageMeta = {
   name: "page-meta",
   setup(b) {
     b.onResolve({ filter: /^cairn:page-meta$/ }, () => ({ path: "page-meta", namespace: "cairn" }));
     b.onLoad({ filter: /.*/, namespace: "cairn" }, () => {
-      const src = readFileSync(join(ROOT, "src", "main", "page-scripts.ts"), "utf8");
+      const src = read(join(ROOT, "src", "main", "page-scripts.ts"));
       const m = /export const PAGE_META = `([\s\S]*?)`;/.exec(src);
       if (!m || m[1].includes("${")) throw new Error("PAGE_META not found, or it interpolates");
       return { contents: `export default () => ${m[1]};`, loader: "js" };
@@ -28,7 +31,7 @@ const pageMeta = {
 
 /** Every file of the built extension, by name. */
 export async function bundle() {
-  const files = { "manifest.json": readFileSync(join(SRC, "manifest.json"), "utf8") };
+  const files = { "manifest.json": read(join(SRC, "manifest.json")) };
   for (const name of ["background", "content"]) {
     const r = await build({
       entryPoints: [join(SRC, `${name}.ts`)],
