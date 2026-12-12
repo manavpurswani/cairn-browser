@@ -1,6 +1,22 @@
 # Cairn Browser for iPhone: plan
 
-Status: version 1 built 2026-12-12 in `ios/` (see `ios/README.md`): the file reader with contract tests against the Mac's own code, first run with the folder picker, spaces you swipe between, favorites, pinned tabs and folders, phone-only tabs, one cookie store per account with a sign-in prompt for accounts not used on the phone yet, the address bar, theme and search from the Setup, ad and tracker blocking (EasyList and EasyPrivacy as WebKit content rules, sites with "ads": false let through), sign-in pop-ups, downloads, signing out per account, UI tests in CI. Still to decide before the App Store: the name and listing, an iPhone section in the privacy policy, and the signing account. Desktop launch work (bugs from the first real users) still goes ahead of this.
+Status: version 1 built 2026-12-12 in `ios/` (see `ios/README.md`). It reads the Mac's files, with contract tests against the Mac's own code, and has what the Mac has where a phone can do it:
+- spaces you swipe between, with favorites, pinned tabs, folders and phone-only tabs;
+- one cookie store per account, with a sign-in prompt for accounts not used on the phone yet;
+- the Setup's theme (mode, accent, font, density, contrast, corners), search engine, site rules (CSS, zoom, ads let through), history and archive settings;
+- routes and timetables;
+- ad and tracker blocking;
+- reader mode, find on page, APA and MLA citations, text size, desktop site;
+- private tabs;
+- history with address-bar suggestions, plus search suggestions when the Setup turns them on;
+- archiving of unused tabs;
+- long-press to open a link in another space;
+- sign-in pop-ups and downloads;
+- hardware keyboard shortcuts;
+- Spanish;
+- UI tests in CI.
+
+Still to decide before the App Store: the name and listing, an iPhone section in the privacy policy, the signing account, and whether to ask Apple for the default-browser entitlement (`com.apple.developer.web-browser`), without which Cairn can't be chosen as the iPhone's default browser.
 
 ## What it is
 
@@ -57,4 +73,3 @@ Not in version 1: writing back to iCloud, history sync, split view, extensions, 
 
 - The App Store name and subtitle.
 - Whether version 1 should also offer a share-sheet "Open in Cairn" action extension.
-- How to present a space whose account has never signed in on the phone (an empty state that offers the sign-in page).

@@ -4,9 +4,11 @@ A small iPhone browser that carries your Cairn spaces with you. It reads the spa
 
 ## Layout
 
-- `CairnKit/`: a Swift package that reads `setup.json` and `library.json` exactly as the Mac does (`readSetup`, `readLibrary`, `resolveInput` in `src/shared`). No UI, so its tests run on a Mac with `swift test`.
+- `CairnKit/`: a Swift package that reads `setup.json` and `library.json` exactly as the Mac does (`readSetup`, `readLibrary`, `resolveInput`, routes, timetables and citations in `src/shared`). No UI, so its tests run on a Mac with `swift test`.
 - `CairnKit/Tests/CairnKitTests/Fixtures/`: written by the Mac app's own code in `test/ios-contract.test.ts`. If a format changes, that test fails until the fixtures are regenerated, and the Swift tests then check the phone still agrees.
 - `Cairn/`: the SwiftUI app (iOS 17+, no third-party code). Xcode picks up every file in the folder, so adding one needs no project edit.
+- `Cairn/Scripts/`: the page scripts for citations and reader mode, copied from the Mac's by `test/ios-contract.test.ts`. They run in Cairn's own content world.
+- `Cairn/Localizable.xcstrings`: English and Spanish. `check-strings.py` (run in CI) fails when a string has no Spanish.
 
 ## Build and test
 
@@ -39,3 +41,4 @@ Debug builds take two launch arguments, used for screenshots in a simulator boot
 
 - `-CairnDemoFolder /path/to/folder` reads that folder in place of iCloud Drive/Cairn.
 - `-CairnDemoOpen <address>` opens a page on launch.
+- `-CairnNoSchedule YES` turns timetables off, so UI tests don't change space with the time of day.
