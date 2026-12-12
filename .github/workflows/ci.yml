@@ -42,3 +42,15 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcodebuild test -project Cairn.xcodeproj -scheme Cairn -destination "platform=iOS Simulator,id=$UDID" CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+  android:
+    # The Android app: the file reader's tests against the same fixtures as the iPhone.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - run: ./gradlew :core:test --console=plain
+        working-directory: android
