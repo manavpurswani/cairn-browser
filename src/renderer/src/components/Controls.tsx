@@ -1,4 +1,5 @@
 import { m } from "framer-motion";
+import { SPRING } from "../motion";
 import type { ReactNode } from "react";
 
 export function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
@@ -23,7 +24,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
 export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={`relative h-6 w-10 shrink-0 rounded-full ${checked ? "bg-accent" : "bg-line"}`}>
-      <m.span initial={false} animate={{ x: checked ? 16 : 0 }} transition={{ duration: 0.15, ease: "easeOut" }} className="absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow" />
+      <m.span initial={false} animate={{ x: checked ? 16 : 0 }} transition={SPRING} className="absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow" />
     </button>
   );
 }

@@ -1,4 +1,5 @@
 import { m } from "framer-motion";
+import { SPRING } from "../motion";
 import { ArrowLeft, FileJson, FolderOpen, Plus, RotateCcw, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
@@ -213,7 +214,7 @@ function SetupFileCard() {
         ) : (
           <ul className="mt-1.5 space-y-0.5 font-mono text-[11.5px]">
             {changes.map((c) => (
-              <m.li key={c.path} initial={{ x: -6 }} animate={{ x: 0 }} transition={{ duration: 0.15, ease: "easeOut" }} className="flex gap-2">
+              <m.li key={c.path} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={SPRING} className="flex gap-2">
                 <span className="text-ink-2">{c.path}</span>
                 <span className="text-ink-3 line-through">{String(c.from)}</span>
                 <span className="text-tint-ink">{String(c.to)}</span>

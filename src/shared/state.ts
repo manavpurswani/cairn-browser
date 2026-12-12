@@ -37,7 +37,13 @@ export type Overlay =
   /** A small, non-blocking card over the page; it never takes focus. */
   | { kind: "notice"; notice: "passkey"; tabId: string }
   /** A short confirmation ("Citation copied") that fades on its own. */
-  | { kind: "toast"; text: string };
+  | { kind: "toast"; text: string }
+  /**
+   * A snapshot of the page that was showing, over the page area, so a swipe or a space switch
+   * moves instead of cutting: it holds still until the new page is ready (go), then slides
+   * off towards `dir` (1 right, -1 left) and fades.
+   */
+  | { kind: "slide"; image: string; dir: 1 | -1; go: boolean };
 
 /** A browser found on this computer, and what Cairn can import from it. */
 export interface BrowserSource {
@@ -72,6 +78,8 @@ export interface Prefs {
 
 export interface AppState {
   platform: NodeJS.Platform;
+  /** How the last space switch happened: the sidebar animates pointer and swipe switches, never keyboard ones. */
+  switchCause?: { space: string; by: "pointer" | "swipe"; at: number };
   /** Resolved light or dark, from the Setup and the system. */
   dark: boolean;
   setup: Setup;
@@ -125,7 +133,7 @@ export type Action =
   | { type: "newSpace"; name: string; icon: string; tint: string; account?: string }
   | { type: "editSpace"; id: string; name: string; icon: string; tint: string; account?: string }
   | { type: "moveSpace"; id: string; to: number }
-  | { type: "cycleSpace"; dir: 1 | -1 }
+  | { type: "cycleSpace"; dir: 1 | -1; by?: "swipe" }
   | { type: "account"; op: "rename" | "remove" | "signIn" | "forget"; id: string; name?: string; on?: boolean }
   /** Routes, timetable and text size for a space. Each field given replaces the old one. */
   | { type: "spaceExtras"; id: string; routes?: string[]; schedule?: ScheduleSlot[]; textSize?: number }

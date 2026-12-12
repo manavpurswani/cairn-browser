@@ -1,4 +1,5 @@
 import { m } from "framer-motion";
+import { SPRING_SOFT } from "../motion";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { BrowserSource } from "../../../shared/state";
@@ -51,9 +52,9 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
         role="dialog"
         aria-modal="true"
         aria-label={t("import.title")}
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.16, ease: "easeOut" }}
+        initial={{ opacity: 0, y: 12, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING_SOFT}
         className="max-h-full w-[min(480px,100%)] overflow-y-auto rounded-[16px] bg-surface p-5 shadow-2xl ring-1 ring-line"
       >
         <div className="flex items-start gap-3">

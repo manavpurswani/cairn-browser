@@ -1,4 +1,5 @@
 import { m } from "framer-motion";
+import { SPRING, SPRING_SOFT } from "../motion";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { accountOf, activeSpace } from "../../../shared/library";
@@ -47,7 +48,7 @@ export function Onboarding() {
         </ol>
 
         {step === 0 && (
-          <m.div key="s0" initial={{ y: 10 }} animate={{ y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+          <m.div key="s0" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT}>
             <BrandMark size={56} />
             <h1 className="mt-6 font-display text-[52px] leading-[1.02] font-semibold tracking-[-0.03em]">{t("onboard.title")}</h1>
             <p className="mt-4 max-w-lg text-[16px] leading-relaxed text-ink-2">{t("onboard.lead")}</p>
@@ -58,7 +59,7 @@ export function Onboarding() {
         )}
 
         {step === 1 && (
-          <m.div key="s1" initial={{ y: 10 }} animate={{ y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+          <m.div key="s1" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT}>
             <h1 className="font-display text-[36px] font-semibold tracking-[-0.02em]">{t("onboard.pick")}</h1>
             <p className="mt-2 max-w-2xl text-[14px] text-ink-2">{t("onboard.pickHint")}</p>
             <div className="mt-6 grid grid-cols-[minmax(0,15rem)_minmax(0,1fr)] items-start gap-5">
@@ -92,7 +93,7 @@ export function Onboarding() {
         )}
 
         {step === 2 && (
-          <m.div key="s2" initial={{ y: 10 }} animate={{ y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+          <m.div key="s2" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT}>
             <h1 className="font-display text-[36px] font-semibold tracking-[-0.02em]">{t("onboard.importTitle")}</h1>
             <p className="mt-2 max-w-lg text-[14px] text-ink-2">{t("import.hint")}</p>
 
@@ -114,7 +115,7 @@ export function Onboarding() {
         )}
 
         {step === 3 && (
-          <m.div key="s3" initial={{ y: 10 }} animate={{ y: 0 }} transition={{ duration: 0.22, ease: "easeOut" }}>
+          <m.div key="s3" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT}>
             <AccountsStep student={preset === "student"} />
             <div className="mt-8 flex gap-2">
               <Button primary onClick={() => void act({ type: "finishOnboarding", preset })}>{t("onboard.start")}</Button>
@@ -139,7 +140,7 @@ function ImportedSpaces({ message }: { message: string }) {
             key={s.id}
             initial={{ x: -14 }}
             animate={{ x: 0 }}
-            transition={{ duration: 0.2, delay: i * 0.06, ease: "easeOut" }}
+            transition={{ ...SPRING, delay: i * 0.05 }}
             className="flex h-11 items-center gap-3 rounded-[12px] px-3 ring-1 ring-line"
             style={{ background: `color-mix(in srgb, ${s.tint} 14%, var(--surface))` }}
           >

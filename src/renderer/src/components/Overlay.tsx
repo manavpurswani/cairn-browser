@@ -1,4 +1,5 @@
 import { m } from "framer-motion";
+import { EASE_OUT, SLIDE, SPRING, SPRING_SOFT } from "../motion";
 import { Archive, ArrowRight, Check, ChevronDown, ChevronUp, Clock, EyeOff, Globe, KeyRound, MousePointerClick, Quote, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -21,18 +22,40 @@ export function OverlayRoot() {
   if (overlay.kind === "peek") return <PeekFrame />;
   if (overlay.kind === "drop") return <DropZones />;
   if (overlay.kind === "toast") return <Toast text={overlay.text} />;
+  if (overlay.kind === "slide") return <Slide image={overlay.image} dir={overlay.dir} go={overlay.go} />;
   const right = setup.layout.sidebar === "right";
   return (
     <div className="fixed inset-0" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
       <m.div
         className={`absolute top-0 bottom-0 ${right ? "right-0" : "left-0"}`}
-        initial={{ x: right ? 24 : -24 }}
-        animate={{ x: 0 }}
-        transition={{ duration: 0.16, ease: "easeOut" }}
+        initial={{ x: right ? 32 : -32, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={SPRING}
         onMouseLeave={() => void act({ type: "closeOverlay" })}
       >
         <Sidebar floating />
       </m.div>
+    </div>
+  );
+}
+
+/**
+ * The page as it was a moment ago, held over the new one and then slid aside, so a swipe or a
+ * space switch reads as movement instead of a cut. Main shows it still (go=false), changes the
+ * page underneath, then flips go once the new page has painted.
+ */
+function Slide({ image, dir, go }: { image: string; dir: 1 | -1; go: boolean }) {
+  return (
+    <div className="pointer-events-none fixed inset-0 overflow-hidden rounded-c">
+      <m.img
+        src={image}
+        alt=""
+        draggable={false}
+        className="absolute inset-0 h-full w-full object-cover object-left-top"
+        initial={false}
+        animate={go ? { x: `${dir * 38}%`, opacity: 0 } : { x: 0, opacity: 1 }}
+        transition={go ? SLIDE : { duration: 0 }}
+      />
     </div>
   );
 }
@@ -271,9 +294,9 @@ function PermissionPrompt() {
       <m.div
         role="alertdialog"
         aria-label={t("perm.ask", { origin: hostOf(overlay.origin), what })}
-        initial={{ y: -8 }}
-        animate={{ y: 0 }}
-        transition={{ duration: 0.16, ease: "easeOut" }}
+        initial={{ opacity: 0, y: -14, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING}
         className="mx-auto mt-6 w-[min(420px,calc(100vw-32px))] rounded-[14px] bg-surface p-4 shadow-2xl ring-1 ring-line"
       >
         <p className="text-[14px] leading-snug">
@@ -299,9 +322,9 @@ function Notice() {
     <div className="fixed inset-0 p-1">
       <m.div
         role="status"
-        initial={{ opacity: 0, y: -6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
+        initial={{ opacity: 0, y: -14, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING}
         className="flex gap-3 rounded-[12px] bg-surface p-3.5 shadow-xl ring-1 ring-line"
       >
         <KeyRound size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
@@ -330,9 +353,9 @@ function PeekFrame() {
       <m.div
         role="dialog"
         aria-label={overlay.title || hostOf(overlay.url)}
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.16, ease: "easeOut" }}
+        initial={{ opacity: 0, scale: 0.94, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={SPRING_SOFT}
         className="absolute overflow-hidden rounded-c bg-surface shadow-2xl ring-1 ring-line"
         style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
       >
@@ -413,7 +436,7 @@ function DropZones() {
           key={`${hit.target}-${hit.side}`}
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.12, ease: "easeOut" }}
+          transition={{ duration: 0.14, ease: EASE_OUT }}
           className="pointer-events-none absolute grid place-items-center rounded-c bg-accent/18 ring-2 ring-accent backdrop-blur-[2px]"
           style={{ left: zone.x, top: zone.y, width: zone.width, height: zone.height }}
         >
@@ -435,9 +458,9 @@ function Toast({ text }: { text: string }) {
     <div className="pointer-events-none fixed inset-0 flex items-end justify-center p-2">
       <m.div
         role="status"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.18, ease: "easeOut" }}
+        initial={{ opacity: 0, y: 16, scale: 0.94 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRING}
         className="flex max-w-full items-center gap-2 rounded-2xl bg-[#1d1b19] px-4 py-2.5 text-[13px] font-medium leading-snug text-white shadow-xl"
       >
         <Check size={14} className="shrink-0 text-[#e8957f]" aria-hidden />

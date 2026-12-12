@@ -1,4 +1,5 @@
-import { m } from "framer-motion";
+import { AnimatePresence, m } from "framer-motion";
+import { POP, SPRING, SPRING_SOFT } from "../motion";
 import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronRight, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
@@ -44,11 +45,8 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const [menu, setMenu] = useState<{ id: string; y: number } | null>(null);
   const [editing, setEditing] = useState<Space | "new" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const switchedByClick = useRef(0);
   const prevSpace = useRef(space.id);
   const direction = useRef(1);
-  /** A two-finger sideways swipe on the sidebar moves one space, once per gesture (momentum included). */
-  const swipe = useRef({ x: 0, done: false, timer: 0 });
   const lists = useLists();
   /** A tab drag: reorders in the sidebar, or (not from the floating sidebar) drops onto the page to split it. */
   const startTabDrag = (e: DragEvent, id: string) => {
@@ -63,7 +61,10 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     direction.current = to >= from ? 1 : -1;
     prevSpace.current = space.id;
   }
-  const animateSwitch = Date.now() - switchedByClick.current < 600;
+  // Only a click or a swipe moves the list; a keyboard switch just swaps it.
+  const cause = state.switchCause;
+  const moving = cause?.space === space.id && Date.now() - cause.at < 800;
+  const enter = { dir: moving ? direction.current : 0 };
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -207,9 +208,12 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const activeItem = state.activeTabId ? library.items[state.activeTabId] : undefined;
   const address = activeLive?.url ?? (isTab(activeItem) ? activeItem.url : "");
   const [sitePanel, setSitePanel] = useState(false);
+  const aside = useRef<HTMLElement>(null);
+  useSpaceSwipe(aside, setup.layout.spaceSwitcher === "names");
 
   return (
     <aside
+      ref={aside}
       className={`relative flex h-full w-[264px] shrink-0 flex-col bg-chrome ${floating ? "rounded-r-[14px] shadow-2xl ring-1 ring-line" : ""}`}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
@@ -217,19 +221,6 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
       onDragEnd={() => {
         setDrop(null);
         if (!floating) void act({ type: "dragTab", id: null });
-      }}
-      onWheel={(e) => {
-        if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || library.spaces.length < 2) return;
-        // The space chips scroll sideways themselves when names are shown.
-        if ((e.target as HTMLElement).closest('[role="tablist"]')) return;
-        const s = swipe.current;
-        window.clearTimeout(s.timer);
-        s.timer = window.setTimeout(() => Object.assign(s, { x: 0, done: false }), 200);
-        if (s.done) return;
-        s.x += e.deltaX;
-        if (Math.abs(s.x) < 60) return;
-        s.done = true;
-        void act({ type: "cycleSpace", dir: s.x > 0 ? 1 : -1 });
       }}
     >
       <div className={`drag flex h-11 shrink-0 items-center justify-end gap-0.5 pr-2 ${macPad ? "pl-[84px]" : "pl-2"}`}>
@@ -318,7 +309,16 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
       )}
 
       <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2" onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}>
-        <m.div key={space.id} initial={animateSwitch ? { x: direction.current * 28 } : false} animate={{ x: 0 }} transition={{ duration: 0.2, ease: "easeOut" }}>
+        <AnimatePresence initial={false} mode="popLayout" custom={enter}>
+        <m.div
+          key={space.id}
+          custom={enter}
+          variants={SPACE_SLIDE}
+          initial="enter"
+          animate="center"
+          exit="leave"
+          className="w-full"
+        >
           <div className="row mt-1 flex items-center gap-1.5 px-2">
             <button type="button" onClick={() => setEditing(space)} className="no-drag flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] text-left font-semibold text-ink-2 hover:text-ink" aria-label={t("space.edit")}>
               {space.private ? <EyeOff size={14} aria-hidden className="shrink-0" /> : space.icon && <span aria-hidden>{space.icon}</span>}
@@ -371,13 +371,16 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             </p>
           )}
         </m.div>
+        </AnimatePresence>
       </div>
 
       <UpdateNotice />
-      <SpaceSwitcher onSwitch={() => (switchedByClick.current = Date.now())} onNew={() => setEditing("new")} />
+      <SpaceSwitcher onNew={() => setEditing("new")} />
 
-      {menu && <TabMenu id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
-      {editing && <SpaceEditor space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      <AnimatePresence>
+        {menu && <TabMenu key="menu" id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
+        {editing && <SpaceEditor key="editor" space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      </AnimatePresence>
     </aside>
   );
 }
@@ -453,8 +456,58 @@ function FocusBar() {
   );
 }
 
-function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () => void }) {
-  const { library, setup } = useApp();
+/**
+ * Two fingers sideways over the sidebar switch spaces. Chromium keeps sending one gesture's wheel
+ * events (momentum included) to the element it started on, even after a space switch has removed
+ * that element from the page, and a removed element's events never reach the sidebar. So the
+ * handler goes on each gesture's own starting element, where it keeps hearing them.
+ */
+function useSpaceSwipe(ref: { current: HTMLElement | null }, namesScroll: boolean) {
+  const scrolls = useRef(namesScroll);
+  scrolls.current = namesScroll;
+  useEffect(() => {
+    const g = { x: 0, done: false, last: 0, at: 0, timer: 0 };
+    const armed = new WeakSet<EventTarget>();
+    const onWheel = (e: Event) => {
+      const { deltaX, deltaY } = e as WheelEvent;
+      const now = Date.now();
+      clearTimeout(g.timer);
+      g.timer = window.setTimeout(() => Object.assign(g, { x: 0, done: false, last: 0 }), 140);
+      // A fresh push while the last swipe's momentum is still fading starts a new swipe.
+      if (g.done && now - g.at > 320 && Math.abs(deltaX) > Math.max(6, g.last * 2)) Object.assign(g, { x: 0, done: false });
+      g.last = Math.abs(deltaX);
+      if (g.done || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+      g.x += deltaX;
+      if (Math.abs(g.x) < 50) return;
+      Object.assign(g, { done: true, at: now });
+      void act({ type: "cycleSpace", dir: g.x > 0 ? 1 : -1, by: "swipe" });
+    };
+    // Runs first for every wheel event that starts inside the sidebar, and arms its target.
+    const arm = (e: WheelEvent) => {
+      const target = e.target as Element | null;
+      if (!target || !ref.current?.contains(target) || armed.has(target)) return;
+      if (scrolls.current && target.closest('[role="tablist"]')) return;
+      armed.add(target);
+      target.addEventListener("wheel", onWheel, { passive: true });
+    };
+    window.addEventListener("wheel", arm, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("wheel", arm, { capture: true });
+      clearTimeout(g.timer);
+    };
+  }, [ref]);
+}
+
+/** The space's list slides in from the side it lives on and the old one slides out the other way. */
+const SPACE_SLIDE = {
+  enter: ({ dir }: { dir: number }) => ({ x: dir * 64, opacity: dir ? 0 : 1 }),
+  center: ({ dir }: { dir: number }) => ({ x: 0, opacity: 1, transition: dir ? SPRING_SOFT : { duration: 0 } }),
+  leave: ({ dir }: { dir: number }) => ({ x: dir * -64, opacity: 0, transition: dir ? { ...SPRING_SOFT, opacity: { duration: 0.08 } } : { duration: 0 } }),
+};
+
+function SpaceSwitcher({ onNew }: { onNew: () => void }) {
+  const { library, setup, switchCause } = useApp();
+  const chipMoves = switchCause !== undefined && Date.now() - switchCause.at < 800;
   const t = useT();
   const names = setup.layout.spaceSwitcher === "names";
   const focus = focusOn(library, new Date());
@@ -503,20 +556,25 @@ function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () =>
                 e.preventDefault();
                 move(s.id, i + (e.key === "ArrowLeft" ? -1 : 1));
               }}
-              onClick={() => {
-                onSwitch();
-                void act({ type: "switchSpace", id: s.id });
-              }}
-              className={`press flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "bg-active font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:bg-hover"} ${focus && focus.id !== s.id ? "opacity-35" : ""} ${over === s.id ? "ring-2 ring-accent" : ""}`}
+              onClick={() => void act({ type: "switchSpace", id: s.id })}
+              className={`press relative isolate flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "font-semibold text-ink" : "text-ink-2 hover:bg-hover"} ${focus && focus.id !== s.id ? "opacity-35" : ""} ${over === s.id ? "ring-2 ring-accent" : ""}`}
             >
+              {active && (
+                <m.span
+                  aria-hidden
+                  layoutId="space-chip"
+                  transition={chipMoves ? SPRING : { duration: 0 }}
+                  className="absolute inset-0 -z-10 rounded-[8px] bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
+                />
+              )}
               <span
                 aria-hidden
-                className={`grid size-[22px] shrink-0 place-items-center rounded-[6px] text-[12px] font-semibold ${active ? "" : "opacity-75"}`}
+                className={`relative grid size-[22px] shrink-0 place-items-center rounded-[6px] text-[12px] font-semibold ${active ? "" : "opacity-75"}`}
                 style={{ background: `color-mix(in srgb, ${s.tint} ${active ? 34 : 22}%, transparent)`, color: `color-mix(in srgb, ${s.tint} 70%, var(--ink))` }}
               >
                 {s.private ? "·" : s.icon || s.name.slice(0, 1).toUpperCase()}
               </span>
-              {(names || false) && <span className="max-w-24 truncate">{s.name}</span>}
+              {names && <span className="relative max-w-24 truncate">{s.name}</span>}
               {!names && <span className="sr-only">{s.name}</span>}
             </button>
           );
@@ -567,8 +625,9 @@ function DownloadsButton() {
           </svg>
         )}
       </button>
+      <AnimatePresence>
       {open && (
-        <Popover onClose={() => setOpen(false)} anchor="bottom">
+        <Popover key="downloads" onClose={() => setOpen(false)} anchor="bottom">
           <p className="px-2.5 pt-1.5 pb-1 text-[12px] font-semibold text-ink-3">{t("downloads.title")}</p>
           <ul className="max-h-72 overflow-y-auto">
             {downloads.map((d) => (
@@ -604,6 +663,7 @@ function DownloadsButton() {
           <MenuItem onClick={() => void act({ type: "clearDownloads" })}>{t("downloads.clear")}</MenuItem>
         </Popover>
       )}
+      </AnimatePresence>
     </>
   );
 }
@@ -700,11 +760,9 @@ function Popover({ y, onClose, children, anchor = "point" }: { y?: number; onClo
     <m.div
       ref={ref}
       role="menu"
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.12, ease: "easeOut" }}
+      {...POP}
+      style={{ ...(anchor === "bottom" ? { bottom: 48 } : { top }), transformOrigin: anchor === "bottom" ? "50% 100%" : "50% 0%" }}
       className="absolute left-2 right-2 z-20 max-h-[calc(100vh-24px)] overflow-y-auto rounded-[12px] bg-surface p-1 shadow-xl ring-1 ring-line"
-      style={anchor === "bottom" ? { bottom: 48 } : { top }}
     >
       {children}
     </m.div>

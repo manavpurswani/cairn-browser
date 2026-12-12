@@ -115,6 +115,7 @@ export class Cairn {
    * of the always-allowed permissions: switching tabs must not hand a page a free click.
    */
   private pipAt = new Map<number, number>();
+  private switchCause: AppState["switchCause"];
 
   private setup: Setup;
   private problems: SetupProblem[];
@@ -199,8 +200,12 @@ export class Cairn {
       const isTab = [...this.views.values()].some((v) => v.webContents === e.sender) || this.peekView?.webContents === e.sender;
       if (!isTab) return;
       const history = e.sender.navigationHistory;
-      if (dir === -1 && history.canGoBack()) history.goBack();
-      if (dir === 1 && history.canGoForward()) history.goForward();
+      const wc = e.sender;
+      if (dir === -1 ? !history.canGoBack() : !history.canGoForward()) return;
+      const navigate = () => (dir === -1 ? history.goBack() : history.goForward());
+      // Back: the page you leave slides off to the right; forward: to the left.
+      if (wc === this.activeContents()) void this.slideAway(wc, dir === -1 ? 1 : -1, navigate, wc);
+      else navigate();
     });
     // Experimental: development builds only, so nothing outside Cairn can switch it on in a shipped copy.
     if (!app.isPackaged && process.env.CAIRN_EXTENSIONS === "1") this.enableExtensions();
@@ -283,7 +288,7 @@ export class Cairn {
   /** A short message at the bottom of the page that fades on its own. Never covers a prompt. */
   private toast(text: string): void {
     if (this.overlayState?.kind === "command") this.hideOverlay();
-    if (this.overlayState && this.overlayState.kind !== "toast" && this.overlayState.kind !== "notice") return;
+    if (this.overlayState && this.overlayState.kind !== "toast" && this.overlayState.kind !== "notice" && this.overlayState.kind !== "slide") return;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.showOverlay({ kind: "toast", text });
     this.toastTimer = setTimeout(() => {
@@ -442,6 +447,7 @@ export class Cairn {
   state(): AppState {
     return {
       platform: process.platform,
+      switchCause: this.switchCause,
       dark: nativeTheme.shouldUseDarkColors,
       setup: this.setup,
       setupPath: this.paths.setup,
@@ -606,7 +612,7 @@ export class Cairn {
       if (this.overlayState?.kind === "find") {
         const b = this.contentBounds();
         this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 64 });
-      } else if (this.overlayState?.kind === "drop") {
+      } else if (this.overlayState?.kind === "drop" || this.overlayState?.kind === "slide") {
         this.overlay.setBounds(this.contentBounds());
       } else if (this.overlayState?.kind === "toast") {
         const b = this.contentBounds();
@@ -742,7 +748,7 @@ export class Cairn {
     }
     this.layout();
     // Notices sit over the page without taking the keyboard from it; a preview card gives it to its page.
-    if (next.kind !== "notice" && next.kind !== "peek" && next.kind !== "drop" && next.kind !== "toast") this.overlay.webContents.focus();
+    if (next.kind !== "notice" && next.kind !== "peek" && next.kind !== "drop" && next.kind !== "toast" && next.kind !== "slide") this.overlay.webContents.focus();
     this.emit();
   }
 
@@ -1169,11 +1175,58 @@ export class Cairn {
     }
   }
 
-  cycleSpace(step: 1 | -1): void {
+  /** From the keyboard (no cause) it switches at once; from a swipe it moves. */
+  cycleSpace(step: 1 | -1, by?: "swipe"): void {
     const i = this.library.spaces.findIndex((s) => s.id === this.library.activeSpaceId);
     const next = this.library.spaces[(i + step + this.library.spaces.length) % this.library.spaces.length];
     if (!this.mayEnter(next.id)) return;
-    this.switchSpace(next.id);
+    if (by) this.switchSpaceMoving(next.id, by);
+    else this.switchSpace(next.id);
+  }
+
+  /** A space switch by pointer or swipe: the sidebar slides (switchCause) and the page slides with it. */
+  private switchSpaceMoving(id: string, by: "pointer" | "swipe"): void {
+    const from = this.library.spaces.findIndex((s) => s.id === this.library.activeSpaceId);
+    const to = this.library.spaces.findIndex((s) => s.id === id);
+    if (from === to || to < 0) return this.switchSpace(id);
+    this.switchCause = { space: id, by, at: Date.now() };
+    // Moving to a later space, the old page leaves to the left.
+    void this.slideAway(this.activeContents() ?? undefined, to > from ? -1 : 1, () => this.switchSpace(id));
+  }
+
+  /**
+   * Shows a snapshot of `wc` over the page area, runs `change`, and slides the snapshot off towards
+   * `dir` once `ready` (a navigation in `waitFor`, or at once). Without a page to show, in split
+   * view, fullscreen or with another overlay up, it just runs `change`.
+   */
+  private async slideAway(wc: WebContents | undefined, dir: 1 | -1, change: () => void, waitFor?: WebContents): Promise<void> {
+    const busy = this.overlayState && this.overlayState.kind !== "toast" && this.overlayState.kind !== "slide";
+    if (!wc || wc.isDestroyed() || this.split || this.fullscreen || this.view !== "browser" || busy) return change();
+    let image = "";
+    try {
+      const shot = await wc.capturePage();
+      const width = Math.min(shot.getSize().width, 1600);
+      image = `data:image/jpeg;base64,${shot.resize({ width, quality: "good" }).toJPEG(78).toString("base64")}`;
+    } catch {
+      return change();
+    }
+    this.showOverlay({ kind: "slide", image, dir, go: false });
+    change();
+    let started = false;
+    const go = () => {
+      if (started) return;
+      started = true;
+      if (this.overlayState?.kind !== "slide") return;
+      this.overlayState = { ...this.overlayState, go: true };
+      this.emit();
+      setTimeout(() => this.overlayState?.kind === "slide" && this.overlayState.go && this.hideOverlay(), 300);
+    };
+    if (waitFor && !waitFor.isDestroyed()) {
+      // Hold the snapshot until the destination has painted something, at most 450 ms.
+      waitFor.once("did-navigate", () => setTimeout(go, 40));
+      waitFor.once("did-navigate-in-page", () => setTimeout(go, 20));
+      setTimeout(go, 450);
+    } else setTimeout(go, 16);
   }
 
   /** Next or previous tab in sidebar order (favorites, pinned, today). */
@@ -1451,7 +1504,7 @@ export class Cairn {
   }
 
   private nextPermission(): void {
-    if (this.overlayState && this.overlayState.kind !== "notice" && this.overlayState.kind !== "toast") return;
+    if (this.overlayState && this.overlayState.kind !== "notice" && this.overlayState.kind !== "toast" && this.overlayState.kind !== "slide") return;
     const next = this.pendingPermissions.entries().next();
     if (next.done) return;
     const [id, p] = next.value;
@@ -1566,7 +1619,7 @@ export class Cairn {
         this.clearToday();
         break;
       case "switchSpace":
-        if (this.mayEnter(a.id)) this.switchSpace(a.id);
+        if (this.mayEnter(a.id)) this.switchSpaceMoving(a.id, "pointer");
         break;
       case "spaceExtras": {
         const space = this.library.spaces.find((x) => x.id === a.id);
@@ -1678,7 +1731,7 @@ export class Cairn {
         break;
       }
       case "cycleSpace":
-        this.cycleSpace(a.dir);
+        this.cycleSpace(a.dir, a.by);
         break;
       case "moveSpace":
         if (moveSpace(this.library, a.id, a.to)) this.saveLibrary();
