@@ -116,7 +116,7 @@ export interface AppState {
   /** Whether iCloud Drive is there to sync through (macOS, signed in). */
   icloud: boolean;
   /** Google Drive sync: whether this build can sign in, and how the last sync went. */
-  drive: { available: boolean; email: string | null; busy: boolean; error: string | null; at: number | null };
+  drive: { available: boolean; email: string | null; memoryOnly: boolean; busy: boolean; error: string | null; at: number | null };
 }
 
 export type Action =

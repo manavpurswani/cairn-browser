@@ -523,6 +523,7 @@ function SyncSection() {
     prefs.drive?.email ? t("sync.drive.signedIn", { email: prefs.drive.email }) : null,
     prefs.drive && drive.at ? t("sync.drive.lastSync", { time: new Date(drive.at).toLocaleTimeString(prefs.lang, { hour: "numeric", minute: "2-digit" }) }) : null,
     drive.available ? null : t("sync.drive.unavailable"),
+    drive.available && drive.memoryOnly ? t("sync.drive.noKeyring") : null,
   ]
     .filter(Boolean)
     .join(" ");

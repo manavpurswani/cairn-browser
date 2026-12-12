@@ -246,6 +246,11 @@ export class Cairn {
     this.scheduleTimer = setInterval(() => this.checkSchedule(), 30_000);
     this.armFocus();
     if (this.prefs.sync) this.startSync(false);
+    if (this.prefs.drive && !this.readDriveToken()) {
+      // Signed in last time, but the token is gone: kept in memory only (no keyring), or deleted.
+      delete this.prefs.drive;
+      this.savePrefs();
+    }
     if (this.prefs.drive) void this.startDrive(false);
 
     // Reopen where you were: the space's most recent tab, loaded lazily.
@@ -404,19 +409,41 @@ export class Cairn {
     return join(dirname(this.paths.prefs), "drive-token");
   }
 
-  /** The refresh token, encrypted with the system keychain where there is one. */
+  /** Held only in memory when there's no keychain to lock it with. */
+  private driveTokenInMemory: string | null = null;
+
+  /**
+   * Whether the system can lock the token away. Linux without a keyring (GNOME Keyring, KWallet)
+   * falls back to "basic_text", a key built into Chromium: as good as plain text, so Cairn won't
+   * write the token to disk there.
+   */
+  private get keychain(): boolean {
+    if (!safeStorage.isEncryptionAvailable()) return false;
+    return process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text";
+  }
+
+  /** The refresh token, encrypted with the system keychain. */
   private readDriveToken(): string | null {
+    if (!this.keychain) return this.driveTokenInMemory;
     try {
-      const data = readFileSync(this.driveTokenPath);
-      return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(data) : data.toString("utf8");
+      return safeStorage.decryptString(readFileSync(this.driveTokenPath));
     } catch {
       return null;
     }
   }
 
   private writeDriveToken(token: string): void {
-    const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(token) : Buffer.from(token, "utf8");
-    writeFileSync(this.driveTokenPath, data, { mode: 0o600 });
+    if (!this.keychain) {
+      this.driveTokenInMemory = token;
+      rmSync(this.driveTokenPath, { force: true });
+      return;
+    }
+    writeFileSync(this.driveTokenPath, safeStorage.encryptString(token), { mode: 0o600 });
+  }
+
+  private forgetDriveToken(): void {
+    this.driveTokenInMemory = null;
+    rmSync(this.driveTokenPath, { force: true });
   }
 
   /**
@@ -481,7 +508,7 @@ export class Cairn {
     if (e instanceof DriveError && e.signedOut) {
       // Google ended Cairn's access (you removed it, or changed your password): stop, and say so.
       this.stopSync("drive");
-      rmSync(this.driveTokenPath, { force: true });
+      this.forgetDriveToken();
       delete this.prefs.drive;
       this.savePrefs();
       this.driveState = { busy: false, error: this.t("sync.drive.signedOut"), at: null };
@@ -494,7 +521,7 @@ export class Cairn {
     if (!on) {
       this.stopSync("drive");
       const token = this.readDriveToken();
-      rmSync(this.driveTokenPath, { force: true });
+      this.forgetDriveToken();
       delete this.prefs.drive;
       this.savePrefs();
       this.driveState = { busy: false, error: null, at: null };
@@ -615,7 +642,7 @@ export class Cairn {
       update: this.update && this.setup.behavior.checkUpdates && this.update.version !== this.dismissedUpdate ? this.update : null,
       ports: this.ports,
       icloud: icloudAvailable(),
-      drive: { available: builtInClient() !== null, email: this.prefs.drive?.email ?? null, ...this.driveState },
+      drive: { available: builtInClient() !== null, email: this.prefs.drive?.email ?? null, memoryOnly: !this.keychain, ...this.driveState },
     };
   }
 
