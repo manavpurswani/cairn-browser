@@ -29,7 +29,12 @@ export function Onboarding() {
 
   return (
     <div className="drag flex h-full flex-col bg-chrome">
-      <div className="flex h-12 shrink-0 items-center justify-end px-4">
+      <div className="flex h-12 shrink-0 items-center justify-end gap-2 px-4">
+        {state.prefs.onboarded && (
+          <button type="button" onClick={() => void act({ type: "view", view: "settings" })} className="no-drag press rounded-[8px] px-2.5 py-1 text-[13px] text-ink-2 hover:bg-hover hover:text-ink">
+            {t("onboard.cancel")}
+          </button>
+        )}
         <div className="no-drag">
           <Segmented label={t("settings.language")} value={state.prefs.lang} options={[{ value: "en" as const, label: "EN" }, { value: "es" as const, label: "ES" }]} onChange={(v) => void act({ type: "lang", lang: v })} />
         </div>

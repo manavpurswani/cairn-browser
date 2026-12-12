@@ -49,6 +49,9 @@ export function Settings() {
         <SetupFileCard />
 
         <Section title={t("settings.presets")}>
+          <Field label={t("settings.rerun")} hint={t("settings.rerun.hint")}>
+            <Button onClick={() => void act({ type: "rerunSetup" })}>{t("settings.rerun.button")}</Button>
+          </Field>
           <div className="grid grid-cols-2 gap-3 py-4 sm:grid-cols-3">
             {PRESET_IDS.map((id) => {
               const on = setup.basedOn === id;

@@ -173,7 +173,8 @@ export type Action =
   | { type: "resetPermission"; key: string }
   | { type: "clearSiteData"; origin: string }
   | { type: "lang"; lang: Lang }
-  | { type: "finishOnboarding"; preset: PresetId };
+  | { type: "finishOnboarding"; preset: PresetId }
+  | { type: "rerunSetup" };
 
 export interface ActionResult {
   ok: boolean;

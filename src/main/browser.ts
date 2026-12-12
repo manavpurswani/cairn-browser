@@ -54,11 +54,18 @@ const COMPACT_EDGE = 8;
 const GAP = 8;
 const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, round: 16 };
 const MAX_LIVE_TABS = 16;
-/** Pops the playing, audible video out into picture-in-picture (needs a user gesture: executeJavaScript(…, true)). */
+/**
+ * Pops the playing, audible video out into picture-in-picture (needs a user gesture: executeJavaScript(…, true)).
+ * Some players (Netflix) mark their video disablePictureInPicture; since this only runs for the video already
+ * playing aloud, and only when the user has auto picture-in-picture on, Cairn lifts that flag.
+ */
 const PIP_ENTER = `(() => {
   if (document.pictureInPictureElement) return;
-  const v = [...document.querySelectorAll("video")].find((v) => !v.paused && !v.muted && v.volume > 0 && v.readyState > 2 && v.videoWidth > 0 && !v.disablePictureInPicture);
-  if (v) v.requestPictureInPicture().catch(() => {});
+  const playing = [...document.querySelectorAll("video")].filter((v) => !v.paused && !v.muted && v.volume > 0 && v.readyState > 2 && v.videoWidth > 0);
+  const v = playing.find((v) => !v.disablePictureInPicture) ?? playing[0];
+  if (!v) return;
+  v.disablePictureInPicture = false;
+  v.requestPictureInPicture().catch(() => {});
 })()`;
 const PIP_EXIT = `document.pictureInPictureElement ? document.exitPictureInPicture().catch(() => {}) : undefined`;
 /** Height of the preview card's toolbar, above its page. */
@@ -114,6 +121,8 @@ export class Cairn {
   private split: SplitNode | null = null;
   private overlayState: Overlay | null = null;
   private view: AppState["view"];
+  /** Setup was opened again from Settings: finishing it applies the chosen layout, keeping sites and shortcuts. */
+  private rerunning = false;
   private findState: AppState["find"] = null;
   private suggestions: string[] = [];
   private fullscreen = false;
@@ -1743,6 +1752,7 @@ export class Cairn {
       }
       case "view":
         this.hideOverlay();
+        this.rerunning = false;
         this.view = a.view;
         this.layout();
         this.emit();
@@ -1939,12 +1949,20 @@ export class Cairn {
         this.onMenuChange();
         this.emit();
         break;
+      case "rerunSetup":
+        this.rerunning = true;
+        this.view = "onboarding";
+        this.layout();
+        this.emit();
+        break;
       case "finishOnboarding":
-        if (!this.prefs.onboarded) {
+        if (!this.prefs.onboarded || this.rerunning) {
           const next = structuredClone(PRESETS[a.preset]);
           next.sites = this.setup.sites;
+          next.keys = this.setup.keys;
           this.saveSetup(next);
         }
+        this.rerunning = false;
         this.prefs.onboarded = true;
         this.savePrefs();
         this.view = "browser";
