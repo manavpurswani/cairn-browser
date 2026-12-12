@@ -15,4 +15,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "cairn-android"
-include(":core")
+include(":core", ":app")

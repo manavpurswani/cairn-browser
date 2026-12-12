@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="stone">#EFEDEA</color>
+    <color name="terracotta">#D4573B</color>
+    <color name="icon_ground">#1F1C19</color>
+</resources>

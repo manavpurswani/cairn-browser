@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Cairn</string>
+
+    <string name="welcome_title">Your Cairn, on your phone</string>
+    <string name="welcome_body">Cairn reads your spaces, pinned tabs and Setup from your computer. Tabs you open here stay on this phone.</string>
+    <string name="sync_google_drive">Sync with Google Drive</string>
+    <string name="drive_hint">On your computer, turn on Settings, Sync, Google Drive. Cairn only sees its own hidden folder in your Drive, never your files.</string>
+    <string name="use_folder">Use a synced folder</string>
+    <string name="folder_hint">For a folder another app keeps in step with your computer, like Syncthing or Nextcloud.</string>
+    <string name="start_without_computer">Start without a computer</string>
+
+    <string name="settings">Settings</string>
+    <string name="search_or_go">Search %1$s or go to a site</string>
+    <string name="your_search_engine">your search engine</string>
+    <string name="go">Go</string>
+    <string name="private_tab">Private tab</string>
+    <string name="private_tabs">Private tabs</string>
+    <string name="close_private">Close private tabs</string>
+    <string name="try_again">Try again</string>
+    <string name="pinned">Pinned</string>
+    <string name="close_all">Close all</string>
+    <string name="close_tab">Close tab</string>
+    <string name="empty_space">Type an address or a search below. Pinned tabs from your computer show here too.</string>
+    <plurals name="tabs_on_phone">
+        <item quantity="one">%d tab on this phone</item>
+        <item quantity="other">%d tabs on this phone</item>
+    </plurals>
+    <plurals name="archived_count">
+        <item quantity="one">%d archived tab, in Settings</item>
+        <item quantity="other">%d archived tabs, in Settings</item>
+    </plurals>
+
+    <string name="back">Back</string>
+    <string name="forward">Forward</string>
+    <string name="reload">Reload</string>
+    <string name="stop">Stop</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="address_label">Address: %1$s. Edit</string>
+    <string name="page_actions">Page actions</string>
+    <string name="smaller_text">Smaller text</string>
+    <string name="bigger_text">Bigger text</string>
+    <string name="share">Share</string>
+    <string name="copy_link">Copy link</string>
+    <string name="link_copied">Link copied</string>
+    <string name="reader">Reader view</string>
+    <string name="find_on_page">Find on page</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="copy_citation">Copy citation</string>
+    <string name="citation_copied">%1$s citation copied</string>
+    <string name="citation_failed">This page can\'t be cited yet. Try again once it has loaded.</string>
+    <string name="block_ads_here">Block ads on this site</string>
+    <string name="ads_allowed_by_setup">Ads allowed here by your Setup</string>
+    <string name="desktop_site">Desktop site</string>
+    <string name="no_article">No article here</string>
+    <string name="no_article_body">Reader view needs a page with an article on it.</string>
+
+    <string name="open_in_new_tab">Open in new tab</string>
+    <string name="open_in_private_tab">Open in private tab</string>
+    <string name="open_in_space">Open in %1$s</string>
+    <string name="share_link">Share link</string>
+    <string name="open_image">Open image</string>
+    <string name="copy_image_address">Copy image address</string>
+    <string name="opened_in">Opened in %1$s</string>
+    <string name="switched_for_timetable">Switched to %1$s for its timetable</string>
+    <string name="no_app_for_link">No app on this phone opens that link</string>
+    <string name="downloaded">Saved %1$s to Downloads</string>
+    <string name="download_failed">The download didn\'t finish</string>
+
+    <string name="username">Username</string>
+    <string name="password">Password</string>
+    <string name="sign_in">Sign in</string>
+    <string name="pick_colour">Pick a colour (#rrggbb)</string>
+    <string name="popup_blocked">This page tried to open %1$s in a new window.</string>
+    <string name="open">Open</string>
+    <string name="block">Block</string>
+    <string name="leave_page">Leave this page? Changes you made may not be saved.</string>
+    <string name="leave">Leave</string>
+    <string name="stay">Stay</string>
+    <string name="resend_form">Send this form again?</string>
+    <string name="resend">Send again</string>
+    <string name="wants_to">This site wants to %1$s.</string>
+    <string name="perm_location">know your location</string>
+    <string name="perm_camera">use your camera</string>
+    <string name="perm_microphone">use your microphone</string>
+    <string name="perm_cam_mic">use your camera and microphone</string>
+    <string name="perm_drm">play protected video</string>
+    <string name="perm_storage">keep its data on this phone</string>
+    <string name="perm_storage_access">use its cookies inside another site</string>
+    <string name="allow">Allow</string>
+    <string name="dont_allow">Don\'t allow</string>
+
+    <string name="your_computer">Your computer</string>
+    <string name="reading_drive">Reading from Google Drive</string>
+    <string name="reading_folder">Reading from a synced folder</string>
+    <string name="not_connected">Not connected to a computer</string>
+    <string name="last_read">Last read %1$s</string>
+    <string name="read_again">Read again</string>
+    <string name="reading">Reading…</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="disconnect_q">Disconnect from your computer?</string>
+    <string name="disconnect_body">This phone keeps its own tabs and goes back to the Classic Setup. Nothing changes on your computer.</string>
+    <string name="computer_hint">Your computer writes your Setup and spaces; this phone reads them. Tabs opened here stay here.</string>
+    <string name="drive_sign_in_again">Google Drive needs you to sign in again</string>
+    <string name="drive_unavailable">Google Drive can\'t be reached right now</string>
+    <string name="folder_unavailable">That folder can\'t be read right now</string>
+    <string name="library_unreadable">Your spaces file couldn\'t be read, so the last good copy stays</string>
+
+    <string name="blocking">Ad and tracker blocking</string>
+    <string name="blocking_on">On</string>
+    <string name="blocking_off">Off</string>
+    <string name="set_on_computer">Set in your Setup, on your computer</string>
+    <plurals name="sites_off_here">
+        <item quantity="one">Off on %d site on this phone</item>
+        <item quantity="other">Off on %d sites on this phone</item>
+    </plurals>
+    <string name="block_everywhere_again">Block on every site again</string>
+
+    <string name="history">History</string>
+    <plurals name="pages_remembered">
+        <item quantity="one">%d page remembered, only on this phone</item>
+        <item quantity="other">%d pages remembered, only on this phone</item>
+    </plurals>
+    <string name="history_off">Off in your Setup</string>
+    <string name="suggestions_on">Search suggestions on: what you type goes to your search engine</string>
+    <string name="suggestions_off">Search suggestions off: what you type stays on this phone</string>
+    <string name="clear_history">Clear history</string>
+    <string name="clear_history_q">Clear history?</string>
+    <string name="clear_history_body">Every page this phone remembers goes. Your computer\'s history isn\'t touched.</string>
+
+    <string name="archive">Archive</string>
+    <plurals name="archive_after">
+        <item quantity="one">Tabs left alone for %d hour go to the archive</item>
+        <item quantity="other">Tabs left alone for %d hours go to the archive</item>
+    </plurals>
+    <string name="archive_never">Tabs are never archived</string>
+    <string name="clear_archive">Clear archive</string>
+
+    <string name="about">About</string>
+    <string name="about_body">Free and open source. Pages run on GeckoView (Mozilla, MPL 2.0); ads are blocked with Ghostery\'s engine (MPL 2.0); reader view uses Mozilla\'s Readability (Apache 2.0).</string>
+    <string name="privacy">Privacy</string>
+    <string name="source_code">Source code</string>
+</resources>

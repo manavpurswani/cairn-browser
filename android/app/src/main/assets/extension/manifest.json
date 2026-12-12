@@ -1,0 +1,29 @@
+{
+  "manifest_version": 2,
+  "name": "Cairn",
+  "description": "Cairn's own page side on Android: ad and tracker blocking (Ghostery's engine), site styles and text size, citations and reader view.",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "builtin@cairnbrowser.com" } },
+  "permissions": [
+    "<all_urls>",
+    "webRequest",
+    "webRequestBlocking",
+    "webNavigation",
+    "tabs",
+    "storage",
+    "unlimitedStorage",
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons"
+  ],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ]
+}

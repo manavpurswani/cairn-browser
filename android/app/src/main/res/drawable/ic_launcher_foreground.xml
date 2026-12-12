@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cairn's logo: three stones stacked into a C, a terracotta capstone on top (resources/icon.svg). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:scaleX="0.8" android:scaleY="0.8" android:pivotX="268" android:pivotY="268" android:translateX="-12" android:translateY="-12">
+        <path android:pathData="M179.3,337.6 A122,122 0 0,0 357.8,340.7" android:strokeWidth="92" android:strokeLineCap="round" android:fillColor="#00000000"><aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="140" android:startY="100" android:endX="320" android:endY="430"><item android:offset="0" android:color="#FF857b70"/><item android:offset="1" android:color="#FF544d46"/></gradient></aapt:attr></path>
+        <path android:pathData="M191.6,162.5 A122,122 0 0,0 191.6,349.5" android:strokeWidth="108" android:strokeLineCap="round" android:strokeColor="@color/icon_ground" android:fillColor="#00000000" />
+        <path android:pathData="M191.6,162.5 A122,122 0 0,0 191.6,349.5" android:strokeWidth="80" android:strokeLineCap="round" android:fillColor="#00000000"><aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="140" android:startY="100" android:endX="320" android:endY="430"><item android:offset="0" android:color="#FFe6ddd0"/><item android:offset="1" android:color="#FFaa9f91"/></gradient></aapt:attr></path>
+        <path android:pathData="M351.6,165.3 A122,122 0 0,0 182.2,171.3" android:strokeWidth="94" android:strokeLineCap="round" android:strokeColor="@color/icon_ground" android:fillColor="#00000000" />
+        <path android:pathData="M351.6,165.3 A122,122 0 0,0 182.2,171.3" android:strokeWidth="66" android:strokeLineCap="round" android:fillColor="#00000000"><aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="140" android:startY="100" android:endX="320" android:endY="430"><item android:offset="0" android:color="#FFf07b59"/><item android:offset="1" android:color="#FFc3452b"/></gradient></aapt:attr></path>
+    </group>
+</vector>
