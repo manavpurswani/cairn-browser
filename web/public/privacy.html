@@ -16,10 +16,12 @@
     <h2>This website</h2>
     <p>No cookies, no analytics, no tracking. Fonts and scripts are served from this site. To show the newest version, the page asks GitHub's public API which release is the latest; GitHub sees that request like any visit to GitHub. The site is hosted on GitHub Pages, which keeps its own server logs.</p>
     <h2>The Cairn app</h2>
-    <p>There's no Cairn account, server, telemetry, crash reporting or sync. Cairn connects to the sites you visit, and to your search engine when you search.</p>
+    <p>There's no Cairn account, server, telemetry or crash reporting. Cairn connects to the sites you visit, and to your search engine when you search.</p>
     <ul>
       <li><strong>On your computer only:</strong> your Setup file, your spaces and tabs, your history and your site permissions. History can be turned off and cleared in Settings.</li>
-      <li><strong>Cookies</strong> are stored encrypted, with a key kept in your system keychain.</li>
+      <li><strong>Cookies</strong> are stored encrypted, with a key kept in your system keychain. Any account can be set to sign out of everything when Cairn quits.</li>
+      <li><strong>iCloud sync</strong> is off by default. If you turn it on, Cairn copies your Setup, your spaces with their pinned tabs and favorites, and your account names and addresses to a Cairn folder in your iCloud Drive, and Apple handles them from there as it does any iCloud Drive file. History, today's tabs, cookies and private spaces stay on this Mac.</li>
+      <li><strong>Google sign-in:</strong> when an account is signed in to Google, Cairn asks Google which address that is, the same request Chrome makes for its profile menu, so it can show the address beside your spaces. It goes to Google only, from that account's own session.</li>
       <li><strong>Search suggestions</strong> are off by default. If you turn them on, what you type goes to your search engine as you type.</li>
       <li><strong>Downloads Cairn makes by itself:</strong> the Widevine module from Google's component updater (for protected video), and ad and tracker filter lists from Ghostery's servers. Neither request carries your browsing or anything identifying you beyond what any download does.</li>
       <li><strong>Update check:</strong> twice a day, Cairn asks GitHub for the number of the latest release, so it can tell you when a new version is out. The request carries nothing about you, and you can turn it off in Settings or with <code>behavior.checkUpdates</code> in your Setup.</li>
