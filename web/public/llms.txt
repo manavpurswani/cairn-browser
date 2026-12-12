@@ -16,7 +16,7 @@ Cairn is in early preview (version 0.1). It is MIT licensed and built on Chromiu
 
 ## Links
 
-- [Website and download](https://manavpurswani.github.io/cairn-browser/)
+- [Website and download](https://cairnbrowser.com/)
 - [Source code and README](https://github.com/manavpurswani/cairn-browser)
 - [Releases](https://github.com/manavpurswani/cairn-browser/releases)
-- [Privacy](https://manavpurswani.github.io/cairn-browser/privacy.html)
+- [Privacy](https://cairnbrowser.com/privacy.html)

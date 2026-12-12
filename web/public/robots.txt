@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://manavpurswani.github.io/cairn-browser/sitemap.xml
+Sitemap: https://cairnbrowser.com/sitemap.xml
