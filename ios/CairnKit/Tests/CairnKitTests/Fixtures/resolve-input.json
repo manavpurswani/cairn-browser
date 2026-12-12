@@ -1,0 +1,618 @@
+[
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "",
+  "url": ""
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "   ",
+  "url": ""
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "github.com",
+  "url": "https://github.com"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "github.com/anthropics/x?y=1",
+  "url": "https://github.com/anthropics/x?y=1"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "https://Example.com/A",
+  "url": "https://Example.com/A"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "http://example.com",
+  "url": "http://example.com"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "file:///etc/hosts",
+  "url": "file:///etc/hosts"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "about:blank",
+  "url": "about:blank"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "ABOUT:BLANK",
+  "url": "ABOUT:BLANK"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "localhost",
+  "url": "http://localhost"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "localhost:3000/path",
+  "url": "http://localhost:3000/path"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "192.168.1.1:8080",
+  "url": "http://192.168.1.1:8080"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "10.0.0.1",
+  "url": "http://10.0.0.1"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "sub.domain.co.uk",
+  "url": "https://sub.domain.co.uk"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "how to tie a tie",
+  "url": "https://duckduckgo.com/?q=how%20to%20tie%20a%20tie"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "what is 2+2?",
+  "url": "https://duckduckgo.com/?q=what%20is%202%2B2%3F"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "café",
+  "url": "https://duckduckgo.com/?q=caf%C3%A9"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "naïve.example",
+  "url": "https://duckduckgo.com/?q=na%C3%AFve.example"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "foo",
+  "url": "https://duckduckgo.com/?q=foo"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "a.b",
+  "url": "https://duckduckgo.com/?q=a.b"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "example.c",
+  "url": "https://duckduckgo.com/?q=example.c"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "x.io:99999",
+  "url": "https://x.io:99999"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "100% & more/that",
+  "url": "https://duckduckgo.com/?q=100%25%20%26%20more%2Fthat"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "日本語 テスト",
+  "url": "https://duckduckgo.com/?q=%E6%97%A5%E6%9C%AC%E8%AA%9E%20%E3%83%86%E3%82%B9%E3%83%88"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "emoji 🚀 here",
+  "url": "https://duckduckgo.com/?q=emoji%20%F0%9F%9A%80%20here"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "  padded.example  ",
+  "url": "https://padded.example"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "javascript:alert(1)",
+  "url": "https://duckduckgo.com/?q=javascript%3Aalert(1)"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "user@example.com",
+  "url": "https://duckduckgo.com/?q=user%40example.com"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "",
+  "url": ""
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "   ",
+  "url": ""
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "github.com",
+  "url": "https://github.com"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "github.com/anthropics/x?y=1",
+  "url": "https://github.com/anthropics/x?y=1"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "https://Example.com/A",
+  "url": "https://Example.com/A"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "http://example.com",
+  "url": "http://example.com"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "file:///etc/hosts",
+  "url": "file:///etc/hosts"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "about:blank",
+  "url": "about:blank"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "ABOUT:BLANK",
+  "url": "ABOUT:BLANK"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "localhost",
+  "url": "http://localhost"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "localhost:3000/path",
+  "url": "http://localhost:3000/path"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "192.168.1.1:8080",
+  "url": "http://192.168.1.1:8080"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "10.0.0.1",
+  "url": "http://10.0.0.1"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "sub.domain.co.uk",
+  "url": "https://sub.domain.co.uk"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "how to tie a tie",
+  "url": "https://www.google.com/search?q=how%20to%20tie%20a%20tie"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "what is 2+2?",
+  "url": "https://www.google.com/search?q=what%20is%202%2B2%3F"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "café",
+  "url": "https://www.google.com/search?q=caf%C3%A9"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "naïve.example",
+  "url": "https://www.google.com/search?q=na%C3%AFve.example"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "foo",
+  "url": "https://www.google.com/search?q=foo"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "a.b",
+  "url": "https://www.google.com/search?q=a.b"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "example.c",
+  "url": "https://www.google.com/search?q=example.c"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "x.io:99999",
+  "url": "https://x.io:99999"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "100% & more/that",
+  "url": "https://www.google.com/search?q=100%25%20%26%20more%2Fthat"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "日本語 テスト",
+  "url": "https://www.google.com/search?q=%E6%97%A5%E6%9C%AC%E8%AA%9E%20%E3%83%86%E3%82%B9%E3%83%88"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "emoji 🚀 here",
+  "url": "https://www.google.com/search?q=emoji%20%F0%9F%9A%80%20here"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "  padded.example  ",
+  "url": "https://padded.example"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "javascript:alert(1)",
+  "url": "https://www.google.com/search?q=javascript%3Aalert(1)"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "user@example.com",
+  "url": "https://www.google.com/search?q=user%40example.com"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "",
+  "url": ""
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "   ",
+  "url": ""
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "github.com",
+  "url": "https://github.com"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "github.com/anthropics/x?y=1",
+  "url": "https://github.com/anthropics/x?y=1"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "https://Example.com/A",
+  "url": "https://Example.com/A"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "http://example.com",
+  "url": "http://example.com"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "file:///etc/hosts",
+  "url": "file:///etc/hosts"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "about:blank",
+  "url": "about:blank"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "ABOUT:BLANK",
+  "url": "ABOUT:BLANK"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "localhost",
+  "url": "http://localhost"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "localhost:3000/path",
+  "url": "http://localhost:3000/path"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "192.168.1.1:8080",
+  "url": "http://192.168.1.1:8080"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "10.0.0.1",
+  "url": "http://10.0.0.1"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "sub.domain.co.uk",
+  "url": "https://sub.domain.co.uk"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "how to tie a tie",
+  "url": "https://s.example/find?q=how%20to%20tie%20a%20tie&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "what is 2+2?",
+  "url": "https://s.example/find?q=what%20is%202%2B2%3F&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "café",
+  "url": "https://s.example/find?q=caf%C3%A9&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "naïve.example",
+  "url": "https://s.example/find?q=na%C3%AFve.example&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "foo",
+  "url": "https://s.example/find?q=foo&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "a.b",
+  "url": "https://s.example/find?q=a.b&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "example.c",
+  "url": "https://s.example/find?q=example.c&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "x.io:99999",
+  "url": "https://x.io:99999"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "100% & more/that",
+  "url": "https://s.example/find?q=100%25%20%26%20more%2Fthat&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "日本語 テスト",
+  "url": "https://s.example/find?q=%E6%97%A5%E6%9C%AC%E8%AA%9E%20%E3%83%86%E3%82%B9%E3%83%88&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "emoji 🚀 here",
+  "url": "https://s.example/find?q=emoji%20%F0%9F%9A%80%20here&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "  padded.example  ",
+  "url": "https://padded.example"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "javascript:alert(1)",
+  "url": "https://s.example/find?q=javascript%3Aalert(1)&lang=en"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "user@example.com",
+  "url": "https://s.example/find?q=user%40example.com&lang=en"
+ }
+]

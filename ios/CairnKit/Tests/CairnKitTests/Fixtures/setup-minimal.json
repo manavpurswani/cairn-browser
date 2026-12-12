@@ -1,0 +1,35 @@
+{
+  "setup": 1,
+  "name": "Minimal",
+  "basedOn": "minimal",
+  "layout": {
+    "sidebar": "left",
+    "compact": true,
+    "favorites": "off",
+    "address": "hidden",
+    "spaceSwitcher": "icons"
+  },
+  "behavior": {
+    "archiveAfterHours": 24,
+    "newTab": "start-page",
+    "restoreSession": true,
+    "searchSuggestions": false,
+    "blockAds": true,
+    "history": true,
+    "autoPip": true,
+    "checkUpdates": true
+  },
+  "theme": {
+    "mode": "system",
+    "accent": "#3c3a36",
+    "radius": "square",
+    "density": "compact",
+    "font": "system",
+    "contrast": "normal"
+  },
+  "search": {
+    "engine": "duckduckgo"
+  },
+  "sites": [],
+  "keys": {}
+}

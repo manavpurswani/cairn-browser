@@ -1,0 +1,8 @@
+{
+ "setup": 2,
+ "basedOn": "keyboard",
+ "theme": {
+  "mode": "dark"
+ },
+ "newThing": true
+}

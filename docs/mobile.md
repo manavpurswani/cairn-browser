@@ -1,6 +1,6 @@
 # Cairn Browser for iPhone: plan
 
-Status: planned 2026-12-12, not started. Desktop launch work (bugs from the first real users) goes ahead of this.
+Status: version 1 started 2026-12-12 in `ios/` (see `ios/README.md`). Done: the file reader with contract tests against the Mac's own code, first run with the folder picker, spaces you swipe between, favorites, pinned tabs and folders, phone-only tabs, one cookie store per account, the address bar, theme and search from the Setup, signing out per account. Not yet: ad blocking, the empty state for a space whose account never signed in on the phone, App Store name and listing. Desktop launch work (bugs from the first real users) still goes ahead of this.
 
 ## What it is
 
@@ -23,7 +23,7 @@ The Mac app writes two files when iCloud sync is on (`src/main/sync.ts`):
 Rules for the phone:
 1. Version 1 only reads. It never writes either file, so it can't damage a Mac's library.
 2. Unknown fields are kept and ignored, never dropped, so a newer Mac app and an older phone app can coexist.
-3. Any change to these formats on the Mac side gets a note in this file.
+3. Any change to these formats on the Mac side gets a note in this file. `test/ios-contract.test.ts` fails when the formats change, until the fixtures in `ios/CairnKit` are regenerated.
 
 **Getting at the folder:** the Mac writes into the ordinary iCloud Drive folder, not an app container. On the phone, the first run asks the user to pick the `Cairn` folder in the Files picker (`UIDocumentPickerViewController` for folders), then keeps a security-scoped bookmark. This needs no special entitlement and works with a free Apple ID while developing. A proper shared iCloud container (both apps reading `iCloud.<team>.cairn`) is nicer but needs both apps signed by the same Team ID, and the container belongs to that team; set it up once the long-term signing account is settled.
 
@@ -32,7 +32,7 @@ Rules for the phone:
 - First-run: pick the iCloud `Cairn` folder, or skip and start with one empty space.
 - Spaces: swipe between them, with their names, icons and tints from `library.json`.
 - In each space: favorites, pinned tabs and folders (read-only), plus the phone's own "today" tabs, which stay on the phone.
-- One `WKWebsiteDataStore` per Cairn account (keyed by the account id in `library.json`), so the logins follow the spaces. Signing in happens once per space on the phone; cookies never move between devices.
+- One `WKWebsiteDataStore` per Cairn account (keyed by a UUID derived from the account's partition name in `library.json`, which never changes), so the logins follow the spaces. Signing in happens once per space on the phone; cookies never move between devices.
 - Address bar with search using the Setup's search engine.
 - Ad and tracker blocking with `WKContentRuleList`, built from the same filter lists. Safari's format caps each list at 150,000 rules, so split lists and compile them in the background on first run.
 - Light and dark from the Setup's theme.

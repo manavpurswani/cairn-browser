@@ -1,0 +1,35 @@
+{
+  "setup": 1,
+  "name": "Developer",
+  "basedOn": "developer",
+  "layout": {
+    "sidebar": "left",
+    "compact": false,
+    "favorites": "list",
+    "address": "sidebar",
+    "spaceSwitcher": "names"
+  },
+  "behavior": {
+    "archiveAfterHours": 24,
+    "newTab": "command-bar",
+    "restoreSession": true,
+    "searchSuggestions": false,
+    "blockAds": true,
+    "history": true,
+    "autoPip": true,
+    "checkUpdates": true
+  },
+  "theme": {
+    "mode": "dark",
+    "accent": "#3aa676",
+    "radius": "square",
+    "density": "compact",
+    "font": "mono",
+    "contrast": "normal"
+  },
+  "search": {
+    "engine": "duckduckgo"
+  },
+  "sites": [],
+  "keys": {}
+}

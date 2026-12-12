@@ -21,3 +21,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+  ios:
+    # The iPhone app: the file reader's tests (against fixtures the Mac code writes), then a
+    # simulator build with no signing.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: swift test
+        working-directory: ios/CairnKit
+      - run: xcodebuild -project Cairn.xcodeproj -scheme Cairn -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios

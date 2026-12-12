@@ -1,0 +1,129 @@
+{
+ "version": 1,
+ "activeSpaceId": "nope",
+ "favorites": [
+  "t1",
+  "missing",
+  7
+ ],
+ "futureField": {
+  "kept": "by the phone, ignored"
+ },
+ "accounts": [
+  {
+   "id": "main",
+   "name": "Main account with a name far longer than forty characters in it",
+   "email": "a@b.c"
+  },
+  {
+   "id": "acct_ok",
+   "name": "Work",
+   "partition": "persist:cairn-account-work"
+  },
+  {
+   "id": "acct_bad",
+   "name": "Bad",
+   "partition": "persist:somewhere-else"
+  },
+  {
+   "id": "acct_ok",
+   "name": "Duplicate",
+   "partition": "persist:cairn-account-dup"
+  },
+  {
+   "name": "No id",
+   "partition": "persist:cairn-account-x"
+  }
+ ],
+ "spaces": [
+  {
+   "id": "s1",
+   "name": "One",
+   "icon": "🎯",
+   "tint": "red",
+   "pinned": [
+    "t2",
+    "f1",
+    "ghost"
+   ],
+   "today": [
+    "t3"
+   ],
+   "account": "acct_bad",
+   "unknownKey": 1
+  },
+  {
+   "id": "s2",
+   "name": "Two",
+   "tint": "#3AA676",
+   "pinned": [],
+   "today": [],
+   "isolated": true
+  },
+  {
+   "id": "s3",
+   "name": "Three",
+   "icon": "",
+   "tint": "#8a5cf6",
+   "pinned": "not a list",
+   "account": "main",
+   "textSize": 1.25
+  },
+  {
+   "id": "s4",
+   "name": "Hidden",
+   "icon": "",
+   "tint": "#8a5cf6",
+   "pinned": [],
+   "today": [],
+   "private": true
+  },
+  {
+   "name": "No id"
+  },
+  null
+ ],
+ "items": {
+  "t1": {
+   "id": "t1",
+   "kind": "tab",
+   "url": "https://one.example/",
+   "title": "One",
+   "lastActive": ""
+  },
+  "t2": {
+   "id": "t2",
+   "kind": "tab",
+   "url": "https://two.example/",
+   "title": "Two",
+   "rename": "2",
+   "lastActive": ""
+  },
+  "t3": {
+   "id": "t3",
+   "kind": "tab",
+   "url": "https://three.example/",
+   "title": "Three",
+   "lastActive": ""
+  },
+  "f1": {
+   "id": "f1",
+   "kind": "folder",
+   "name": "F",
+   "children": [
+    "t1",
+    "gone"
+   ],
+   "open": false
+  },
+  "broken": {
+   "id": "broken",
+   "kind": "tab",
+   "title": "No url"
+  },
+  "weird": {
+   "id": "weird",
+   "kind": "widget"
+  }
+ }
+}

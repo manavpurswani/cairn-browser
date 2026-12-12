@@ -1,0 +1,92 @@
+{
+ "version": 1,
+ "spaces": [
+  {
+   "id": "s1",
+   "name": "One",
+   "icon": "🎯",
+   "tint": "#d4573b",
+   "pinned": [
+    "t2",
+    "f1"
+   ],
+   "today": [
+    "t3"
+   ]
+  },
+  {
+   "id": "s2",
+   "name": "Two",
+   "icon": "",
+   "tint": "#3AA676",
+   "pinned": [],
+   "today": [],
+   "account": "acct_s2"
+  },
+  {
+   "id": "s3",
+   "name": "Three",
+   "icon": "",
+   "tint": "#8a5cf6",
+   "pinned": [],
+   "today": [],
+   "textSize": 1.25
+  }
+ ],
+ "activeSpaceId": "s1",
+ "favorites": [
+  "t1"
+ ],
+ "items": {
+  "t1": {
+   "id": "t1",
+   "kind": "tab",
+   "url": "https://one.example/",
+   "title": "One",
+   "lastActive": ""
+  },
+  "t2": {
+   "id": "t2",
+   "kind": "tab",
+   "url": "https://two.example/",
+   "title": "Two",
+   "rename": "2",
+   "lastActive": ""
+  },
+  "t3": {
+   "id": "t3",
+   "kind": "tab",
+   "url": "https://three.example/",
+   "title": "Three",
+   "lastActive": ""
+  },
+  "f1": {
+   "id": "f1",
+   "kind": "folder",
+   "name": "F",
+   "children": [
+    "t1"
+   ],
+   "open": false
+  }
+ },
+ "archive": [],
+ "accounts": [
+  {
+   "id": "main",
+   "name": "Main account with a name far longer than",
+   "partition": "persist:cairn",
+   "email": "a@b.c"
+  },
+  {
+   "id": "acct_ok",
+   "name": "Work",
+   "partition": "persist:cairn-account-work"
+  },
+  {
+   "id": "acct_s2",
+   "name": "Two",
+   "partition": "persist:cairn-space-s2"
+  }
+ ]
+}

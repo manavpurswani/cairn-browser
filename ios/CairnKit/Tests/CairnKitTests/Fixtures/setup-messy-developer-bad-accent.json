@@ -1,0 +1,11 @@
+{
+ "setup": 1,
+ "basedOn": "developer",
+ "theme": {
+  "accent": "green",
+  "mode": "sepia"
+ },
+ "search": {
+  "engine": "kagi"
+ }
+}

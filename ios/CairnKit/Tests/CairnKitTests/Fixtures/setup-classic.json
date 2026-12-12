@@ -1,0 +1,35 @@
+{
+  "setup": 1,
+  "name": "Classic",
+  "basedOn": "classic",
+  "layout": {
+    "sidebar": "left",
+    "compact": false,
+    "favorites": "grid",
+    "address": "sidebar",
+    "spaceSwitcher": "icons"
+  },
+  "behavior": {
+    "archiveAfterHours": 12,
+    "newTab": "command-bar",
+    "restoreSession": true,
+    "searchSuggestions": false,
+    "blockAds": true,
+    "history": true,
+    "autoPip": true,
+    "checkUpdates": true
+  },
+  "theme": {
+    "mode": "system",
+    "accent": "#d4573b",
+    "radius": "soft",
+    "density": "comfortable",
+    "font": "system",
+    "contrast": "normal"
+  },
+  "search": {
+    "engine": "duckduckgo"
+  },
+  "sites": [],
+  "keys": {}
+}

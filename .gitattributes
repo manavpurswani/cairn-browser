@@ -1,0 +1,2 @@
+# The iPhone contract fixtures are compared byte for byte (test/ios-contract.test.ts).
+ios/CairnKit/Tests/CairnKitTests/Fixtures/** text eol=lf

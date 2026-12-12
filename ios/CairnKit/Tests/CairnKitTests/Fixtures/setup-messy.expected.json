@@ -1,0 +1,75 @@
+{
+ "not-an-object": {
+  "name": "Classic",
+  "basedOn": "classic",
+  "theme": {
+   "mode": "system",
+   "accent": "#d4573b"
+  },
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "blockAds": true
+ },
+ "developer-bad-accent": {
+  "name": "Developer",
+  "basedOn": "developer",
+  "theme": {
+   "mode": "dark",
+   "accent": "#3aa676"
+  },
+  "search": {
+   "engine": "kagi"
+  },
+  "blockAds": true
+ },
+ "custom-search": {
+  "name": "Mine",
+  "basedOn": "student",
+  "theme": {
+   "mode": "light",
+   "accent": "#abcdef"
+  },
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://search.example/?s=%s&x=1"
+  },
+  "blockAds": false
+ },
+ "custom-search-bad": {
+  "name": "Minimal",
+  "basedOn": "minimal",
+  "theme": {
+   "mode": "system",
+   "accent": "#3c3a36"
+  },
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "blockAds": true
+ },
+ "arc-like": {
+  "name": "Classic",
+  "basedOn": "classic",
+  "theme": {
+   "mode": "system",
+   "accent": "#d4573b"
+  },
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "blockAds": true
+ },
+ "future-version": {
+  "name": "Keyboard-only",
+  "basedOn": "keyboard",
+  "theme": {
+   "mode": "dark",
+   "accent": "#8a5cf6"
+  },
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "blockAds": true
+ }
+}

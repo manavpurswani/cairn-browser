@@ -1,0 +1,130 @@
+{
+ "version": 1,
+ "spaces": [
+  {
+   "id": "space_personal",
+   "name": "Personal",
+   "icon": "",
+   "tint": "#d4573b",
+   "pinned": [
+    "pin_news",
+    "folder_read"
+   ],
+   "today": []
+  },
+  {
+   "id": "space_school",
+   "name": "School",
+   "icon": "📚",
+   "tint": "#2f6fdf",
+   "pinned": [
+    "pin_canvas"
+   ],
+   "today": [],
+   "account": "acct_school",
+   "routes": [
+    "canvas.school.example"
+   ],
+   "schedule": [
+    {
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "start": "08:30",
+     "end": "15:00"
+    }
+   ],
+   "textSize": 1.1
+  }
+ ],
+ "activeSpaceId": "space_personal",
+ "favorites": [
+  "fav_mail",
+  "fav_cal"
+ ],
+ "items": {
+  "fav_mail": {
+   "id": "fav_mail",
+   "kind": "tab",
+   "url": "https://mail.example.com/",
+   "title": "Mail",
+   "lastActive": "",
+   "favicon": "https://mail.example.com/favicon.ico"
+  },
+  "fav_cal": {
+   "id": "fav_cal",
+   "kind": "tab",
+   "url": "https://calendar.example.com/",
+   "title": "Calendar",
+   "lastActive": ""
+  },
+  "pin_news": {
+   "id": "pin_news",
+   "kind": "tab",
+   "url": "https://news.example.org/",
+   "title": "News front page",
+   "lastActive": "",
+   "rename": "News"
+  },
+  "folder_read": {
+   "id": "folder_read",
+   "kind": "folder",
+   "name": "Reading",
+   "children": [
+    "read_1",
+    "folder_deep"
+   ],
+   "open": true
+  },
+  "read_1": {
+   "id": "read_1",
+   "kind": "tab",
+   "url": "https://blog.example.net/post",
+   "title": "A long post",
+   "lastActive": ""
+  },
+  "folder_deep": {
+   "id": "folder_deep",
+   "kind": "folder",
+   "name": "Later",
+   "children": [
+    "read_2"
+   ],
+   "open": false
+  },
+  "read_2": {
+   "id": "read_2",
+   "kind": "tab",
+   "url": "https://example.com/ünïcode?q=a b",
+   "title": "Ünïcode",
+   "lastActive": ""
+  },
+  "pin_canvas": {
+   "id": "pin_canvas",
+   "kind": "tab",
+   "url": "https://canvas.school.example/courses",
+   "title": "Canvas",
+   "lastActive": ""
+  }
+ },
+ "archive": [],
+ "accounts": [
+  {
+   "id": "main",
+   "name": "Me",
+   "partition": "persist:cairn",
+   "email": "me@example.com"
+  },
+  {
+   "id": "acct_school",
+   "name": "School",
+   "partition": "persist:cairn-account-school",
+   "email": "student@school.example",
+   "forgetOnQuit": true
+  }
+ ]
+}

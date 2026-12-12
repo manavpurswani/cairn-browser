@@ -1,0 +1,16 @@
+{
+ "setup": 1,
+ "basedOn": "student",
+ "name": "  Mine  ",
+ "theme": {
+  "mode": "light",
+  "accent": "#ABCDEF"
+ },
+ "search": {
+  "engine": "custom",
+  "customUrl": "https://search.example/?s=%s&x=1"
+ },
+ "behavior": {
+  "blockAds": false
+ }
+}

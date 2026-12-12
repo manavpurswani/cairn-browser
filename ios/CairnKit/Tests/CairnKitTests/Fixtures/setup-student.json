@@ -1,0 +1,35 @@
+{
+  "setup": 1,
+  "name": "Student",
+  "basedOn": "student",
+  "layout": {
+    "sidebar": "left",
+    "compact": false,
+    "favorites": "list",
+    "address": "sidebar",
+    "spaceSwitcher": "names"
+  },
+  "behavior": {
+    "archiveAfterHours": 168,
+    "newTab": "start-page",
+    "restoreSession": true,
+    "searchSuggestions": false,
+    "blockAds": true,
+    "history": true,
+    "autoPip": true,
+    "checkUpdates": true
+  },
+  "theme": {
+    "mode": "system",
+    "accent": "#2f6fdf",
+    "radius": "round",
+    "density": "comfortable",
+    "font": "rounded",
+    "contrast": "normal"
+  },
+  "search": {
+    "engine": "duckduckgo"
+  },
+  "sites": [],
+  "keys": {}
+}
