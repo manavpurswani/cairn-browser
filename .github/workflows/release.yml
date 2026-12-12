@@ -20,6 +20,18 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Signs in to castLabs EVS so the build can carry a Widevine VMP signature (needed for Netflix).
+      # The password only lives in this step; the build uses the token EVS caches.
+      - name: Widevine VMP signing account (skipped until the EVS secrets are set)
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+        run: |
+          if [ -z "$EVS_ACCOUNT_NAME" ]; then echo "No EVS account set: building without a VMP signature."; exit 0; fi
+          python3 -m venv "$RUNNER_TEMP/evs"
+          "$RUNNER_TEMP/evs/bin/pip" install --quiet castlabs-evs==1.3.4
+          EVS_NO_ASK=1 "$RUNNER_TEMP/evs/bin/python" -m castlabs_evs.account reauth
+          echo "CAIRN_EVS_PYTHON=$RUNNER_TEMP/evs/bin/python" >> "$GITHUB_ENV"
       - name: Build (ad-hoc signed until there is an Apple Developer ID)
         run: npm run dist:mac -- --publish never
         env:

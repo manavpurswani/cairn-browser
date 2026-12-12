@@ -33,6 +33,17 @@ exports.default = async function afterPack(context) {
   await context.packager.addElectronFuses(context, await context.packager.generateFuseConfig(FUSES))
   console.log('  • fuses set: no RunAsNode, no NODE_OPTIONS/--inspect, cookie encryption, asar integrity, no file:// privileges')
 
+  // Widevine VMP signature from castLabs EVS, without which streaming services such as Netflix
+  // refuse to send keys. It has to come after the fuses (they rewrite the binary) and, on macOS,
+  // before code signing. The release workflow sets CAIRN_EVS_PYTHON once it has signed in to EVS.
+  const evs = process.env.CAIRN_EVS_PYTHON
+  if (evs && context.electronPlatformName !== 'linux') {
+    const env = { ...process.env, EVS_NO_ASK: '1' }
+    execFileSync(evs, ['-m', 'castlabs_evs.vmp', 'sign-pkg', context.appOutDir], { stdio: 'inherit', env })
+    execFileSync(evs, ['-m', 'castlabs_evs.vmp', 'verify-pkg', context.appOutDir], { stdio: 'inherit', env })
+    console.log('  • VMP signed for Widevine streaming')
+  }
+
   if (context.electronPlatformName !== 'darwin') return
   if (process.env.CSC_LINK || process.env.CSC_NAME) return
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
