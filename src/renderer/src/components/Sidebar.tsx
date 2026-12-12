@@ -1,5 +1,5 @@
 import { m } from "framer-motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronRight, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronRight, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -47,6 +47,8 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const switchedByClick = useRef(0);
   const prevSpace = useRef(space.id);
   const direction = useRef(1);
+  /** A two-finger sideways swipe on the sidebar moves one space, once per gesture (momentum included). */
+  const swipe = useRef({ x: 0, done: false, timer: 0 });
   const lists = useLists();
   /** A tab drag: reorders in the sidebar, or (not from the floating sidebar) drops onto the page to split it. */
   const startTabDrag = (e: DragEvent, id: string) => {
@@ -169,6 +171,20 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
               {live.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
             </button>
           )}
+          {panes(state.split).includes(id) && (
+            <button
+              type="button"
+              aria-label={t("split.exit")}
+              title={t("split.exit")}
+              onClick={(e) => {
+                e.stopPropagation();
+                void act({ type: "unsplit" });
+              }}
+              className="grid size-6 shrink-0 place-items-center rounded-[6px] text-accent hover:bg-hover"
+            >
+              <Columns2 size={13} />
+            </button>
+          )}
           <button
             type="button"
             aria-label={t("tab.close")}
@@ -202,6 +218,19 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         setDrop(null);
         if (!floating) void act({ type: "dragTab", id: null });
       }}
+      onWheel={(e) => {
+        if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || library.spaces.length < 2) return;
+        // The space chips scroll sideways themselves when names are shown.
+        if ((e.target as HTMLElement).closest('[role="tablist"]')) return;
+        const s = swipe.current;
+        window.clearTimeout(s.timer);
+        s.timer = window.setTimeout(() => Object.assign(s, { x: 0, done: false }), 200);
+        if (s.done) return;
+        s.x += e.deltaX;
+        if (Math.abs(s.x) < 60) return;
+        s.done = true;
+        void act({ type: "cycleSpace", dir: s.x > 0 ? 1 : -1 });
+      }}
     >
       <div className={`drag flex h-11 shrink-0 items-center justify-end gap-0.5 pr-2 ${macPad ? "pl-[84px]" : "pl-2"}`}>
         <IconButton label={t("nav.back")} disabled={!activeLive?.canGoBack} onClick={() => void act({ type: "nav", op: "back" })}>
@@ -213,6 +242,11 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         {activeLive && /^https?:/.test(activeLive.url) && (
           <IconButton label={t("reader.toggle")} onClick={() => void act({ type: "reader" })}>
             <BookOpen size={14} className={state.reader === state.activeTabId ? "text-accent" : ""} />
+          </IconButton>
+        )}
+        {panes(state.split).length > 1 && (
+          <IconButton label={t("split.exit")} onClick={() => void act({ type: "unsplit" })}>
+            <Columns2 size={14} className="text-accent" />
           </IconButton>
         )}
         <IconButton label={activeLive?.loading ? t("nav.stop") : t("nav.reload")} disabled={!activeLive} onClick={() => void act({ type: "nav", op: activeLive?.loading ? "stop" : "reload" })}>

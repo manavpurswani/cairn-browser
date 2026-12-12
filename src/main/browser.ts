@@ -993,7 +993,7 @@ export class Cairn {
     const items: MenuItemConstructorOptions[] = [];
     if (p.linkURL && /^https?:/.test(p.linkURL)) {
       items.push({ label: this.t("ctx.openNewTab"), click: () => this.openUrl(p.linkURL, "new", false) });
-      items.push({ label: this.t("ctx.copyLink"), click: () => clipboard.writeText(p.linkURL) });
+      items.push({ label: this.t("ctx.copyLink"), click: () => { clipboard.writeText(p.linkURL); this.toast(this.t("toast.linkCopied")); } });
       items.push({ type: "separator" });
     }
     if (p.mediaType === "image" && p.srcURL) {
@@ -1186,12 +1186,15 @@ export class Cairn {
     this.saveLibrary();
   }
 
-  togglePin(id = this.activeTabId): void {
+  /** From the menu or its shortcut (no id), a toast says what happened, since the sidebar may be hidden. */
+  togglePin(tabId?: string): void {
+    const id = tabId ?? this.activeTabId;
     if (!id) return;
     const where = locate(this.library, id);
     if (!where) return;
-    if (where.zone === "today") this.move(id, "pinned", 0);
-    else this.move(id, "today", 0);
+    const pinning = where.zone === "today";
+    this.move(id, pinning ? "pinned" : "today", 0);
+    if (!tabId) this.toast(this.t(pinning ? "toast.pinned" : "toast.unpinned"));
   }
 
   private move(id: string, to: "pinned" | "today" | "favorites", index: number, folderId?: string): void {
@@ -1648,6 +1651,9 @@ export class Cairn {
         this.saveLibrary();
         break;
       }
+      case "cycleSpace":
+        this.cycleSpace(a.dir);
+        break;
       case "moveSpace":
         if (moveSpace(this.library, a.id, a.to)) this.saveLibrary();
         break;
@@ -2011,7 +2017,9 @@ export class Cairn {
 
   copyUrl(): void {
     const url = this.activeTabId ? this.live[this.activeTabId]?.url : undefined;
-    if (url) clipboard.writeText(url);
+    if (!url) return;
+    clipboard.writeText(url);
+    this.toast(this.t("toast.linkCopied"));
   }
 
   devtools(): void {
@@ -2021,7 +2029,9 @@ export class Cairn {
   zoom(step: -1 | 0 | 1): void {
     const wc = this.activeContents();
     if (!wc) return;
-    wc.setZoomFactor(step === 0 ? 1 : Math.min(3, Math.max(0.3, wc.getZoomFactor() + step * 0.1)));
+    const factor = step === 0 ? 1 : Math.min(3, Math.max(0.3, Math.round((wc.getZoomFactor() + step * 0.1) * 10) / 10));
+    wc.setZoomFactor(factor);
+    this.toast(this.t("toast.zoom", { n: Math.round(factor * 100) }));
   }
 
   nav(op: "back" | "forward" | "reload"): void {
