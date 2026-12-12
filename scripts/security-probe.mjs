@@ -18,6 +18,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const electronPath = createRequire(import.meta.url)("electron");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** A page can leave a promise hanging (a full-screen request waiting on a permission prompt): give up and say so. */
+const within = (promise, ms, fallback) => Promise.race([promise, sleep(ms).then(() => fallback)]);
+// The whole run, in case Cairn itself stops answering.
+setTimeout(() => {
+  console.log("\nprobe timed out");
+  process.exit(2);
+}, 8 * 60_000);
 
 // A 2x1 PNG: one red pixel, one blue. If a page can read its pixels, it can read any picture.
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==", "base64");
@@ -63,8 +70,8 @@ async function openTab(url) {
   throw new Error(`tab never loaded: ${url}`);
 }
 /** Runs JavaScript in the tab showing url, as if the user had just clicked (userGesture). */
-const inPage = (url, code) =>
-  main(({ webContents }, [u, c]) => webContents.getAllWebContents().find((w) => w.getURL() === u).executeJavaScript(c, true), [url, code]);
+const inPage = (url, code, fallback = "timed out") =>
+  within(main(({ webContents }, [u, c]) => webContents.getAllWebContents().find((w) => w.getURL() === u).executeJavaScript(c, true), [url, code]), 10_000, fallback);
 
 try {
   await app.firstWindow();
@@ -155,7 +162,7 @@ try {
     );
     const url = pathToFileURL(join(b, "page.html")).href;
     await openTab(url);
-    const [fetchFile, otherImage, otherSite, ownImage] = await inPage(url, "window.__probe");
+    const [fetchFile, otherImage, otherSite, ownImage] = await inPage(url, "window.__probe", ["timed out", "timed out", "timed out", "timed out"]);
     report("a local page can fetch another file", fetchFile === "read", fetchFile);
     report("a local page can read pixels of a picture elsewhere", otherImage === "read", otherImage);
     report("a local page can read another site without its consent", otherSite === "read", otherSite);
@@ -163,7 +170,7 @@ try {
     if (ownImage === "blocked") report("a local page can't show its own pictures", true, "regression");
   }
 } finally {
-  await app.close().catch(() => undefined);
+  await within(app.close().catch(() => undefined), 15_000);
   server.close();
   rmSync(work, { recursive: true, force: true });
 }
