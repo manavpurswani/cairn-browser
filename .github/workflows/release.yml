@@ -40,6 +40,8 @@ jobs:
         run: |
           codesign --verify --deep --strict --verbose=2 dist/mac-arm64/Cairn.app
           codesign -dv dist/mac-arm64/Cairn.app 2>&1 | grep -E 'Signature|Sealed'
+          test -s dist/mac-arm64/Cairn.app/Contents/Resources/licenses/THIRD_PARTY_NOTICES.txt
+          test -s dist/mac-arm64/Cairn.app/Contents/Resources/licenses/LICENSES.chromium.html
       - name: Smoke test (the packaged app starts and its UI loads)
         run: |
           # macOS runners have no `timeout`: run in the background and stop it after 60 s at most.
@@ -82,6 +84,8 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
           CAIRN_SMOKE_TEST=ui timeout 60 xvfb-run -a dist/linux-unpacked/cairn --no-sandbox 2>&1 | tee smoke.txt
           grep -q "CAIRN_READY cairn://app/index.html" smoke.txt
+      - name: Licence notices are in the build
+        run: test -s dist/linux-unpacked/resources/licenses/THIRD_PARTY_NOTICES.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cairn-linux

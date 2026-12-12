@@ -12,6 +12,7 @@
 // via System Settings → Privacy & Security → Open Anyway.
 const { execFileSync } = require('node:child_process')
 const path = require('node:path')
+const { writeNotices } = require('./notices.cjs')
 
 /** What the shipped binary may do. See https://www.electronjs.org/docs/latest/tutorial/fuses */
 const FUSES = {
@@ -33,6 +34,13 @@ const FUSES = {
 exports.default = async function afterPack(context) {
   await context.packager.addElectronFuses(context, await context.packager.generateFuseConfig(FUSES))
   console.log('  • fuses set: no RunAsNode, no NODE_OPTIONS/--inspect, cookie encryption, asar integrity, file:// guarded in-app')
+
+  // Licence notices for Chromium, Electron and every bundled package, inside the app (before any signing).
+  const resources = context.electronPlatformName === 'darwin'
+    ? path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, 'Contents', 'Resources')
+    : path.join(context.appOutDir, 'resources')
+  const n = writeNotices(path.join(resources, 'licenses'))
+  console.log(`  • licence notices written (${n} bundled packages)`)
 
   // Widevine VMP signature from castLabs EVS, without which streaming services such as Netflix
   // refuse to send keys. It has to come after the fuses (they rewrite the binary) and, on macOS,

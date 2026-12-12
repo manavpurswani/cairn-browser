@@ -11,24 +11,48 @@
   <header class="top"><a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28"> Cairn</a></header>
   <main class="doc">
     <h1>Privacy</h1>
-    <p><span class="draft">Draft, pending legal review</span></p>
-    <p>Written from what the code does. If the two ever disagree, the code is the source of truth and this page is wrong.</p>
+    <p><span class="draft">Draft, pending legal review</span> Last updated 12 December 2026.</p>
+    <p>Written from what the code does. If the two ever disagree, the code is the source of truth and this page is wrong. Cairn is open source, so you can check any of this in <a href="https://github.com/manavpurswani/cairn-browser">its code</a>.</p>
+
+    <h2>The short version</h2>
+    <p>Cairn has no account and no server of its own. Its makers never receive your browsing, your history, your logins or anything else about you, so there's nothing for them to sell, share or hand over. What Cairn keeps, it keeps on your computer.</p>
+
     <h2>This website</h2>
-    <p>No cookies, no analytics, no tracking. Fonts and scripts are served from this site. To show the newest version, the page asks GitHub's public API which release is the latest; GitHub sees that request like any visit to GitHub. The site is hosted on GitHub Pages, which keeps its own server logs.</p>
-    <h2>The Cairn app</h2>
-    <p>There's no Cairn account, server, telemetry or crash reporting. Cairn connects to the sites you visit, and to your search engine when you search.</p>
+    <p>No cookies, no analytics, no tracking. Fonts and scripts are served from this site. To show the newest version, the page asks GitHub's public API which release is the latest, so GitHub sees your IP address as it would on any visit to GitHub. The site is hosted on GitHub Pages, which keeps its own server logs under <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
+
+    <h2>What stays on your computer</h2>
     <ul>
-      <li><strong>On your computer only:</strong> your Setup file, your spaces and tabs, your history and your site permissions. History can be turned off and cleared in Settings.</li>
-      <li><strong>Cookies</strong> are stored encrypted, with a key kept in your system keychain. Any account can be set to sign out of everything when Cairn quits.</li>
-      <li><strong>iCloud sync</strong> is off by default. If you turn it on, Cairn copies your Setup, your spaces with their pinned tabs and favorites, and your account names and addresses to a Cairn folder in your iCloud Drive, and Apple handles them from there as it does any iCloud Drive file. History, today's tabs, cookies and private spaces stay on this Mac.</li>
-      <li><strong>Google sign-in:</strong> when an account is signed in to Google, Cairn asks Google which address that is, the same request Chrome makes for its profile menu, so it can show the address beside your spaces. It goes to Google only, from that account's own session.</li>
-      <li><strong>Search suggestions</strong> are off by default. If you turn them on, what you type goes to your search engine as you type.</li>
-      <li><strong>Downloads Cairn makes by itself:</strong> the Widevine module from Google's component updater (for protected video), and ad and tracker filter lists from Ghostery's servers. Neither request carries your browsing or anything identifying you beyond what any download does.</li>
-      <li><strong>Update check:</strong> twice a day, Cairn asks GitHub for the number of the latest release, so it can tell you when a new version is out. The request carries nothing about you, and you can turn it off in Settings or with <code>behavior.checkUpdates</code> in your Setup.</li>
-      <li><strong>Importing from another browser</strong> reads that browser's files on your computer. Nothing is uploaded.</li>
+      <li>Your Setup file, your spaces, tabs, favorites and archive, your timetables and site routes, your history, your site permissions and your downloads list.</li>
+      <li>Cookies and site data, one store per account. Cookies are encrypted with a key kept in your system keychain (on macOS, the "Cairn Safe Storage" item). Any account can be set to sign out of everything when Cairn quits.</li>
+      <li>Private spaces save nothing: their tabs, cookies and history are gone when you close them.</li>
+      <li>History can be turned off, and cleared by the hour, the day or all at once, in Settings.</li>
+      <li>Link hints, citations, the JSON viewer, the focus timer and the localhost check all run on your computer. The localhost check only knocks on ports of your own machine.</li>
+      <li>Importing from another browser reads that browser's files on your computer. Nothing is uploaded. The Arc import can save a copy of Arc's files to <code>Documents/Arc backup &lt;date&gt;</code>.</li>
     </ul>
-    <h2>Questions</h2>
-    <p>Open an issue on <a href="https://github.com/manavpurswani/cairn-browser/issues">GitHub</a>.</p>
+
+    <h2>What leaves it, and to whom</h2>
+    <ul>
+      <li><strong>Sites you visit and your search engine.</strong> As in any browser, they receive what you send them. Ads and trackers are blocked by default, and you can switch blocking off per site.</li>
+      <li><strong>Search suggestions</strong> are off by default. If you turn them on, what you type in the command bar goes to your search engine as you type.</li>
+      <li><strong>Google, for protected video.</strong> Cairn downloads the Widevine module from Google's component updater. When a site such as Netflix or Spotify plays protected video, the module talks to that site's licence server and sends what it needs to grant a licence, including an identifier for the module on this computer, as it does in Chrome.</li>
+      <li><strong>Google, for the signed-in address.</strong> When an account is signed in to Google, Cairn asks Google which address that is, the same request Chrome makes for its profile menu, to show it next to your spaces. It goes only to Google, from that account's own session.</li>
+      <li><strong>Ghostery, for filter lists.</strong> The ad and tracker lists come from Ghostery's servers. The request carries nothing about your browsing.</li>
+      <li><strong>GitHub, for updates.</strong> Twice a day Cairn asks GitHub for the number of the latest release. The request carries nothing about you. Turn it off in Settings or with <code>behavior.checkUpdates</code>.</li>
+      <li><strong>Apple, if you turn on iCloud sync.</strong> It's off by default. Turned on, Cairn copies your Setup, your spaces with their pinned tabs and favorites, and your account names and addresses to a Cairn folder in your iCloud Drive, which Apple handles like any iCloud Drive file. History, today's tabs, cookies and private spaces stay on this Mac.</li>
+    </ul>
+    <p>Each of these services handles requests under its own privacy policy. Cairn sends no telemetry, usage statistics or crash reports to anyone.</p>
+
+    <h2>Deleting everything</h2>
+    <p>Quit Cairn and delete its folder: <code>~/Library/Application Support/Cairn</code> on macOS, <code>~/.config/Cairn</code> on Linux. On macOS, also delete "Cairn Safe Storage" in Keychain Access, and the Cairn folder in iCloud Drive if you used sync. That removes all of it; there's no copy anywhere else.</p>
+
+    <h2>Children</h2>
+    <p>Cairn works the same for everyone and collects nothing from anyone, children included.</p>
+
+    <h2>Your rights</h2>
+    <p>Data protection laws such as the GDPR give you rights over personal data an organisation holds about you. Cairn's makers hold none, so there's nothing to request, correct or delete on their side; the services listed above answer for what they receive.</p>
+
+    <h2>Changes and questions</h2>
+    <p>Every change to this page is visible in the <a href="https://github.com/manavpurswani/cairn-browser/commits/main/web/public/privacy.html">repository's history</a>, and changes in what Cairn sends are listed in the release notes. Questions: open an issue on <a href="https://github.com/manavpurswani/cairn-browser/issues">GitHub</a>.</p>
   </main>
   <footer class="foot"><p>Cairn is free, open-source software under the MIT licence.</p><nav aria-label="Footer"><a href="./">Home</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/manavpurswani/cairn-browser">GitHub</a></nav></footer>
 </body>

@@ -1,5 +1,7 @@
 /** The application menu: every shortcut lives here, so it works whether focus is in a page or the sidebar. */
-import { app, Menu } from "electron";
+import { app, Menu, shell } from "electron";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
 import type { Cairn } from "./browser";
 import { keyFor } from "../shared/shortcuts";
@@ -16,6 +18,13 @@ export function buildMenu(c: Cairn): void {
     visible: false,
     click: () => c.activateNth(i + 1),
   }));
+  // Written into packaged builds by scripts/notices.cjs; absent in development.
+  const licences = join(process.resourcesPath, "licenses", "THIRD_PARTY_NOTICES.txt");
+  const help: MenuItemConstructorOptions = {
+    label: t("menu.help"),
+    role: "help",
+    submenu: [{ label: t("menu.licences"), enabled: existsSync(licences), click: () => void shell.showItemInFolder(licences) }],
+  };
   const template: MenuItemConstructorOptions[] = [
     ...(mac
       ? [
@@ -98,6 +107,7 @@ export function buildMenu(c: Cairn): void {
       ],
     },
     { label: t("menu.window"), role: "windowMenu" },
+    help,
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
