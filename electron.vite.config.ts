@@ -2,6 +2,14 @@ import { resolve } from "node:path";
 import { defineConfig } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import type { Plugin } from "vite";
+
+/** The dev server's hot reload needs localhost in the UI's CSP; a built app never should. */
+const buildCsp: Plugin = {
+  name: "cairn-build-csp",
+  apply: "build",
+  transformIndexHtml: (html) => html.replace(" ws://localhost:* http://localhost:*", ""),
+};
 
 export default defineConfig({
   main: { build: { rollupOptions: { input: resolve(__dirname, "src/main/index.ts") } } },
@@ -15,6 +23,6 @@ export default defineConfig({
   renderer: {
     root: resolve(__dirname, "src/renderer"),
     build: { rollupOptions: { input: resolve(__dirname, "src/renderer/index.html") } },
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), buildCsp],
   },
 });

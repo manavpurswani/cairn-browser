@@ -39,6 +39,9 @@ jobs:
       - run: npm ci
       - run: npm run electron:fetch
       - run: npm run build
+      - name: The built UI's CSP allows no localhost
+        shell: bash
+        run: "! grep -q localhost out/renderer/index.html"
       - name: Let Chromium's sandbox start on Ubuntu (keeps the sandbox on)
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
