@@ -15,7 +15,13 @@ function httpsUrl(repo) {
 }
 
 function npmNotices() {
-  const out = execFileSync('npm', ['ls', '--omit=dev', '--all', '--parseable'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const args = ['ls', '--omit=dev', '--all', '--parseable']
+  const opts = { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  // Under `npm run`, npm says where its own script is; running that with this Node works everywhere.
+  // On Windows "npm" is npm.cmd, which Node only starts through a shell.
+  const out = process.env.npm_execpath && /\.c?js$/.test(process.env.npm_execpath)
+    ? execFileSync(process.execPath, [process.env.npm_execpath, ...args], opts)
+    : execFileSync('npm', args, { ...opts, shell: process.platform === 'win32' })
   const dirs = [...new Set(out.split('\n').map((l) => l.trim()).filter((l) => l && l !== ROOT))].sort()
   const parts = []
   for (const dir of dirs) {
