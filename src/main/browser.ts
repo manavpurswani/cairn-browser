@@ -29,6 +29,7 @@ import { AdBlock } from "./adblock";
 import { extractArticle, readerHtml } from "./reader";
 import { History } from "./history";
 import { checkForUpdate } from "./updates";
+import { browserUserAgent } from "./user-agent";
 import type { UpdateInfo } from "./updates";
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
@@ -1075,7 +1076,7 @@ export class Cairn {
   }
 
   private configureSession(s: Session): void {
-    app.userAgentFallback = app.userAgentFallback.replace(/cairn\/[\d.]+/i, `Cairn/${app.getVersion()}`);
+    app.userAgentFallback = browserUserAgent(app.userAgentFallback);
     s.setUserAgent(app.userAgentFallback);
     // Linux would download spellcheck dictionaries from Google's CDN; macOS and Windows use the system's.
     if (process.platform === "linux") s.setSpellCheckerEnabled(false);

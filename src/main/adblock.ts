@@ -4,22 +4,25 @@
  * through. Blocking a request never sends anything anywhere; the only network use is
  * fetching the prebuilt filter lists, which are cached in the profile.
  *
- * Cosmetic filtering (hiding ad slots, YouTube's in-video ads) needs Ghostery's small
- * preload in pages. It's the one script Cairn lets into web pages, and only while
- * blocking is on.
+ * Cosmetic filtering (hiding ad slots, and the small anti-ad scripts sites like YouTube
+ * need) goes through Cairn's own preload, preload/adblock.ts, the one script Cairn lets
+ * into web pages, and only while blocking is on. Ghostery's Electron helper isn't used for
+ * this part: it runs those scripts from the main process once the page has already
+ * started, and unwrapped, so two that declare the same name break each other (on YouTube
+ * that crashed the page's own code). The preload asks for them synchronously and runs each
+ * in its own block, in the frame that asked, before the page's scripts.
  */
-import { net } from "electron";
-import type { Session } from "electron";
+import { ipcMain, net } from "electron";
+import type { Session, WebContents } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { join } from "node:path";
+import { parse } from "tldts-experimental";
 import { ElectronBlocker } from "@ghostery/adblocker-electron";
 import { ruleMatches } from "../shared/setup";
 import type { SiteRule } from "../shared/setup";
 
-/** Ghostery's cosmetic preload, resolved the same way the library does (it isn't exported). */
-function preloadPath(): string {
-  return createRequire(__filename).resolve("@ghostery/adblocker-electron-preload");
-}
+/** Cairn's cosmetic preload, built next to the UI preload. */
+const PRELOAD = join(__dirname, "../preload/adblock.js");
 
 /** The host of the page a request belongs to: the page itself for navigations, else its tab. */
 export function pageHost(url: string, resourceType: string | undefined, pageUrl: string | undefined): string {
@@ -30,47 +33,66 @@ export function pageHost(url: string, resourceType: string | undefined, pageUrl:
   }
 }
 
+/**
+ * One anti-ad script, ready to run in a page. The block keeps its top-level names
+ * (several declare `class JSONPath`) from colliding with the next script's, and a script
+ * that throws can't stop the rest. Ghostery's browser extension wraps them the same way.
+ */
+export function wrapScriptlet(script: string): string {
+  return `try{${script}\n}catch(e){}`;
+}
+
+/** Features of new page elements the preload reports, for hiding rules that match them. */
+export type DomFeatures = { classes: string[]; hrefs: string[]; ids: string[] };
+
 export class AdBlock {
   private blocker: ElectronBlocker | null = null;
   private loading: Promise<ElectronBlocker | null> | null = null;
   private allowSites: SiteRule[] = [];
   private wanted = false;
-  /** Sessions of spaces with separate logins, and their registered cosmetic preload. */
-  private readonly extra = new Map<Session, string | null>();
+  /** Every session tabs use (the shared one, plus spaces with separate logins), and its registered preload while blocking. */
+  private readonly sessions = new Map<Session, string | null>();
 
   constructor(
-    private readonly session: Session,
+    session: Session,
     private readonly cachePath: string,
-  ) {}
+  ) {
+    this.sessions.set(session, null);
+    // The preload's questions. Both answer nothing while blocking is off for that page's session.
+    ipcMain.on("cairn:adblock:start", (e, url: unknown) => {
+      e.returnValue = typeof url === "string" ? this.cosmetics(e.sender, url, undefined) : null;
+    });
+    ipcMain.handle("cairn:adblock:update", (e, url: unknown, features: unknown) =>
+      typeof url === "string" && isFeatures(features) ? (this.cosmetics(e.sender, url, features)?.styles ?? "") : "",
+    );
+  }
 
-  /**
-   * Spaces with separate logins have their own session and get the same blocking.
-   * Ghostery's enableBlockingInSession registers global IPC handlers, so it can only run for
-   * one session; extra sessions attach the per-session parts (requests, headers, the cosmetic
-   * preload) and share those handlers.
-   */
+  /** Spaces with separate logins have their own session and get the same blocking. */
   addSession(session: Session): void {
-    if (session === this.session || this.extra.has(session)) return;
-    this.extra.set(session, null);
-    if (this.wanted && this.blocker?.isBlockingEnabled(this.session)) this.attach(session);
+    if (this.sessions.has(session)) return;
+    this.sessions.set(session, null);
+    if (this.wanted && this.blocker) this.attach(session);
   }
 
   private attach(s: Session): void {
     const b = this.blocker;
-    if (!b || this.extra.get(s)) return;
-    if (b.config.loadCosmeticFilters) this.extra.set(s, s.registerPreloadScript({ type: "frame", filePath: preloadPath() }));
-    else this.extra.set(s, "");
-    s.webRequest.onHeadersReceived({ urls: ["<all_urls>"] }, (d, cb) => b.onHeadersReceived(d, cb));
-    s.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (d, cb) => b.onBeforeRequest(d, cb));
+    if (!b || this.sessions.get(s)) return;
+    this.sessions.set(s, s.registerPreloadScript({ type: "frame", filePath: PRELOAD }));
+    s.webRequest.onHeadersReceived({ urls: ["<all_urls>"] }, (d, cb) =>
+      this.allowed(pageHost(d.url, d.resourceType, d.webContents?.getURL())) ? cb({}) : b.onHeadersReceived(d, cb),
+    );
+    s.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (d, cb) =>
+      this.allowed(pageHost(d.url, d.resourceType, d.webContents?.getURL())) ? cb({}) : b.onBeforeRequest(d, cb),
+    );
   }
 
   private detach(s: Session): void {
-    const id = this.extra.get(s);
-    if (id === null || id === undefined) return;
+    const id = this.sessions.get(s);
+    if (!id) return;
     s.webRequest.onHeadersReceived(null);
     s.webRequest.onBeforeRequest(null);
-    if (id) s.unregisterPreloadScript(id);
-    this.extra.set(s, null);
+    s.unregisterPreloadScript(id);
+    this.sessions.set(s, null);
   }
 
   /** Applies the Setup: on/off, and which sites are let through. Safe to call on every Setup change. */
@@ -78,29 +100,44 @@ export class AdBlock {
     this.wanted = enabled;
     this.allowSites = allowSites;
     if (!enabled) {
-      for (const s of this.extra.keys()) this.detach(s);
-      if (this.blocker?.isBlockingEnabled(this.session)) this.blocker.disableBlockingInSession(this.session);
+      for (const s of this.sessions.keys()) this.detach(s);
       return;
     }
     const blocker = await this.load();
     if (!blocker || !this.wanted) return;
-    if (!blocker.isBlockingEnabled(this.session)) blocker.enableBlockingInSession(this.session);
-    for (const s of this.extra.keys()) this.attach(s);
+    for (const s of this.sessions.keys()) this.attach(s);
   }
 
   private allowed(host: string): boolean {
     return host !== "" && this.allowSites.some((r) => ruleMatches(r, host));
   }
 
-  /** Ghostery's session handlers call these methods on every request, so wrapping them adds the site exceptions. */
-  private wrap(b: ElectronBlocker): ElectronBlocker {
-    const { onBeforeRequest, onHeadersReceived, onInjectCosmeticFilters } = b;
-    b.onBeforeRequest = (details, callback) =>
-      this.allowed(pageHost(details.url, details.resourceType, details.webContents?.getURL())) ? callback({}) : onBeforeRequest(details, callback);
-    b.onHeadersReceived = (details, callback) =>
-      this.allowed(pageHost(details.url, details.resourceType, details.webContents?.getURL())) ? callback({}) : onHeadersReceived(details, callback);
-    b.onInjectCosmeticFilters = async (event, url, msg) => (this.allowed(pageHost(url, "mainFrame", undefined)) ? undefined : onInjectCosmeticFilters(event, url, msg));
-    return b;
+  /**
+   * Hiding rules and anti-ad scripts for one frame. With no features it's the frame's first
+   * ask (rules for its address, plus scripts); with features, only the hiding rules that
+   * match those new elements. A site you let through gets nothing, in all of its frames.
+   */
+  private cosmetics(sender: WebContents, url: string, features: DomFeatures | undefined): { styles: string; scripts: string[] } | null {
+    const b = this.blocker;
+    if (!b || !this.wanted || !this.sessions.get(sender.session)) return null;
+    if (!/^https?:/i.test(url) || this.allowed(pageHost(url, "mainFrame", undefined)) || this.allowed(pageHost(sender.getURL(), "mainFrame", undefined))) return null;
+    const { hostname, domain } = parse(url);
+    const first = features === undefined;
+    const { active, styles, scripts } = b.getCosmeticsFilters({
+      url,
+      hostname: hostname ?? "",
+      domain: domain ?? "",
+      classes: features?.classes,
+      hrefs: features?.hrefs,
+      ids: features?.ids,
+      getBaseRules: first,
+      getInjectionRules: first,
+      getExtendedRules: false,
+      getRulesFromHostname: first,
+      getRulesFromDOM: !first,
+    });
+    if (active === false) return null;
+    return { styles, scripts: scripts.map(wrapScriptlet) };
   }
 
   private load(): Promise<ElectronBlocker | null> {
@@ -110,7 +147,7 @@ export class AdBlock {
       read: (path: string) => readFile(path),
       write: (path: string, data: Uint8Array) => writeFile(path, data),
     })
-      .then((b) => (this.blocker = this.wrap(b)))
+      .then((b) => (this.blocker = b))
       .catch(() => {
         // Offline on first launch with no cache: browse unblocked, retry on the next Setup change.
         this.loading = null;
@@ -118,4 +155,10 @@ export class AdBlock {
       });
     return this.loading;
   }
+}
+
+function isFeatures(x: unknown): x is DomFeatures {
+  if (typeof x !== "object" || x === null) return false;
+  const f = x as Record<string, unknown>;
+  return ["classes", "hrefs", "ids"].every((k) => Array.isArray(f[k]) && (f[k] as unknown[]).every((v) => typeof v === "string"));
 }

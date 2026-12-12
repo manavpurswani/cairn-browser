@@ -5,7 +5,13 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   main: { build: { rollupOptions: { input: resolve(__dirname, "src/main/index.ts") } } },
-  preload: { build: { rollupOptions: { input: resolve(__dirname, "src/preload/index.ts") } } },
+  // Two preloads: the UI's bridge, and ad blocking's page side (bundles Ghostery's DOM watcher, since sandboxed preloads can't require packages).
+  preload: {
+    build: {
+      externalizeDeps: { exclude: ["@ghostery/adblocker-content"] },
+      rollupOptions: { input: { index: resolve(__dirname, "src/preload/index.ts"), adblock: resolve(__dirname, "src/preload/adblock.ts") } },
+    },
+  },
   renderer: {
     root: resolve(__dirname, "src/renderer"),
     build: { rollupOptions: { input: resolve(__dirname, "src/renderer/index.html") } },
