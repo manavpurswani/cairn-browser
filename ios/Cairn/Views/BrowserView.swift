@@ -221,6 +221,16 @@ private struct PageMenu: View {
                 Button { session.stepText(nil) } label: { Text("\(Int((session.textZoom ?? session.webView.pageZoom) * 100))%") }
                 Button { session.stepText(1) } label: { Label("Bigger Text", systemImage: "textformat.size.larger") }
             }
+            if store.setup.blockAds, let host = session.url?.host() {
+                if store.setup.allowsAds(host: host) {
+                    Label("Ads allowed here by your Setup", systemImage: "shield.slash")
+                } else {
+                    let blocking = !store.allowsAds(host: host)
+                    Button { store.setBlocking(!blocking, for: session) } label: {
+                        blocking ? Label("Turn Off Blocking on This Site", systemImage: "shield.slash") : Label("Block Ads on This Site", systemImage: "shield")
+                    }
+                }
+            }
             Button { session.setDesktop(!session.desktop) } label: {
                 session.desktop ? Label("Request Mobile Site", systemImage: "iphone") : Label("Request Desktop Site", systemImage: "desktopcomputer")
             }

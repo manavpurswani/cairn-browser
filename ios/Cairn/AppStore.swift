@@ -60,6 +60,9 @@ final class AppStore {
     }
 
     var openTab: OpenTab?
+    /// Sites where blocking was turned off on this phone (the Setup is read-only here).
+    private(set) var phoneAllowsAds: Set<String> = []
+
     /// Set to put the cursor in the home screen's address bar (⌘T from a page).
     var focusAddress = false
     private(set) var phoneTabs: [String: [PhoneTab]] = [:]
@@ -80,7 +83,7 @@ final class AppStore {
         #if DEBUG
         // UI tests start every run from a fresh install's state.
         if UserDefaults.standard.bool(forKey: "CairnReset") {
-            for key in ["cairn.space", "cairn.standalone", "cairn.folderBookmark"] { UserDefaults.standard.removeObject(forKey: key) }
+            for key in ["cairn.space", "cairn.standalone", "cairn.folderBookmark", "cairn.allowAds"] { UserDefaults.standard.removeObject(forKey: key) }
             for name in ["phone-tabs.json", "phone-archive.json", History.file, SyncFolder.setupFile, SyncFolder.libraryFile] { Cache.remove(name) }
             spaceID = ""
         }
@@ -89,6 +92,7 @@ final class AppStore {
             // Tabs from before archiving count as used now, so an update doesn't archive them all.
             phoneTabs = tabs.mapValues { $0.map { var t = $0; t.lastActive = t.lastActive ?? .now; return t } }
         }
+        phoneAllowsAds = Set(UserDefaults.standard.stringArray(forKey: "cairn.allowAds") ?? [])
         if let data = Cache.load("phone-archive.json"), let a = try? JSONDecoder().decode([ArchivedTab].self, from: data) { archive = a }
         if UserDefaults.standard.bool(forKey: "cairn.standalone") { source = .standalone }
         if SyncFolder.hasFolder || SyncFolder.resolve() != nil { source = .mac }
@@ -97,7 +101,7 @@ final class AppStore {
             if let data = Cache.load(SyncFolder.libraryFile), let lib = Library.read(data) { library = lib }
         }
         if !library.spaces.contains(where: { $0.id == spaceID }) { spaceID = library.spaces[0].id }
-        sessions.allowsAds = { [weak self] host in self?.setup.allowsAds(host: host) ?? false }
+        sessions.allowsAds = { [weak self] host in self?.allowsAds(host: host) ?? false }
         sessions.zoomFor = { [weak self] host, spaceID in
             guard let self else { return 1 }
             return setup.zoom(host: host, space: spaceID.flatMap(space) ?? currentSpace)
@@ -358,6 +362,31 @@ final class AppStore {
 
     func webSuggestions(_ text: String) async -> [String] {
         setup.searchSuggestions ? await WebSuggestions.fetch(text, engine: setup.search.engine) : []
+    }
+
+    /* ---------- Blocking per site ---------- */
+
+    static func siteKey(_ host: String) -> String {
+        let h = host.lowercased()
+        return h.hasPrefix("www.") ? String(h.dropFirst(4)) : h
+    }
+
+    func allowsAds(host: String) -> Bool {
+        setup.allowsAds(host: host) || phoneAllowsAds.contains(Self.siteKey(host))
+    }
+
+    /// Turns blocking off or back on for one site, on this phone, and reloads the page.
+    func setBlocking(_ on: Bool, for session: TabSession) {
+        guard let url = session.url, let host = url.host() else { return }
+        if on { phoneAllowsAds.remove(Self.siteKey(host)) } else { phoneAllowsAds.insert(Self.siteKey(host)) }
+        UserDefaults.standard.set(Array(phoneAllowsAds).sorted(), forKey: "cairn.allowAds")
+        session.applyRules(for: url)
+        session.reload()
+    }
+
+    func blockEverywhereAgain() {
+        phoneAllowsAds = []
+        UserDefaults.standard.removeObject(forKey: "cairn.allowAds")
     }
 
     func show(_ text: String) {

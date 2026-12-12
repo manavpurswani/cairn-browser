@@ -134,6 +134,16 @@
         }
       }
     },
+    "Ads allowed here by your Setup": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu Setup permite anuncios aquí"
+          }
+        }
+      }
+    },
     "After %lld hours": {
       "localizations": {
         "es": {
@@ -210,6 +220,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Texto más grande"
+          }
+        }
+      }
+    },
+    "Block Ads on This Site": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloquear anuncios en este sitio"
+          }
+        }
+      }
+    },
+    "Block on every site again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a bloquear en todos los sitios"
           }
         }
       }
@@ -716,6 +746,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desactivado"
+          }
+        }
+      }
+    },
+    "Off on this phone": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado en este teléfono"
           }
         }
       }
@@ -1236,6 +1276,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Intentar de nuevo"
+          }
+        }
+      }
+    },
+    "Turn Off Blocking on This Site": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar el bloqueo en este sitio"
           }
         }
       }

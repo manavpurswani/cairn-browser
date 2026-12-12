@@ -62,6 +62,10 @@ struct SettingsView: View {
                     if !store.setup.allowAds.isEmpty, store.setup.blockAds {
                         LabeledContent("Let through", value: store.setup.allowAds.joined(separator: ", "))
                     }
+                    if !store.phoneAllowsAds.isEmpty, store.setup.blockAds {
+                        LabeledContent("Off on this phone", value: store.phoneAllowsAds.sorted().joined(separator: ", "))
+                        Button("Block on every site again") { store.blockEverywhereAgain() }
+                    }
                 } header: {
                     Text("Blocking")
                 } footer: {
