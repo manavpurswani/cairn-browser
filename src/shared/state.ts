@@ -113,8 +113,10 @@ export type Action =
   | { type: "move"; id: string; to: "pinned" | "today" | "favorites"; index: number; folderId?: string }
   | { type: "clearToday" }
   | { type: "switchSpace"; id: string }
-  | { type: "newSpace"; name: string; icon: string; tint: string; isolated?: boolean }
-  | { type: "editSpace"; id: string; name: string; icon: string; tint: string; isolated?: boolean }
+  /** account: an account id, "new" for a fresh one named after the space, or absent for the main one. */
+  | { type: "newSpace"; name: string; icon: string; tint: string; account?: string }
+  | { type: "editSpace"; id: string; name: string; icon: string; tint: string; account?: string }
+  | { type: "account"; op: "rename" | "remove" | "signIn"; id: string; name?: string }
   | { type: "deleteSpace"; id: string }
   | { type: "nav"; op: "back" | "forward" | "reload" | "stop" }
   | { type: "command"; mode: "new" | "edit" }

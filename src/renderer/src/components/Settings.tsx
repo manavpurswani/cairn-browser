@@ -7,6 +7,7 @@ import type { Setup, SiteRule } from "../../../shared/setup";
 import type { MessageKey } from "../../../shared/i18n";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { ImportDialog } from "./ImportDialog";
+import { accountName } from "./Sidebar";
 import { Button, Field, Segmented, Toggle } from "./Controls";
 import { PresetPreview } from "./PresetPreview";
 
@@ -137,6 +138,7 @@ export function Settings() {
         </Section>
 
         <SitesSection />
+        <AccountsSection />
         <ImportSection />
         <DefaultBrowserSection />
         <HistorySection />
@@ -315,6 +317,49 @@ function ArchiveSection() {
           </div>
         </>
       )}
+    </Section>
+  );
+}
+
+/** Every account, the Google address it's signed in to, which spaces use it, and a way out. */
+function AccountsSection() {
+  const { library } = useApp();
+  const t = useT();
+  const [removing, setRemoving] = useState<string | null>(null);
+  return (
+    <Section title={t("account.title")} hint={t("account.settingsHint")}>
+      <ul className="divide-y divide-line">
+        {library.accounts.map((a) => {
+          const spaces = library.spaces.filter((s) => !s.private && (s.account ?? "main") === a.id).map((s) => s.name);
+          const name = accountName(a, t);
+          return (
+            <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+              <div className="min-w-0 flex-1">
+                <input
+                  aria-label={t("account.label")}
+                  defaultValue={name}
+                  onBlur={(e) => e.target.value.trim() && e.target.value !== name && void act({ type: "account", op: "rename", id: a.id, name: e.target.value })}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  className="w-full max-w-64 rounded-[6px] bg-transparent px-1 -mx-1 font-semibold outline-none hover:bg-hover focus:bg-hover focus:ring-2 focus:ring-accent"
+                />
+                <p className="truncate text-[12.5px] text-ink-2">{a.email ?? t("account.notSignedIn")}</p>
+                <p className="truncate text-[12px] text-ink-3">{spaces.length ? t("account.spaces", { names: spaces.join(", ") }) : t("account.unused")}</p>
+              </div>
+              {spaces.length > 0 && <Button onClick={() => void act({ type: "account", op: "signIn", id: a.id })}>{a.email ? t("account.switchGoogle") : t("account.signIn")}</Button>}
+              {a.id !== "main" &&
+                (removing === a.id ? (
+                  <div className="flex basis-full items-center gap-2 text-[12.5px] text-ink-2">
+                    <span className="flex-1">{t("account.removeConfirm", { name })}</span>
+                    <Button onClick={() => setRemoving(null)}>{t("common.cancel")}</Button>
+                    <Button onClick={() => void act({ type: "account", op: "remove", id: a.id }).then(() => setRemoving(null))}>{t("account.remove")}</Button>
+                  </div>
+                ) : (
+                  <Button onClick={() => setRemoving(a.id)}>{t("account.remove")}</Button>
+                ))}
+            </li>
+          );
+        })}
+      </ul>
     </Section>
   );
 }

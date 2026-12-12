@@ -17,6 +17,8 @@ export interface ImportedSpace {
   tint: string;
   pinned: string[];
   today: string[];
+  /** Arc profile the space used ("default", or a folder name like "Profile 1"); spaces on one profile share logins. */
+  profile?: string;
 }
 
 export interface ImportResult {
@@ -58,6 +60,15 @@ function tintFrom(space: Obj, fallback: string): string {
   if (!mid) return fallback;
   const c = (v: Json) => Math.round(Math.min(1, Math.max(0, typeof v === "number" ? v : 0)) * 255).toString(16).padStart(2, "0");
   return `#${c(mid.red)}${c(mid.green)}${c(mid.blue)}`;
+}
+
+/** Which Arc profile a space used: {"default": true}, or {"custom": {"_0": {"directoryBasename": "Profile 1"}}}. */
+export function profileOf(space: Obj): string {
+  const p = space.profile;
+  if (!isObj(p) || p.default === true) return "default";
+  const custom = isObj(p.custom) ? p.custom : undefined;
+  const inner = custom ? Object.values(custom).find(isObj) : undefined;
+  return inner && typeof inner.directoryBasename === "string" ? inner.directoryBasename : "default";
 }
 
 function iconFrom(space: Obj): string {
@@ -158,6 +169,7 @@ export function parseArcSidebar(file: Json): ImportResult {
       tint: tintFrom(value, SPACE_TINTS[index % SPACE_TINTS.length]),
       pinned: fromRole("pinned", "pinned"),
       today: fromRole("unpinned", "today"),
+      profile: profileOf(value),
     });
     index += 1;
   }

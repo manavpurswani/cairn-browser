@@ -37,11 +37,32 @@ export interface Space {
   tint: string;
   pinned: string[];
   today: string[];
-  /** Separate logins: this space keeps its own cookies and storage. */
+  /** The account (login) this space browses as; absent means the main one. */
+  account?: string;
+  /** Before accounts: this space kept its own logins. Read once and turned into an account. */
   isolated?: boolean;
   /** Private: kept in memory only. Never written to disk, archived or remembered in history. */
   private?: boolean;
 }
+
+/**
+ * A login: its own cookies and storage, so whatever you sign in to there (Gmail, Docs,
+ * school sites) opens as that account. Spaces that share an account share its logins.
+ * "main" is always there and is what every space uses unless you pick another.
+ */
+export interface Account {
+  id: string;
+  name: string;
+  /** Electron partition holding its cookies and storage. Never changes once made. */
+  partition: string;
+  /** The Google account signed in there, as Google reports it, once known. */
+  email?: string;
+}
+
+export const MAIN_ACCOUNT = "main";
+export const MAIN_PARTITION = "persist:cairn";
+/** Where a "Separate logins" space kept its cookies, before accounts. */
+export const spacePartition = (spaceId: string) => `persist:cairn-space-${spaceId}`;
 
 export interface ArchivedTab {
   url: string;
@@ -57,6 +78,8 @@ export interface Library {
   favorites: string[];
   items: Record<string, Item>;
   archive: ArchivedTab[];
+  /** Logins spaces can use; the first is always the main one. */
+  accounts: Account[];
 }
 
 export const SPACE_TINTS = ["#d4573b", "#2f6fdf", "#3aa676", "#c28a1e", "#8a5cf6", "#d0457f", "#2a9bb0", "#6b6f78"];
@@ -69,7 +92,16 @@ export function newId(prefix: string): string {
 
 export function emptyLibrary(name = "Personal"): Library {
   const space: Space = { id: newId("space"), name, icon: "", tint: SPACE_TINTS[0], pinned: [], today: [] };
-  return { version: LIBRARY_VERSION, spaces: [space], activeSpaceId: space.id, favorites: [], items: {}, archive: [] };
+  return { version: LIBRARY_VERSION, spaces: [space], activeSpaceId: space.id, favorites: [], items: {}, archive: [], accounts: [mainAccount()] };
+}
+
+export function mainAccount(name = "Main"): Account {
+  return { id: MAIN_ACCOUNT, name, partition: MAIN_PARTITION };
+}
+
+/** The account a space browses as (the main one when its own is gone). */
+export function accountOf(lib: Library, space: Space | undefined): Account {
+  return lib.accounts.find((a) => a.id === space?.account) ?? lib.accounts[0] ?? mainAccount();
 }
 
 export function activeSpace(lib: Library): Space {
@@ -191,8 +223,21 @@ export function readLibrary(raw: unknown): Library {
   const known = (ids: unknown) => (Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id in items) : []);
   const spaces = r.spaces
     .filter((s) => s && typeof s.id === "string" && s.private !== true)
-    .map((s) => ({ id: s.id, name: String(s.name ?? "Space"), icon: String(s.icon ?? ""), tint: /^#[0-9a-f]{6}$/i.test(s.tint) ? s.tint : SPACE_TINTS[0], pinned: known(s.pinned), today: known(s.today), ...(s.isolated === true ? { isolated: true } : {}) }));
+    .map((s): Space => ({ id: s.id, name: String(s.name ?? "Space"), icon: String(s.icon ?? ""), tint: /^#[0-9a-f]{6}$/i.test(s.tint) ? s.tint : SPACE_TINTS[0], pinned: known(s.pinned), today: known(s.today), ...(typeof s.account === "string" ? { account: s.account } : {}), ...(s.isolated === true ? { isolated: true } : {}) }));
   if (spaces.length === 0) return emptyLibrary();
+  const accounts = readAccounts(r.accounts);
+  for (const space of spaces) {
+    // A "Separate logins" space becomes an account of its own, keeping the same cookies.
+    if (space.isolated) {
+      if (!space.account) {
+        const account: Account = { id: `acct_${space.id}`, name: space.name, partition: spacePartition(space.id) };
+        accounts.push(account);
+        space.account = account.id;
+      }
+      delete space.isolated;
+    }
+    if (space.account === MAIN_ACCOUNT || (space.account && !accounts.some((a) => a.id === space.account))) delete space.account;
+  }
   for (const item of Object.values(items)) if (item.kind === "folder") item.children = known(item.children);
   return {
     version: LIBRARY_VERSION,
@@ -201,5 +246,25 @@ export function readLibrary(raw: unknown): Library {
     favorites: known(r.favorites),
     items,
     archive: Array.isArray(r.archive) ? r.archive.slice(0, 2000) : [],
+    accounts,
   };
+}
+
+/** Accounts as stored, main first; a broken entry is dropped (its spaces fall back to main). */
+function readAccounts(raw: unknown): Account[] {
+  const main = mainAccount();
+  const out: Account[] = [main];
+  if (!Array.isArray(raw)) return out;
+  for (const a of raw as Partial<Account>[]) {
+    if (!a || typeof a.id !== "string" || typeof a.name !== "string") continue;
+    if (a.id === MAIN_ACCOUNT) {
+      main.name = a.name.slice(0, 40) || main.name;
+      if (typeof a.email === "string") main.email = a.email;
+      continue;
+    }
+    // Partitions are Cairn's own names; anything else in the file is ignored.
+    if (typeof a.partition !== "string" || !/^persist:cairn-(space|account)-[\w-]+$/.test(a.partition) || out.some((o) => o.id === a.id)) continue;
+    out.push({ id: a.id, name: a.name.slice(0, 40), partition: a.partition, ...(typeof a.email === "string" ? { email: a.email } : {}) });
+  }
+  return out;
 }

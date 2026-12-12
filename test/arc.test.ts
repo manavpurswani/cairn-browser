@@ -85,3 +85,12 @@ describe("parseArcMarkdown", () => {
     expect(() => parseArcMarkdown("just text")).toThrow(/No links/);
   });
 });
+
+describe("Arc profiles", () => {
+  it("reads which profile a space used", async () => {
+    const { profileOf } = await import("../src/shared/arc");
+    expect(profileOf({ profile: { default: true } })).toBe("default");
+    expect(profileOf({ profile: { custom: { _0: { directoryBasename: "Profile 1", machineID: "x" } } } })).toBe("Profile 1");
+    expect(profileOf({})).toBe("default");
+  });
+});

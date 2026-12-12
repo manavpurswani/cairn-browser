@@ -15,7 +15,7 @@ import { execFile } from "node:child_process";
 import { backupArc, readArcMarkdown } from "./arc-files";
 import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
-import { activeSpace, archiveStale, archiveTabs, isTab, locate, newId, persistable, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
+import { accountOf, activeSpace, archiveStale, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, isTab, locate, newId, persistable, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
 import type { Library, Space, TabItem } from "../shared/library";
 import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetup } from "../shared/setup";
 import type { Setup, SetupProblem } from "../shared/setup";
@@ -34,6 +34,13 @@ import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/s
 import type { Side, SplitNode } from "../shared/split";
 
 const SIDES: Side[] = ["left", "right", "top", "bottom"];
+/** Google's sign-in, landing in Gmail: once you're in, every Google site in that account's spaces is too. */
+const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmail.google.com%2Fmail%2F";
+
+/** The signed-in address in Google's ListAccounts answer (the same request Chrome makes for its profile menu). */
+export function googleEmail(text: string): string | undefined {
+  return /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(text)?.[0];
+}
 import type { UpdateInfo } from "./updates";
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
@@ -52,8 +59,7 @@ const PIP_ENTER = `(() => {
 const PIP_EXIT = `document.pictureInPictureElement ? document.exitPictureInPicture().catch(() => {}) : undefined`;
 /** Height of the preview card's toolbar, above its page. */
 const PEEK_BAR = 44;
-const DEFAULT_PARTITION = "persist:cairn";
-const spacePartition = (spaceId: string) => `persist:cairn-space-${spaceId}`;
+const DEFAULT_PARTITION = MAIN_PARTITION;
 /** No "persist:" prefix: Electron keeps this session in memory only. */
 const PRIVATE_PARTITION = "cairn-private";
 const ASK = new Set(["media", "geolocation", "notifications", "clipboard-read", "midi", "midiSysex", "idle-detection", "speaker-selection"]);
@@ -140,6 +146,8 @@ export class Cairn {
     this.history = new History(join(app.getPath("userData"), "history.sqlite"));
     this.applyAdBlock();
     this.scheduleUpdateChecks();
+    // Which Google account each account is signed in to, for the sidebar (only where signed in to Google).
+    if (!process.env.CAIRN_SMOKE_TEST) setTimeout(() => this.library.accounts.forEach((a) => void this.refreshEmail(a.id)), 8000).unref?.();
 
     const bounds = this.prefs.window;
     this.win = new BrowserWindow({
@@ -480,14 +488,15 @@ export class Cairn {
       return;
     }
     this.hideOverlay();
-    this.sessionFor(DEFAULT_PARTITION);
+    const peekPartition = this.spacePartitionOf(activeSpace(this.library));
+    this.sessionFor(peekPartition);
     const view = new WebContentsView({
-      webPreferences: { partition: DEFAULT_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, safeDialogs: true, spellcheck: true },
+      webPreferences: { partition: peekPartition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, safeDialogs: true, spellcheck: true },
     });
     view.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#15181c" : "#ffffff");
     view.setBorderRadius(RADIUS[this.setup.theme.radius]);
     const wc = view.webContents;
-    this.partitions.set(wc.id, DEFAULT_PARTITION);
+    this.partitions.set(wc.id, peekPartition);
     const sync = () => {
       if (this.overlayState?.kind !== "peek") return;
       this.overlayState = { ...this.overlayState, url: wc.getURL() || this.overlayState.url, title: wc.getTitle() };
@@ -647,6 +656,7 @@ export class Cairn {
       const url = wc.getURL();
       update({ url, canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward() });
       if (this.remembers(id)) this.history.visit(url, wc.getTitle());
+      if (/^https:\/\/([\w-]+\.)*google\.com\//.test(url)) this.scheduleEmail(this.partitions.get(wc.id));
       this.syncNotice(id, url);
       if (this.reader?.tabId === id) this.exitReader();
       // Today tabs follow you around; pinned tabs and favorites keep the address you pinned.
@@ -908,7 +918,9 @@ export class Cairn {
   switchSpace(id: string): void {
     const space = this.library.spaces.find((s) => s.id === id);
     if (!space) return;
+    const before = accountOf(this.library, activeSpace(this.library)).id;
     this.library.activeSpaceId = id;
+    if (accountOf(this.library, space).id !== before || space.private) this.reloadMismatched();
     const next = this.mostRecentTab(space);
     if (next) this.activate(next);
     else {
@@ -1054,11 +1066,54 @@ export class Cairn {
 
   /* ---------- Permissions ---------- */
 
-  /** Tabs in a space with separate logins use that space's own partition; favorites and others share the default. */
+  /**
+   * Which logins a tab uses: its space's account. Favorites belong to every space, so they
+   * open as the account of the space you're in (Gmail in School opens the school inbox).
+   */
   private partitionFor(tabId: string): string {
-    const space = locate(this.library, tabId)?.space;
-    if (space?.private) return PRIVATE_PARTITION;
-    return space?.isolated ? spacePartition(space.id) : DEFAULT_PARTITION;
+    const space = locate(this.library, tabId)?.space ?? activeSpace(this.library);
+    return this.spacePartitionOf(space);
+  }
+
+  private spacePartitionOf(space: Space): string {
+    return space.private ? PRIVATE_PARTITION : accountOf(this.library, space).partition;
+  }
+
+  /** Tabs whose loaded page belongs to another account now reload as the right one when next shown. */
+  private reloadMismatched(): void {
+    for (const [id, view] of [...this.views]) {
+      if (this.partitions.get(view.webContents.id) !== this.partitionFor(id)) this.unload(id);
+    }
+  }
+
+  private readonly emailTimers = new Map<string, NodeJS.Timeout>();
+
+  /** After a visit to Google, check (once things settle) which account that session is signed in to. */
+  private scheduleEmail(partition: string | undefined): void {
+    const account = this.library.accounts.find((a) => a.partition === partition);
+    if (!account || process.env.CAIRN_SMOKE_TEST) return;
+    clearTimeout(this.emailTimers.get(account.id));
+    this.emailTimers.set(account.id, setTimeout(() => void this.refreshEmail(account.id), 3000));
+  }
+
+  /** Asks Google which account is signed in to an account's session, to show it beside its spaces. */
+  private async refreshEmail(accountId: string): Promise<void> {
+    const account = this.library.accounts.find((a) => a.id === accountId);
+    if (!account) return;
+    const ses = this.sessionFor(account.partition);
+    const signedIn = await ses.cookies.get({ domain: ".google.com", name: "SID" }).catch(() => []);
+    let email: string | undefined;
+    if (signedIn.length) {
+      const res = await ses.fetch("https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard").catch(() => null);
+      const text = res?.ok ? await res.text().catch(() => "") : "";
+      email = googleEmail(text);
+      if (!email && text === "") return; // offline: keep what we knew
+    }
+    if (account.email === email) return;
+    if (email) account.email = email;
+    else delete account.email;
+    this.saveLibrary();
+    this.emit();
   }
 
   /** History is on, and this tab isn't in a private space. */
@@ -1174,7 +1229,16 @@ export class Cairn {
   private mergeImport(result: ImportResult): ActionResult {
     const fresh = this.library.spaces.length === 1 && Object.keys(this.library.items).length === 0;
     Object.assign(this.library.items, result.items);
-    const spaces: Space[] = result.spaces.map((s) => ({ id: newId("space"), name: s.name, icon: s.icon, tint: s.tint, pinned: s.pinned, today: s.today }));
+    // Arc spaces on the same profile shared logins there; here they share an account (default stays main).
+    const byProfile = new Map<string, string>();
+    const spaces: Space[] = result.spaces.map((s) => {
+      const space: Space = { id: newId("space"), name: s.name, icon: s.icon, tint: s.tint, pinned: s.pinned, today: s.today };
+      if (s.profile && s.profile !== "default") {
+        if (!byProfile.has(s.profile)) byProfile.set(s.profile, this.accountFor("new", s.name));
+        space.account = byProfile.get(s.profile);
+      }
+      return space;
+    });
     if (fresh && spaces.length) this.library.spaces = spaces;
     else this.library.spaces.push(...spaces);
     const known = new Set(this.library.favorites.map((id) => this.tab(id)?.url));
@@ -1257,7 +1321,9 @@ export class Cairn {
         this.switchSpace(a.id);
         break;
       case "newSpace": {
-        const space: Space = { id: newId("space"), name: a.name.trim().slice(0, 60) || this.t("sidebar.newSpace"), icon: [...a.icon.trim()].slice(0, 2).join(""), tint: /^#[0-9a-f]{6}$/i.test(a.tint) ? a.tint : SPACE_TINTS[this.library.spaces.length % SPACE_TINTS.length], pinned: [], today: [], ...(a.isolated ? { isolated: true } : {}) };
+        const space: Space = { id: newId("space"), name: a.name.trim().slice(0, 60) || this.t("sidebar.newSpace"), icon: [...a.icon.trim()].slice(0, 2).join(""), tint: /^#[0-9a-f]{6}$/i.test(a.tint) ? a.tint : SPACE_TINTS[this.library.spaces.length % SPACE_TINTS.length], pinned: [], today: [] };
+        const account = this.accountFor(a.account, space.name);
+        if (account !== MAIN_ACCOUNT) space.account = account;
         this.library.spaces.push(space);
         this.switchSpace(space.id);
         break;
@@ -1268,12 +1334,15 @@ export class Cairn {
           space.name = a.name.trim().slice(0, 60) || space.name;
           space.icon = [...a.icon.trim()].slice(0, 2).join("");
           if (/^#[0-9a-f]{6}$/i.test(a.tint)) space.tint = a.tint;
-          if (a.isolated !== undefined && Boolean(space.isolated) !== a.isolated) {
-            // Its tabs reopen in the other session (signed out there) the next time they load.
-            for (const tabId of tabsIn(this.library, [...space.pinned, ...space.today])) this.unload(tabId);
-            if (a.isolated) space.isolated = true;
-            else delete space.isolated;
-            if (this.activeTabId && !this.views.has(this.activeTabId)) this.activate(this.activeTabId);
+          if (a.account !== undefined && !space.private) {
+            const account = this.accountFor(a.account, space.name);
+            if (account !== accountOf(this.library, space).id) {
+              if (account === MAIN_ACCOUNT) delete space.account;
+              else space.account = account;
+              // Its tabs reload as the new account (signed in or out there) the next time they show.
+              this.reloadMismatched();
+              if (this.activeTabId && !this.views.has(this.activeTabId)) this.activate(this.activeTabId);
+            }
           }
         }
         this.saveLibrary();
@@ -1288,10 +1357,32 @@ export class Cairn {
           removeItem(this.library, id);
         }
         this.library.spaces = this.library.spaces.filter((s) => s.id !== a.id);
-        // A space with separate logins takes its cookies and storage with it.
-        if (space.isolated) void session.fromPartition(spacePartition(space.id)).clearStorageData().catch(() => undefined);
+        // Its account stays (other spaces may use it, or you may again); Settings removes accounts.
         if (space.private) void session.fromPartition(PRIVATE_PARTITION).clearStorageData().catch(() => undefined);
         if (this.library.activeSpaceId === a.id) this.switchSpace(this.library.spaces[0].id);
+        this.saveLibrary();
+        break;
+      }
+      case "account": {
+        const account = this.library.accounts.find((x) => x.id === a.id);
+        if (!account) break;
+        if (a.op === "rename" && a.name?.trim()) account.name = a.name.trim().slice(0, 40);
+        if (a.op === "signIn") {
+          // Sign in from a space on that account, so the login lands where it's meant to.
+          const space = this.library.spaces.find((x) => !x.private && accountOf(this.library, x).id === account.id);
+          if (space && space.id !== this.library.activeSpaceId) this.switchSpace(space.id);
+          if (!space) return { ok: false, message: this.t("account.noSpace") };
+          this.view = "browser";
+          this.openUrl(GOOGLE_SIGN_IN, "new");
+        }
+        if (a.op === "remove" && account.id !== MAIN_ACCOUNT) {
+          // Its spaces go back to the main account; its logins and site data are erased.
+          for (const space of this.library.spaces) if (space.account === account.id) delete space.account;
+          this.library.accounts = this.library.accounts.filter((x) => x.id !== account.id);
+          this.reloadMismatched();
+          void session.fromPartition(account.partition).clearStorageData().catch(() => undefined);
+          if (this.activeTabId && !this.views.has(this.activeTabId)) this.activate(this.activeTabId);
+        }
         this.saveLibrary();
         break;
       }
@@ -1554,6 +1645,16 @@ export class Cairn {
         break;
     }
     return { ok: true };
+  }
+
+  /** An existing account's id, or a new account named after the space for "new". */
+  private accountFor(choice: string | undefined, name: string): string {
+    if (choice === "new") {
+      const account = { id: newId("acct"), name: name.slice(0, 40), partition: `persist:cairn-account-${newId("p")}` };
+      this.library.accounts.push(account);
+      return account.id;
+    }
+    return choice && this.library.accounts.some((x) => x.id === choice) ? choice : MAIN_ACCOUNT;
   }
 
   /** Puts a tab on one side of a tab on screen; the dropped tab becomes the active one. */

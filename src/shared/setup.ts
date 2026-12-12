@@ -88,12 +88,12 @@ export const PRESETS: Record<PresetId, Setup> = {
   classic: preset("classic", "Classic", {}),
   minimal: preset("minimal", "Minimal", {
     layout: { compact: true, favorites: "off", address: "hidden", spaceSwitcher: "icons" },
-    behavior: { archiveAfterHours: 24 },
+    behavior: { archiveAfterHours: 24, newTab: "start-page" },
     theme: { accent: "#3c3a36", radius: "square", density: "compact" },
   }),
   student: preset("student", "Student", {
     layout: { favorites: "list", spaceSwitcher: "names" },
-    behavior: { archiveAfterHours: 168 },
+    behavior: { archiveAfterHours: 168, newTab: "start-page" },
     theme: { accent: "#2f6fdf", radius: "round", font: "rounded" },
   }),
   developer: preset("developer", "Developer", {

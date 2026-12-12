@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
-import { activeSpace, isTab, SPACE_TINTS } from "../../../shared/library";
-import type { Space } from "../../../shared/library";
+import { accountOf, activeSpace, isTab, MAIN_ACCOUNT, SPACE_TINTS } from "../../../shared/library";
+import type { Account, Space } from "../../../shared/library";
 import { panes } from "../../../shared/split";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
@@ -293,6 +293,9 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             </IconButton>
           </div>
           {space.private && <p className="px-2 pb-1 text-[11.5px] leading-snug text-ink-3">{t("space.privateHint")}</p>}
+          <div className="px-1">
+            <AccountLine space={space} />
+          </div>
 
           <ul onDragOver={(e) => {
             if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.pinned.length) return;
@@ -651,10 +654,10 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
   const [name, setName] = useState(space?.name ?? "");
   const [icon, setIcon] = useState(space?.icon ?? "");
   const [tint, setTint] = useState(space?.tint ?? SPACE_TINTS[library.spaces.length % SPACE_TINTS.length]);
-  const [isolated, setIsolated] = useState(Boolean(space?.isolated));
+  const [account, setAccount] = useState(space ? accountOf(library, space).id : MAIN_ACCOUNT);
   const [error, setError] = useState("");
   const save = () => {
-    void act(space ? { type: "editSpace", id: space.id, name, icon, tint, isolated } : { type: "newSpace", name, icon, tint, isolated });
+    void act(space ? { type: "editSpace", id: space.id, name, icon, tint, account } : { type: "newSpace", name, icon, tint, account });
     onClose();
   };
   return (
@@ -675,13 +678,21 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
             <button key={c} type="button" role="radio" aria-checked={tint === c} aria-label={c} onClick={() => setTint(c)} className={`press size-5 rounded-full ${tint === c ? "ring-2 ring-ink ring-offset-2 ring-offset-[var(--surface)]" : ""}`} style={{ background: c }} />
           ))}
         </div>
-        <label className="flex cursor-pointer items-start gap-2 rounded-[8px] px-1 py-1 hover:bg-hover">
-          <input type="checkbox" checked={isolated} onChange={(e) => setIsolated(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
-          <span className="min-w-0">
-            <span className="block text-[12.5px]">{t("space.isolated")}</span>
-            <span className="block text-[11.5px] text-ink-3">{t("space.isolatedHint")}</span>
-          </span>
-        </label>
+        {!space?.private && (
+          <fieldset className="grid gap-0.5">
+            <legend className="px-1 pb-1 text-[11.5px] font-semibold text-ink-2">{t("account.label")}</legend>
+            {[...library.accounts.map((a) => ({ id: a.id, label: accountName(a, t), sub: a.email ?? t("account.notSignedIn") })), { id: "new", label: t("account.new"), sub: t("account.newHint") }].map((o) => (
+              <label key={o.id} className={`flex cursor-pointer items-center gap-2 rounded-[8px] px-1.5 py-1 ${account === o.id ? "bg-active" : "hover:bg-hover"}`}>
+                <input type="radio" name="account" checked={account === o.id} onChange={() => setAccount(o.id)} className="accent-[var(--accent)]" />
+                <span className="min-w-0">
+                  <span className="block truncate text-[12.5px]">{o.label}</span>
+                  <span className="block truncate text-[11px] text-ink-3">{o.sub}</span>
+                </span>
+              </label>
+            ))}
+            <p className="px-1 pt-1 text-[11px] leading-snug text-ink-3">{t("account.hint")}</p>
+          </fieldset>
+        )}
         {error && <p className="px-1 text-[12px] text-[#c0392b]">{error}</p>}
         <div className="flex gap-1.5">
           {space && (
@@ -704,5 +715,46 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
         </div>
       </form>
     </Popover>
+  );
+}
+
+/** An account's name as shown: the main one is translated unless you renamed it. */
+export function accountName(a: Account, t: ReturnType<typeof useT>): string {
+  return a.id === MAIN_ACCOUNT && a.name === "Main" ? t("account.main") : a.name;
+}
+
+/**
+ * Under the space name: which account this space browses as, or a nudge to sign in to
+ * Google there. Hidden while every space uses the one main account and it's unknown.
+ */
+function AccountLine({ space }: { space: Space }) {
+  const { library } = useApp();
+  const t = useT();
+  if (space.private) return null;
+  const account = accountOf(library, space);
+  if (account.email) {
+    return (
+      <p className="truncate px-1 pb-1 text-[11.5px] text-ink-3" title={t("account.usingTitle", { name: accountName(account, t) })}>
+        {account.email}
+      </p>
+    );
+  }
+  if (library.accounts.length < 2) return null;
+  return (
+    <button type="button" onClick={() => void act({ type: "account", op: "signIn", id: account.id })} className="no-drag press mb-1 ml-1 inline-flex h-6 items-center gap-1.5 rounded-full bg-hover px-2 text-[11.5px] font-medium text-ink-2 hover:text-ink">
+      <GoogleG /> {t("account.signInAs", { name: accountName(account, t) })}
+    </button>
+  );
+}
+
+/** Google's "G", drawn small, for the sign-in nudge. */
+function GoogleG() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.2 5.6c4.2-3.9 7.1-9.6 7.1-17.1z" />
+      <path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-2.9-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.2-5.6c-2 1.4-4.7 2.3-8.7 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z" />
+    </svg>
   );
 }

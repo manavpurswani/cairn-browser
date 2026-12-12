@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archiveStale, archiveTabs, emptyLibrary, LIBRARY_VERSION, persistable, readLibrary, removeItem } from "../src/shared/library";
+import { accountOf, archiveStale, archiveTabs, emptyLibrary, LIBRARY_VERSION, MAIN_ACCOUNT, persistable, readLibrary, removeItem, spacePartition } from "../src/shared/library";
 import type { Library } from "../src/shared/library";
 
 function lib(): Library {
@@ -47,12 +47,29 @@ describe("readLibrary", () => {
   });
 });
 
-describe("spaces with separate logins", () => {
-  it("keeps isolated only when it is exactly true", () => {
-    const raw = { version: LIBRARY_VERSION, spaces: [{ id: "a", name: "Work", isolated: true, pinned: [], today: [] }, { id: "b", name: "Home", isolated: "yes", pinned: [], today: [] }], activeSpaceId: "a", items: {}, favorites: [], archive: [] };
-    const lib = readLibrary(raw);
-    expect(lib.spaces.find((s) => s.id === "a")?.isolated).toBe(true);
-    expect(lib.spaces.find((s) => s.id === "b")).not.toHaveProperty("isolated");
+describe("accounts", () => {
+  const raw = (extra: object) => ({ version: LIBRARY_VERSION, activeSpaceId: "a", items: {}, favorites: [], archive: [], ...extra });
+
+  it("turns a space with separate logins into an account that keeps its cookies", () => {
+    const lib = readLibrary(raw({ spaces: [{ id: "a", name: "Work", isolated: true, pinned: [], today: [] }, { id: "b", name: "Home", isolated: "yes", pinned: [], today: [] }] }));
+    const work = lib.spaces.find((s) => s.id === "a")!;
+    expect(work).not.toHaveProperty("isolated");
+    expect(accountOf(lib, work)).toMatchObject({ name: "Work", partition: spacePartition("a") });
+    expect(accountOf(lib, lib.spaces.find((s) => s.id === "b")).id).toBe(MAIN_ACCOUNT);
+  });
+
+  it("always has the main account first, and lets several spaces share one", () => {
+    const accounts = [{ id: "acct_s", name: "School", partition: "persist:cairn-account-x1", email: "me@school.edu" }];
+    const lib = readLibrary(raw({ accounts, spaces: [{ id: "a", name: "Maths", account: "acct_s", pinned: [], today: [] }, { id: "b", name: "History", account: "acct_s", pinned: [], today: [] }] }));
+    expect(lib.accounts.map((a) => a.id)).toEqual([MAIN_ACCOUNT, "acct_s"]);
+    expect(lib.spaces.map((s) => accountOf(lib, s).email)).toEqual(["me@school.edu", "me@school.edu"]);
+  });
+
+  it("ignores accounts pointing at partitions Cairn didn't make, and spaces fall back to main", () => {
+    const accounts = [{ id: "evil", name: "X", partition: "persist:other-app" }];
+    const lib = readLibrary(raw({ accounts, spaces: [{ id: "a", name: "A", account: "evil", pinned: [], today: [] }] }));
+    expect(lib.accounts).toHaveLength(1);
+    expect(lib.spaces[0]).not.toHaveProperty("account");
   });
 });
 

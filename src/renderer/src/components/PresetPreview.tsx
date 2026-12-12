@@ -5,7 +5,7 @@ import type { Setup } from "../../../shared/setup";
  * sidebar sits on, whether it hides, favorites as a grid or list, corners,
  * density and light or dark. Built from the preset's own values.
  */
-export function PresetPreview({ setup }: { setup: Setup }) {
+export function PresetPreview({ setup, small = false }: { setup: Setup; small?: boolean }) {
   const { layout, theme } = setup;
   const dark = theme.mode === "dark";
   const r = { square: 2, soft: 5, round: 8 }[theme.radius];
@@ -27,7 +27,7 @@ export function PresetPreview({ setup }: { setup: Setup }) {
     </div>
   );
   return (
-    <div className="flex h-[84px] overflow-hidden ring-1 ring-line" style={{ borderRadius: r + 3, background: chrome, flexDirection: layout.sidebar === "right" ? "row-reverse" : "row" }} aria-hidden>
+    <div className={`flex ${small ? "h-[52px]" : "h-[84px]"} overflow-hidden ring-1 ring-line`} style={{ borderRadius: r + 3, background: chrome, flexDirection: layout.sidebar === "right" ? "row-reverse" : "row" }} aria-hidden>
       {layout.compact ? <div className="w-[4px]" style={{ background: `${ink}0.2)` }} /> : sidebar}
       <div className="m-[5px] flex-1 p-[6px]" style={{ background: ground, borderRadius: r }}>
         <div className="h-[6px] w-1/2" style={{ borderRadius: 2, background: `${ink}0.22)`, fontFamily: theme.font }} />
