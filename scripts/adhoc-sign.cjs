@@ -25,13 +25,14 @@ const FUSES = {
   // The app's code is checked against the hash recorded at build time and only loaded from app.asar.
   enableEmbeddedAsarIntegrityValidation: true,
   onlyLoadAppFromAsar: true,
-  // Cairn's own UI is served from cairn://, so file:// gets no special powers.
-  grantFileProtocolExtraPrivileges: false,
+  // Left at Electron's default (on): castLabs' free VMP signing, which Netflix needs, refuses any
+  // other value. Local pages still can't read other local files: src/shared/file-guard.ts blocks it.
+  grantFileProtocolExtraPrivileges: true,
 }
 
 exports.default = async function afterPack(context) {
   await context.packager.addElectronFuses(context, await context.packager.generateFuseConfig(FUSES))
-  console.log('  • fuses set: no RunAsNode, no NODE_OPTIONS/--inspect, cookie encryption, asar integrity, no file:// privileges')
+  console.log('  • fuses set: no RunAsNode, no NODE_OPTIONS/--inspect, cookie encryption, asar integrity, file:// guarded in-app')
 
   // Widevine VMP signature from castLabs EVS, without which streaming services such as Netflix
   // refuse to send keys. It has to come after the fuses (they rewrite the binary) and, on macOS,

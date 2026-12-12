@@ -36,7 +36,7 @@ if (testProfile) {
   app.setPath("downloads", join(testProfile, "Downloads"));
 }
 
-// Cairn's own UI is served from cairn://app/, so file:// needs no special powers (see the fuses).
+// Cairn's own UI is served from cairn://app/. Local pages are kept from reading other local files by src/shared/file-guard.ts.
 protocol.registerSchemesAsPrivileged([{ scheme: "cairn", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 const RENDERER_DIR = join(__dirname, "../renderer");
 

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { parse } from "tldts-experimental";
 import { ElectronBlocker } from "@ghostery/adblocker-electron";
 import { ruleMatches } from "../shared/setup";
+import { fileReadBlocked } from "../shared/file-guard";
 import type { SiteRule } from "../shared/setup";
 
 /** Cairn's cosmetic preload, built next to the UI preload. */
@@ -57,7 +58,7 @@ export class AdBlock {
     session: Session,
     private readonly cachePath: string,
   ) {
-    this.sessions.set(session, null);
+    this.addSession(session);
     // The preload's questions. Both answer nothing while blocking is off for that page's session.
     ipcMain.on("cairn:adblock:start", (e, url: unknown) => {
       e.returnValue = typeof url === "string" ? this.cosmetics(e.sender, url, undefined) : null;
@@ -71,6 +72,14 @@ export class AdBlock {
   addSession(session: Session): void {
     if (this.sessions.has(session)) return;
     this.sessions.set(session, null);
+    // Electron keeps one onBeforeRequest listener per session, so this one stays for good: it
+    // always applies the local-file guard, and hands the rest to the blocker while it's attached.
+    session.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (d, cb) => {
+      if (fileReadBlocked(d.url, d.resourceType)) return cb({ cancel: true });
+      const b = this.blocker;
+      if (!b || !this.sessions.get(session) || this.allowed(pageHost(d.url, d.resourceType, d.webContents?.getURL()))) return cb({});
+      b.onBeforeRequest(d, cb);
+    });
     if (this.wanted && this.blocker) this.attach(session);
   }
 
@@ -81,16 +90,12 @@ export class AdBlock {
     s.webRequest.onHeadersReceived({ urls: ["<all_urls>"] }, (d, cb) =>
       this.allowed(pageHost(d.url, d.resourceType, d.webContents?.getURL())) ? cb({}) : b.onHeadersReceived(d, cb),
     );
-    s.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (d, cb) =>
-      this.allowed(pageHost(d.url, d.resourceType, d.webContents?.getURL())) ? cb({}) : b.onBeforeRequest(d, cb),
-    );
   }
 
   private detach(s: Session): void {
     const id = this.sessions.get(s);
     if (!id) return;
     s.webRequest.onHeadersReceived(null);
-    s.webRequest.onBeforeRequest(null);
     s.unregisterPreloadScript(id);
     this.sessions.set(s, null);
   }
