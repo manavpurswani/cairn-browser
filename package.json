@@ -129,5 +129,8 @@
     "afterPack": "scripts/adhoc-sign.cjs",
     "artifactName": "Cairn-${os}-${arch}.${ext}"
   },
-  "homepage": "https://github.com/manavpurswani/cairn-browser"
+  "homepage": "https://github.com/manavpurswani/cairn-browser",
+  "overrides": {
+    "tar": "^8.1.7"
+  }
 }
