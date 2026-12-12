@@ -17,7 +17,14 @@ Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folde
 - **A private space** (⇧⌘N) whose tabs, cookies and history are never saved.
 - **Reader mode** for articles, and **picture-in-picture** when you switch away from a playing video.
 - **Site settings** from the lock next to the address: permissions, ad blocking and the site's stored data.
-- **Protected video** (Spotify and most streaming sites) through Widevine.
+- **Protected video** (Netflix, Spotify and most streaming sites) through Widevine.
+- **Sites that know their space**: send a site to a space and its links open there, from any app.
+- **A timetable** that switches spaces on its own, and a **focus timer** that shuts the other spaces for 25 or 50 minutes.
+- **Citations**: copy the page as an APA or MLA reference.
+- **Link hints** (⌘J) to click links from the keyboard, and **shortcuts you can change** in Settings.
+- **For developers**: JSON opens as a tree, and the command bar finds servers running on localhost.
+- **Text size per space**, a large layout with bigger tabs, and a high-contrast theme.
+- **Sync through iCloud Drive**, off until you turn it on.
 
 ## Switching from another browser
 
@@ -60,6 +67,8 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 - Cairn connects to the sites you visit, and to your search engine when you search.
 - Search suggestions are **off** by default. When you turn them on, what you type goes to your search engine as you type.
 - It downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile.
+- **iCloud sync** is off by default. Turned on, it copies your Setup and spaces to a Cairn folder in your iCloud Drive; history, cookies and today's tabs stay on your Mac.
+- When a space is signed in to Google, Cairn asks Google which address that is (the request Chrome makes for its profile menu), to show it next to the space.
 - Twice a day it asks GitHub for the number of the latest Cairn release, so it can tell you when a new one is out. Turn this off with `behavior.checkUpdates` or in Settings.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
 
@@ -77,9 +86,14 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 | Show or hide the sidebar | ⌘S | Ctrl+S |
 | Find in page | ⌘F | Ctrl+F |
 | Copy the page's URL | ⌘⇧C | Ctrl+Shift+C |
+| Copy a citation (APA) | ⌥⇧⌘C | Ctrl+Shift+Alt+C |
+| Click a link with the keyboard | ⌘J | Ctrl+J |
 | Favorites and pinned tabs 1 to 9 | ⌘1 to ⌘9 | Ctrl+1 to Ctrl+9 |
-| Next or previous space | Ctrl+→ / Ctrl+← | Ctrl+→ / Ctrl+← |
+| Next or previous space | Ctrl+→ / Ctrl+←, or swipe the sidebar | Ctrl+→ / Ctrl+← |
+| Move a space left or right | ⌥← / ⌥→ on its icon | Alt+← / Alt+→ on its icon |
 | Setup and settings | ⌘, | Ctrl+, |
+
+Every shortcut in the menus can be changed in Settings, under Shortcuts.
 
 ## Install
 
@@ -106,14 +120,14 @@ Cairn runs on [castLabs' build of Electron](https://github.com/castlabs/electron
 - `src/main/browsers.ts`, `src/shared/bookmarks.ts`, `src/shared/arc.ts`: importing from other browsers. Each reads the other browser's own files, from copies. The Arc reader is written from the format as documented by Firefox's Arc migrator, and none of that code is copied.
 - `src/renderer`: the sidebar, settings and onboarding (React, Tailwind, Framer Motion), in English and Spanish.
 
-Web pages run sandboxed, context-isolated, in their own session, with no access to the browser's IPC. The only script Cairn adds to pages is the ad blocker's, which hides ad slots; turn blocking off (`behavior.blockAds`) and pages get none. Reader mode shows articles in a separate view with JavaScript turned off.
+Web pages run sandboxed, context-isolated, in their own session, with no access to the browser's IPC. The scripts Cairn adds to pages are small and run only when needed: the ad blocker's, which hides ad slots (none when `behavior.blockAds` is off); link hints, when you press ⌘J; the JSON viewer, on pages that are JSON; a reader for the page's title and author, when you copy a citation; and a call that floats a playing video into picture-in-picture when you switch away (`behavior.autoPip`). All but the last run in their own isolated world, out of the page's reach. Reader mode shows articles in a separate view with JavaScript turned off. Local `file://` pages can't read other files on your computer.
 
 ## Not yet
 
 - **Passwords.** Use a password manager for now; browser extensions for them are being tested.
 - **Passkeys**, until Cairn is signed. When Google asks for a passkey, choose "Try another way".
-- **Netflix**, which needs a signed build. Spotify and most other protected video already play.
-- **Signed releases**, and Windows downloads.
+- **Signed releases.** Until Cairn is signed with an Apple Developer ID, macOS asks for your keychain password after each update; type it and choose Always Allow.
+- **Intel Macs and Windows.**
 
 ## License
 

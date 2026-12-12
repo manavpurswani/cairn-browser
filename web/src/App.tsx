@@ -147,8 +147,13 @@ export function App() {
                 ["A private space", "⇧⌘N. Its tabs, cookies and history are never saved."],
                 ["Reader mode", "⌥⌘R strips an article to its words, with scripts off."],
                 ["Picture-in-picture", "Switch tabs and the video you were watching floats along."],
-                ["Downloads that never overwrite", "A second report.pdf becomes report (1).pdf, as it should."],
-                ["Protected video", "Spotify and most streaming sites play. Netflix needs a signed build, coming soon."],
+                ["Protected video", "Netflix, Spotify and most streaming sites play."],
+                ["Sites that know their space", "Send github.com to Work, and its links open there from anywhere."],
+                ["A timetable for spaces", "School comes up at 9 on weekdays, Personal after 5."],
+                ["A focus timer", "25 or 50 minutes in one space, with the others shut until it ends."],
+                ["Citations", "Copy the page as an APA or MLA reference, ready to paste."],
+                ["Click with the keyboard", "⌘J puts a letter on every link. Every shortcut can be changed."],
+                ["For developers", "JSON opens as a tree, and ⌘T finds the servers running on localhost."],
               ].map(([t, d]) => (
                 <li key={t}>
                   <h3 className="text-[19px]">{t}</h3>
@@ -167,7 +172,7 @@ export function App() {
             </Rise>
             <ul className="grid list-none gap-3 p-0">
               {[
-                ["No telemetry, crash reports or sync.", "#d4573b"],
+                ["No telemetry or crash reports. Sync only through your own iCloud Drive, and only if you turn it on.", "#d4573b"],
                 ["No history leaving your computer. Cookies are encrypted with your keychain.", "#3c6fd9"],
                 ["No search suggestions until you turn them on.", "#3aa676"],
                 ["Only two downloads of its own, carrying nothing about you: Google's Widevine module and Ghostery's ad-block lists.", "#8a5cf6"],
