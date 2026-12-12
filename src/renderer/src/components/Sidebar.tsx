@@ -19,6 +19,8 @@ interface Drop {
 }
 
 export const DRAG_TYPE = "application/x-cairn-item";
+/** A space chip being dragged along the switcher to reorder spaces. */
+const SPACE_DRAG = "application/x-cairn-space";
 
 /** The list an item sits in right now, so a drag within the same list lands where it looks like it will. */
 function useLists() {
@@ -422,26 +424,56 @@ function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () =>
   const t = useT();
   const names = setup.layout.spaceSwitcher === "names";
   const focus = focusOn(library, new Date());
+  const [over, setOver] = useState<string | null>(null);
+  const move = (id: string, to: number) =>
+    void act({ type: "moveSpace", id, to }).then(() => document.querySelector<HTMLElement>(`[data-space="${id}"]`)?.focus());
   return (
     <>
     <FocusBar />
     <div className="flex h-11 shrink-0 items-center gap-1 border-t border-line px-2">
       <div className={`flex min-w-0 flex-1 items-center gap-1 ${names ? "overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_82%,transparent)] [&::-webkit-scrollbar]:hidden" : "flex-wrap"}`} role="tablist" aria-label="Spaces">
-        {library.spaces.map((s) => {
+        {library.spaces.map((s, i) => {
           const active = s.id === library.activeSpaceId;
           return (
             <button
               key={s.id}
+              data-space={s.id}
               type="button"
               role="tab"
               aria-selected={active}
               aria-disabled={focus !== null && focus.id !== s.id}
-              title={s.name}
+              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+              title={`${s.name}\n${t("space.reorder")}`}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(SPACE_DRAG, s.id);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(SPACE_DRAG)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                setOver(s.id);
+              }}
+              onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
+              onDragEnd={() => setOver(null)}
+              onDrop={(e) => {
+                const id = e.dataTransfer.getData(SPACE_DRAG);
+                setOver(null);
+                if (!id || id === s.id) return;
+                e.preventDefault();
+                move(id, i);
+              }}
+              onKeyDown={(e) => {
+                if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+                e.preventDefault();
+                move(s.id, i + (e.key === "ArrowLeft" ? -1 : 1));
+              }}
               onClick={() => {
                 onSwitch();
                 void act({ type: "switchSpace", id: s.id });
               }}
-              className={`press flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "bg-active font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:bg-hover"} ${focus && focus.id !== s.id ? "opacity-35" : ""}`}
+              className={`press flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "bg-active font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:bg-hover"} ${focus && focus.id !== s.id ? "opacity-35" : ""} ${over === s.id ? "ring-2 ring-accent" : ""}`}
             >
               <span
                 aria-hidden

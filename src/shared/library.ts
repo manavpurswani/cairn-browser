@@ -170,6 +170,17 @@ export function focusOn(lib: Library, now: Date): Space | null {
  * The part of a library that syncs: spaces (without today's tabs), pinned tabs, folders,
  * favorites and accounts, in a stable order so the same library always writes the same text.
  */
+/** Moves a space to position `to` (clamped), keeping the others in order. Returns whether anything moved. */
+export function moveSpace(lib: Library, id: string, to: number): boolean {
+  const from = lib.spaces.findIndex((s) => s.id === id);
+  if (from < 0 || !Number.isFinite(to)) return false;
+  const dest = Math.max(0, Math.min(lib.spaces.length - 1, Math.round(to)));
+  if (dest === from) return false;
+  const [space] = lib.spaces.splice(from, 1);
+  lib.spaces.splice(dest, 0, space);
+  return true;
+}
+
 export function syncedView(lib: Library): Library {
   const items: Record<string, Item> = {};
   const keep = (ids: string[], depth = 0) => {

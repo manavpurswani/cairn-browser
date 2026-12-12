@@ -124,6 +124,7 @@ export type Action =
   /** account: an account id, "new" for a fresh one named after the space, or absent for the main one. */
   | { type: "newSpace"; name: string; icon: string; tint: string; account?: string }
   | { type: "editSpace"; id: string; name: string; icon: string; tint: string; account?: string }
+  | { type: "moveSpace"; id: string; to: number }
   | { type: "account"; op: "rename" | "remove" | "signIn" | "forget"; id: string; name?: string; on?: boolean }
   /** Routes, timetable and text size for a space. Each field given replaces the old one. */
   | { type: "spaceExtras"; id: string; routes?: string[]; schedule?: ScheduleSlot[]; textSize?: number }

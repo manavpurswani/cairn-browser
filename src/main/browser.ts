@@ -15,7 +15,7 @@ import { execFile } from "node:child_process";
 import { backupArc, readArcMarkdown } from "./arc-files";
 import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
-import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
+import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, moveSpace, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
 import type { Library, Space, TabItem } from "../shared/library";
 import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetup } from "../shared/setup";
 import type { Setup, SetupProblem } from "../shared/setup";
@@ -1648,6 +1648,9 @@ export class Cairn {
         this.saveLibrary();
         break;
       }
+      case "moveSpace":
+        if (moveSpace(this.library, a.id, a.to)) this.saveLibrary();
+        break;
       case "deleteSpace": {
         if (this.library.spaces.length <= 1) return { ok: false, message: this.t("space.deleteLast") };
         const space = this.library.spaces.find((s) => s.id === a.id);

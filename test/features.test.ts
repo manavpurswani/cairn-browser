@@ -128,3 +128,16 @@ describe("citations by groups", () => {
     expect(citeMla(meta, new Date(2026, 11, 12))).toMatch(/^Contributors to Wikimedia projects\. "Cairn\."/);
   });
 });
+
+import { moveSpace as moveSpaceFn } from "../src/shared/library";
+describe("reordering spaces", () => {
+  const lib = () => ({ spaces: [{ id: "p" }, { id: "s" }, { id: "w" }] }) as unknown as Parameters<typeof moveSpaceFn>[0];
+  it("moves a space before or after others", () => {
+    const a = lib(); expect(moveSpaceFn(a, "s", 0)).toBe(true); expect(a.spaces.map((x) => x.id)).toEqual(["s", "p", "w"]);
+    const b = lib(); moveSpaceFn(b, "p", 2); expect(b.spaces.map((x) => x.id)).toEqual(["s", "w", "p"]);
+  });
+  it("clamps and ignores no-ops and unknown ids", () => {
+    const a = lib(); expect(moveSpaceFn(a, "p", -1)).toBe(false); expect(moveSpaceFn(a, "x", 1)).toBe(false);
+    moveSpaceFn(a, "w", 99); expect(a.spaces.map((x) => x.id)).toEqual(["p", "s", "w"]);
+  });
+});
