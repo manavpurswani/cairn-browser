@@ -9,7 +9,7 @@ Cairn is a calm, local-only browser. Its whole shape (layout, behaviour, theme) 
 3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Cairn. You only do this once.
 4. macOS then asks for your keychain password so Cairn can read the key that encrypts your cookies. Type your Mac login password and choose **Always Allow**. Until Cairn is signed, this happens again after each update.
 
-**Linux:** the `.deb` is recommended. The `.AppImage` may need `--no-sandbox` on Ubuntu 24.04 and later.
+**Linux:** use the `.deb` on Ubuntu and Debian. The `.AppImage` is for other distributions; on Ubuntu 24.04 and later it won't start, because Ubuntu restricts the sandbox it needs. Don't run it with `--no-sandbox`, which turns off the sandbox that keeps websites away from your computer.
 
 `SHA256SUMS.txt` lists the checksums of the files.
 
@@ -25,7 +25,7 @@ Cairn is a calm, local-only browser. Its whole shape (layout, behaviour, theme) 
 - Copy a citation (APA or MLA), click links from the keyboard (⌘J), and change any shortcut in Settings.
 - JSON opens as a tree; type "localhost" in ⌘T to find your dev servers.
 - Text size per space, a large layout, a high-contrast theme, and optional sync through iCloud Drive.
-- Reorder spaces by dragging their icons, and swipe the sidebar with two fingers to switch spaces.
+- Reorder spaces by dragging their icons. Swipe two fingers on the sidebar to switch spaces, or on a page to go back and forward.
 - When a newer version is out, the sidebar says so and links to the download. Preview builds can't update themselves yet. You can turn the check off in Settings.
 
 ### Switching browsers

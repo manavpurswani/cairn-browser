@@ -203,7 +203,7 @@ export function App() {
                   <span>{s}</span>
                 </li>
               ))}
-              <li className="px-1 text-[14px] text-ink-2">On Linux, the .deb is simplest. The AppImage may need --no-sandbox on Ubuntu 24.04 and later.</li>
+              <li className="px-1 text-[14px] text-ink-2">On Linux, use the .deb on Ubuntu and Debian, and the AppImage elsewhere.</li>
             </ol>
           </div>
         </section>

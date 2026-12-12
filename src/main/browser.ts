@@ -7,7 +7,7 @@
  * preload and no IPC: they're sandboxed, context-isolated and in their own
  * session, so a page can't reach the browser's internals.
  */
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
 import { join } from "node:path";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -109,6 +109,12 @@ export class Cairn {
   private readonly closed: { url: string; title: string }[] = [];
   private readonly pendingPermissions = new Map<number, { origin: string; permission: string; callback: (allow: boolean) => void }>();
   private permissionSeq = 0;
+  /**
+   * When Cairn floated a tab's video out (PIP_ENTER runs with a user gesture), by webContents id.
+   * That gesture is the page's too, so for a moment afterwards the tab gets no pop-ups and none
+   * of the always-allowed permissions: switching tabs must not hand a page a free click.
+   */
+  private pipAt = new Map<number, number>();
 
   private setup: Setup;
   private problems: SetupProblem[];
@@ -187,7 +193,17 @@ export class Cairn {
       webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
     });
     this.lockDownUi(this.win.webContents);
-    if (process.env.CAIRN_EXTENSIONS === "1") this.enableExtensions();
+    // A swipe on a page moves that tab (or the preview card) back or forward; nothing else can be asked.
+    ipcMain.on("cairn:swipe", (e, dir: unknown) => {
+      if ((dir !== 1 && dir !== -1) || e.senderFrame !== e.sender.mainFrame) return;
+      const isTab = [...this.views.values()].some((v) => v.webContents === e.sender) || this.peekView?.webContents === e.sender;
+      if (!isTab) return;
+      const history = e.sender.navigationHistory;
+      if (dir === -1 && history.canGoBack()) history.goBack();
+      if (dir === 1 && history.canGoForward()) history.goForward();
+    });
+    // Experimental: development builds only, so nothing outside Cairn can switch it on in a shipped copy.
+    if (!app.isPackaged && process.env.CAIRN_EXTENSIONS === "1") this.enableExtensions();
     this.loadSurface(this.win.webContents, "chrome");
 
     this.overlay = new WebContentsView({
@@ -398,6 +414,11 @@ export class Cairn {
     wc.on("will-navigate", (e) => e.preventDefault());
     wc.setWindowOpenHandler(() => ({ action: "deny" }));
     wc.session.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+  }
+
+  private justPipped(wc: WebContents | null | undefined): boolean {
+    const at = wc ? this.pipAt.get(wc.id) : undefined;
+    return at !== undefined && Date.now() - at < 2000;
   }
 
   isUi(event: IpcMainInvokeEvent): boolean {
@@ -922,7 +943,7 @@ export class Cairn {
       });
     });
     wc.setWindowOpenHandler((details) => {
-      if (!/^(https?|about):/i.test(details.url)) return { action: "deny" };
+      if (!/^(https?|about):/i.test(details.url) || this.justPipped(wc)) return { action: "deny" };
       // Real popups (sign-in windows) keep window.opener; links that open "in a new tab" become tabs.
       if (details.disposition === "new-window") {
         return {
@@ -1028,7 +1049,10 @@ export class Cairn {
     const item = this.tab(id);
     if (!item) return;
     const leaving = this.activeTabId && this.activeTabId !== id ? this.views.get(this.activeTabId)?.webContents : undefined;
-    if (leaving && this.setup.behavior.autoPip && !this.inSplit(id)) void leaving.executeJavaScript(PIP_ENTER, true).catch(() => undefined);
+    if (leaving && this.setup.behavior.autoPip && !this.inSplit(id)) {
+      this.pipAt.set(leaving.id, Date.now());
+      void leaving.executeJavaScript(PIP_ENTER, true).catch(() => undefined);
+    }
     if (this.overlayState?.kind === "notice" && this.overlayState.tabId !== id) this.hideOverlay();
     // Opening a tab outside the split leaves split view; another tab leaves reader mode.
     if (this.split && !this.inSplit(id)) this.split = null;
@@ -1362,14 +1386,16 @@ export class Cairn {
   }
 
   private configureSession(s: Session): void {
+    // Two-finger swipes on a page go back and forward (src/preload/gestures.ts).
+    s.registerPreloadScript({ type: "frame", filePath: join(__dirname, "../preload/gestures.js") });
     app.userAgentFallback = browserUserAgent(app.userAgentFallback);
     s.setUserAgent(app.userAgentFallback);
     // Linux would download spellcheck dictionaries from Google's CDN; macOS and Windows use the system's.
     if (process.platform === "linux") s.setSpellCheckerEnabled(false);
     // Checks arrive as "https://site.com/" (with a slash); answers are saved as "https://site.com".
     // Without normalizing, a page you allowed still reads its permission as denied (Meet re-asks forever).
-    s.setPermissionCheckHandler((_wc, permission, origin) => {
-      if (ALWAYS.has(permission)) return true;
+    s.setPermissionCheckHandler((wc, permission, origin) => {
+      if (ALWAYS.has(permission)) return !this.justPipped(wc);
       try {
         return this.prefs.permissions[`${new URL(origin).origin} ${permission}`] === true;
       } catch {
@@ -1377,7 +1403,7 @@ export class Cairn {
       }
     });
     s.setPermissionRequestHandler((wc, permission, callback, details) => {
-      if (ALWAYS.has(permission)) return callback(true);
+      if (ALWAYS.has(permission)) return callback(!this.justPipped(wc));
       if (!ASK.has(permission)) return callback(false);
       let origin = "";
       try {

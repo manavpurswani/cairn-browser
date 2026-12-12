@@ -145,8 +145,12 @@ const BOOLS = ["layout.compact", "behavior.restoreSession", "behavior.searchSugg
 /** A host pattern: letters, digits, dots and dashes, optionally starting with "*.". */
 const HOST_PATTERN = /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/i;
 const MAX_CSS = 20_000;
-/** Anything in CSS that makes a request (and so could carry page data out). */
-export const LOADS_SOMETHING = /url\s*\(|@import|image-set\s*\(|-webkit-image-set\s*\(|src\s*\(|\\[0-9a-f]{1,6}/i;
+/**
+ * Anything in CSS that makes a request (and so could carry page data out). Any backslash counts:
+ * CSS escapes spell a function name in pieces ("u\rl(" and "u\72l(" both read as "url("),
+ * and restyling a page never needs one.
+ */
+export const LOADS_SOMETHING = /url\s*\(|@import|image-set\s*\(|-webkit-image-set\s*\(|src\s*\(|\\/i;
 const MAX_SITES = 200;
 
 /**
@@ -202,7 +206,7 @@ export function readSetup(raw: unknown): { setup: Setup; problems: SetupProblem[
         const rule = readSiteRule(s);
         if (rule?.css && LOADS_SOMETHING.test(rule.css)) {
           // CSS that fetches can leak what's on a page (attribute selectors + url()). Site tweaks only restyle.
-          problems.push({ path: `sites.${i}.css`, message: "Site CSS can't load anything: url(), @import and image-set() aren't allowed. The rest of the rule still applies." });
+          problems.push({ path: `sites.${i}.css`, message: "Site CSS can't load anything: url(), @import, image-set() and backslash escapes aren't allowed. The rest of the rule still applies." });
           delete rule.css;
           if (rule.zoom || rule.ads === false) out.sites.push(rule);
         } else if (rule) out.sites.push(rule);

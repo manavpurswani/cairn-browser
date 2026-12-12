@@ -89,7 +89,8 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 | Copy a citation (APA) | ⌥⇧⌘C | Ctrl+Shift+Alt+C |
 | Click a link with the keyboard | ⌘J | Ctrl+J |
 | Favorites and pinned tabs 1 to 9 | ⌘1 to ⌘9 | Ctrl+1 to Ctrl+9 |
-| Next or previous space | Ctrl+→ / Ctrl+←, or swipe the sidebar | Ctrl+→ / Ctrl+← |
+| Back or forward | ⌘[ / ⌘], or swipe two fingers on the page | Ctrl+[ / Ctrl+] |
+| Next or previous space | Ctrl+→ / Ctrl+←, or swipe two fingers on the sidebar | Ctrl+→ / Ctrl+← |
 | Move a space left or right | ⌥← / ⌥→ on its icon | Alt+← / Alt+→ on its icon |
 | Setup and settings | ⌘, | Ctrl+, |
 
@@ -99,7 +100,7 @@ Every shortcut in the menus can be changed in Settings, under Shortcuts.
 
 **macOS (Apple Silicon):** download the `.dmg` from Releases and drag Cairn to Applications. Because 0.1 isn't signed yet, the first time you open it, go to System Settings, Privacy & Security, and choose "Open Anyway".
 
-**Linux:** download the `.deb` (recommended) or the `.AppImage` from Releases. On distributions that restrict user namespaces (Ubuntu 24.04 and later), the AppImage may need `--no-sandbox`; the `.deb` doesn't.
+**Linux:** download the `.deb` from Releases for Ubuntu and Debian, or the `.AppImage` for other distributions. On Ubuntu 24.04 and later the AppImage won't start, because Ubuntu restricts the user namespaces Chromium's sandbox needs; use the `.deb` there. Don't run Cairn with `--no-sandbox`: it turns off the sandbox that keeps websites away from your computer.
 
 **From source (any platform):**
 

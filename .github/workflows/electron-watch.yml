@@ -1,0 +1,31 @@
+name: electron-watch
+# Cairn's Chromium comes from castLabs' Electron builds, which Dependabot can't follow (it's a
+# git dependency). Once a week, compare the version in package.json with castLabs' latest stable
+# release, and open an issue when a newer one is out, since those carry Chromium security fixes.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Compare with castLabs' latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(node -p "require('./package.json').devDependencies.electron.split('#')[1]")
+          # Highest stable tag among recent releases (castLabs publishes patches to older lines too).
+          latest=$(gh api repos/castlabs/electron-releases/releases --jq '.[] | select(.prerelease == false) | .tag_name' | grep -vE 'alpha|beta|nightly' | sed 's/^v//' | sort -V | tail -1)
+          c=${current#v}; c=${c%%+*}; l=${latest%%+*}
+          echo "Cairn is on $c, castLabs' latest stable is $l"
+          [ -z "$l" ] && exit 0
+          [ "$(printf '%s\n%s\n' "$c" "$l" | sort -V | tail -1)" = "$c" ] && exit 0
+          title="Update Electron to castLabs v$latest"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')
+          [ "$open" != "0" ] && exit 0
+          gh issue create --title "$title" --body "castLabs released v$latest (https://github.com/castlabs/electron-releases/releases). Cairn is on $current. New Electron releases carry Chromium security fixes: update \`devDependencies.electron\` in package.json, run the tests, and cut a release."
