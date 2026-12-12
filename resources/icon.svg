@@ -1,16 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2a2724"/>
-      <stop offset="1" stop-color="#191715"/>
-    </linearGradient>
-  </defs>
-  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
-  <!-- three stacked stones, a cairn -->
-  <ellipse cx="512" cy="700" rx="250" ry="92" fill="#e9e2d6"/>
-  <ellipse cx="500" cy="548" rx="182" ry="76" fill="#d9d0c1"/>
-  <ellipse cx="520" cy="414" rx="118" ry="62" fill="#d4573b"/>
-  <ellipse cx="512" cy="680" rx="250" ry="72" fill="#f4efe6"/>
-  <ellipse cx="500" cy="532" rx="182" ry="58" fill="#e8e1d4"/>
-  <ellipse cx="520" cy="402" rx="118" ry="48" fill="#e2694c"/>
+<!-- Cairn: three stones stacked into a C, heaviest at the base, a terracotta capstone on top -->
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262320"/><stop offset="1" stop-color="#171513"/></linearGradient><linearGradient id="cg0" gradientUnits="userSpaceOnUse" x1="140" y1="100" x2="320" y2="430"><stop offset="0" stop-color="#857b70"/><stop offset="1" stop-color="#544d46"/></linearGradient><mask id="cm0" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><path d="M191.6 162.5 A122 122 0 0 0 191.6 349.5" fill="none" stroke="#000" stroke-width="108" stroke-linecap="round"/><path d="M351.6 165.3 A122 122 0 0 0 182.2 171.3" fill="none" stroke="#000" stroke-width="94" stroke-linecap="round"/></mask><linearGradient id="cg1" gradientUnits="userSpaceOnUse" x1="140" y1="100" x2="320" y2="430"><stop offset="0" stop-color="#e6ddd0"/><stop offset="1" stop-color="#aa9f91"/></linearGradient><mask id="cm1" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><path d="M351.6 165.3 A122 122 0 0 0 182.2 171.3" fill="none" stroke="#000" stroke-width="94" stroke-linecap="round"/></mask><linearGradient id="cg2" gradientUnits="userSpaceOnUse" x1="140" y1="100" x2="320" y2="430"><stop offset="0" stop-color="#f07b59"/><stop offset="1" stop-color="#c3452b"/></linearGradient></defs>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+<g transform="translate(100 100) scale(1.609375)"><path d="M179.3 337.6 A122 122 0 0 0 357.8 340.7" fill="none" stroke="url(#cg0)" stroke-width="92" stroke-linecap="round" mask="url(#cm0)"/><path d="M191.6 162.5 A122 122 0 0 0 191.6 349.5" fill="none" stroke="url(#cg1)" stroke-width="80" stroke-linecap="round" mask="url(#cm1)"/><path d="M351.6 165.3 A122 122 0 0 0 182.2 171.3" fill="none" stroke="url(#cg2)" stroke-width="66" stroke-linecap="round"/></g>
 </svg>
