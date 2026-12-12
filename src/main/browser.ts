@@ -34,7 +34,7 @@ import { browserUserAgent } from "./user-agent";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
 import { citeApa, citeMla } from "../shared/cite";
 import { jsonViewer, LINK_HINTS, PAGE_META, WORLD } from "./page-scripts";
-import { popupTitle } from "../shared/safety";
+import { mayOpenExternally, popupTitle } from "../shared/safety";
 import { devPorts } from "./ports";
 import { icloudAvailable, syncPaths } from "./sync";
 import { builtInClient, DriveError, DriveFiles, md5, revoke, signIn } from "./drive";
@@ -874,7 +874,7 @@ export class Cairn {
     wc.on("page-title-updated", sync);
     wc.on("did-navigate", sync);
     wc.on("did-navigate-in-page", sync);
-    wc.on("will-navigate", (e) => this.guardScheme(e, e.url));
+    wc.on("will-navigate", (e) => this.guardScheme(e, e.url, wc));
     wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
     wc.setWindowOpenHandler((details) => {
       if (/^https?:/i.test(details.url)) this.openUrl(details.url, "new");
@@ -1106,7 +1106,7 @@ export class Cairn {
     });
     wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
     wc.on("will-navigate", (e) => {
-      this.guardScheme(e, e.url);
+      this.guardScheme(e, e.url, wc);
       this.routeNavigation(e, id, wc);
     });
     wc.on("will-frame-navigate", (e) => {
@@ -1126,7 +1126,7 @@ export class Cairn {
       });
       popup.webContents.on("did-navigate", showSite);
       showSite();
-      popup.webContents.on("will-navigate", (e) => this.guardScheme(e, e.url));
+      popup.webContents.on("will-navigate", (e) => this.guardScheme(e, e.url, popup.webContents));
       popup.webContents.setWindowOpenHandler((d) => {
         if (/^https?:/i.test(d.url)) this.openUrl(d.url, "new");
         return { action: "deny" };
@@ -1170,16 +1170,31 @@ export class Cairn {
     return jsonViewer({ tree: this.t("json.tree"), raw: this.t("json.raw"), copy: this.t("json.copy"), copied: this.t("json.copied") });
   }
 
-  /** Links to apps (mailto:, zoommtg:, …) open the app only after you say so. */
-  private guardScheme(e: { preventDefault: () => void }, url: string): void {
+  /** Pages that have already asked to open an app since they loaded; they get one ask per load. */
+  private askedForApp = new WeakSet<WebContents>();
+  private askingForApp = false;
+
+  /**
+   * Links to apps (mailto:, zoommtg:, …) open the app only after you say so. Dangerous link types
+   * never ask, a page gets one ask per load, and never while another ask is on screen, so a page
+   * can't bury you in dialogs until you click yes.
+   */
+  private guardScheme(e: { preventDefault: () => void }, url: string, wc: WebContents): void {
     if (/^(https?|about|data|blob|file):/i.test(url)) return;
     e.preventDefault();
+    if (!mayOpenExternally(url) || this.askingForApp || this.askedForApp.has(wc)) return;
     const appName = app.getApplicationNameForProtocol(url);
     if (!appName) return;
+    this.askedForApp.add(wc);
+    wc.once("did-navigate", () => this.askedForApp.delete(wc));
+    this.askingForApp = true;
     void dialog
       .showMessageBox(this.win, { type: "question", buttons: [this.t("perm.allow"), this.t("perm.deny")], defaultId: 0, cancelId: 1, message: `${appName}?`, detail: url.slice(0, 200) })
       .then((r) => {
         if (r.response === 0) void shell.openExternal(url);
+      })
+      .finally(() => {
+        this.askingForApp = false;
       });
   }
 

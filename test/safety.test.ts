@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { popupTitle } from "../src/shared/safety";
+import { mayOpenExternally, popupTitle } from "../src/shared/safety";
 
 describe("a pop-up's title bar", () => {
   it("names the site, never the page's own title", () => {
@@ -13,4 +13,12 @@ describe("a pop-up's title bar", () => {
     expect(popupTitle("about:blank", "Not secure")).toBe("");
     expect(popupTitle("", "Not secure")).toBe("");
   });
+});
+
+it("never lets a page hand dangerous link types to other apps", () => {
+  for (const url of ["ms-msdt:/id PCWDiagnostic", "search-ms:query=x", "SHELL:startup", "vbscript:x", "ms-officecmd:{}", "ms-appinstaller:?source=x", "file:///C:/x"]) {
+    expect(mayOpenExternally(url)).toBe(false);
+  }
+  for (const url of ["mailto:a@b.c", "zoommtg://zoom.us/join", "slack://open", "tel:+15551234"]) expect(mayOpenExternally(url)).toBe(true);
+  expect(mayOpenExternally("no scheme")).toBe(false);
 });
