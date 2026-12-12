@@ -1,0 +1,1188 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ didn't load": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no cargó"
+          }
+        }
+      }
+    },
+    "%@ · %@ · %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "%lld archived tabs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pestañas archivadas"
+          }
+        }
+      }
+    },
+    "%lld tabs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld pestañas"
+          }
+        }
+      }
+    },
+    "%lld%%": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %%"
+          }
+        }
+      }
+    },
+    "1 archived tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pestaña archivada"
+          }
+        }
+      }
+    },
+    "1 tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 pestaña"
+          }
+        }
+      }
+    },
+    "APA": {
+      "shouldTranslate": false
+    },
+    "APA citation copied": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cita APA copiada"
+          }
+        }
+      }
+    },
+    "About": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acerca de"
+          }
+        }
+      }
+    },
+    "Ad and tracker blocking": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueo de anuncios y rastreadores"
+          }
+        }
+      }
+    },
+    "Address: %@. Edit": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección: %@. Editar"
+          }
+        }
+      }
+    },
+    "Archived tabs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pestañas archivadas"
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atrás"
+          }
+        }
+      }
+    },
+    "Back to %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a %@"
+          }
+        }
+      }
+    },
+    "Back to %@. This is a private tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volver a %@. Esta es una pestaña privada"
+          }
+        }
+      }
+    },
+    "Bigger Text": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto más grande"
+          }
+        }
+      }
+    },
+    "Blocking": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueo"
+          }
+        }
+      }
+    },
+    "Blocking couldn't start: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El bloqueo no pudo empezar: %@"
+          }
+        }
+      }
+    },
+    "Cairn reads the spaces, pinned tabs and favorites your Mac keeps in iCloud Drive. It never changes them, and nothing goes to a Cairn server.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cairn lee los espacios, las pestañas fijadas y los favoritos que tu Mac guarda en iCloud Drive. Nunca los cambia y nada va a un servidor de Cairn."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        }
+      }
+    },
+    "Choose another folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir otra carpeta"
+          }
+        }
+      }
+    },
+    "Choose the Cairn folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir la carpeta Cairn"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar"
+          }
+        }
+      }
+    },
+    "Close %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar %@"
+          }
+        }
+      }
+    },
+    "Close Tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar pestaña"
+          }
+        }
+      }
+    },
+    "Close all": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar todas"
+          }
+        }
+      }
+    },
+    "Close private tab %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar la pestaña privada %@"
+          }
+        }
+      }
+    },
+    "Close tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar pestaña"
+          }
+        }
+      }
+    },
+    "Closes the folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cierra la carpeta"
+          }
+        }
+      }
+    },
+    "Connect Cairn on your Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar Cairn de tu Mac"
+          }
+        }
+      }
+    },
+    "Cookies and site data for this login are removed from the phone. Your Mac isn't affected.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se borran del teléfono las cookies y los datos de sitios de esta sesión. Tu Mac no cambia."
+          }
+        }
+      }
+    },
+    "Copy Citation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar cita"
+          }
+        }
+      }
+    },
+    "Copy Link": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar enlace"
+          }
+        }
+      }
+    },
+    "Couldn't read your spaces from iCloud Drive yet. Check that iCloud Drive is on, then pull down to try again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todavía no se pudieron leer tus espacios de iCloud Drive. Comprueba que iCloud Drive esté activado y desliza hacia abajo para intentarlo de nuevo."
+          }
+        }
+      }
+    },
+    "Default Text Size": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamaño de texto predeterminado"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Download failed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La descarga falló"
+          }
+        }
+      }
+    },
+    "Downloaded": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargado"
+          }
+        }
+      }
+    },
+    "Downloading…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargando…"
+          }
+        }
+      }
+    },
+    "Each login keeps its own cookies, so a space signs in once and stays signed in. Cookies and passwords never leave the phone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada sesión guarda sus propias cookies, así que un espacio inicia sesión una vez y la mantiene. Las cookies y las contraseñas nunca salen del teléfono."
+          }
+        }
+      }
+    },
+    "Edit Address": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar dirección"
+          }
+        }
+      }
+    },
+    "Find on Page": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar en la página"
+          }
+        }
+      }
+    },
+    "Forward": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adelante"
+          }
+        }
+      }
+    },
+    "Getting ready…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando…"
+          }
+        }
+      }
+    },
+    "Here, choose iCloud Drive, then the folder called Cairn.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aquí, elige iCloud Drive y luego la carpeta llamada Cairn."
+          }
+        }
+      }
+    },
+    "Last read": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última lectura"
+          }
+        }
+      }
+    },
+    "Let through": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se permiten en"
+          }
+        }
+      }
+    },
+    "Lists updated": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listas actualizadas"
+          }
+        }
+      }
+    },
+    "Loading": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando"
+          }
+        }
+      }
+    },
+    "Logins on this phone": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesiones en este teléfono"
+          }
+        }
+      }
+    },
+    "Logins: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesión: %@"
+          }
+        }
+      }
+    },
+    "MLA": {
+      "shouldTranslate": false
+    },
+    "MLA citation copied": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cita MLA copiada"
+          }
+        }
+      }
+    },
+    "New Private Tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva pestaña privada"
+          }
+        }
+      }
+    },
+    "New Tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva pestaña"
+          }
+        }
+      }
+    },
+    "Next Space": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siguiente espacio"
+          }
+        }
+      }
+    },
+    "No article on this page": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay un artículo en esta página"
+          }
+        }
+      }
+    },
+    "No spaces use it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ningún espacio la usa"
+          }
+        }
+      }
+    },
+    "Not signed in on this phone yet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin sesión en este teléfono"
+          }
+        }
+      }
+    },
+    "Nothing archived": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada archivado"
+          }
+        }
+      }
+    },
+    "Nothing pinned in %@. Tabs you pin here on your Mac show up on the phone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada fijado en %@. Las pestañas que fijes aquí en tu Mac aparecen en el teléfono."
+          }
+        }
+      }
+    },
+    "OK": {
+      "shouldTranslate": false
+    },
+    "Off": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivado"
+          }
+        }
+      }
+    },
+    "On this phone": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En este teléfono"
+          }
+        }
+      }
+    },
+    "On your Mac, open Cairn's Setup and Settings and turn on Sync through iCloud Drive.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tu Mac, abre Setup y ajustes de Cairn y activa Sincronizar con iCloud Drive."
+          }
+        }
+      }
+    },
+    "On your Mac, this space is signed in as %@. Sign in once on the phone and it stays signed in here too.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En tu Mac, este espacio tiene sesión como %@. Inicia sesión una vez en el teléfono y aquí también se mantiene."
+          }
+        }
+      }
+    },
+    "On, %@ rules": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activado, %@ reglas"
+          }
+        }
+      }
+    },
+    "Open in New Private Tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en una pestaña privada"
+          }
+        }
+      }
+    },
+    "Open in New Tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en una pestaña nueva"
+          }
+        }
+      }
+    },
+    "Open in Space": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en un espacio"
+          }
+        }
+      }
+    },
+    "Opened in %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abierta en %@"
+          }
+        }
+      }
+    },
+    "Opens the folder": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre la carpeta"
+          }
+        }
+      }
+    },
+    "Opens the page": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre la página"
+          }
+        }
+      }
+    },
+    "Page actions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acciones de la página"
+          }
+        }
+      }
+    },
+    "Pages you open from the address bar stay here, on this phone only.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las páginas que abras desde la barra de direcciones se quedan aquí, solo en este teléfono."
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fijadas"
+          }
+        }
+      }
+    },
+    "Pinned tabs come from Cairn on your Mac. Connect it in Settings to see them here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pestañas fijadas vienen de Cairn en tu Mac. Conéctalo en Ajustes para verlas aquí."
+          }
+        }
+      }
+    },
+    "Previous Space": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio anterior"
+          }
+        }
+      }
+    },
+    "Privacy": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacidad"
+          }
+        }
+      }
+    },
+    "Private": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privadas"
+          }
+        }
+      }
+    },
+    "Private tab": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pestaña privada"
+          }
+        }
+      }
+    },
+    "Private tabs keep no history or cookies, and close when Cairn quits.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pestañas privadas no guardan historial ni cookies, y se cierran al salir de Cairn."
+          }
+        }
+      }
+    },
+    "Private: search or type an address": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privada: busca o ve a un sitio"
+          }
+        }
+      }
+    },
+    "Read again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer de nuevo"
+          }
+        }
+      }
+    },
+    "Reader": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lector"
+          }
+        }
+      }
+    },
+    "Reader shows articles: pages with a few paragraphs of text.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El lector muestra artículos: páginas con varios párrafos de texto."
+          }
+        }
+      }
+    },
+    "Reading from": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyendo de"
+          }
+        }
+      }
+    },
+    "Reading…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leyendo…"
+          }
+        }
+      }
+    },
+    "Reload": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recargar"
+          }
+        }
+      }
+    },
+    "Request Desktop Site": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver versión de escritorio"
+          }
+        }
+      }
+    },
+    "Request Mobile Site": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver versión móvil"
+          }
+        }
+      }
+    },
+    "Save or share": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar o compartir"
+          }
+        }
+      }
+    },
+    "Search %@ or type an address": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca en %@ o ve a un sitio"
+          }
+        }
+      }
+    },
+    "Set in your Setup on the Mac. Uses EasyList and EasyPrivacy from easylist.to, fetched about once a week. Blocking sends nothing anywhere.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se configura en tu Setup del Mac. Usa EasyList y EasyPrivacy de easylist.to, descargadas una vez por semana más o menos. El bloqueo no envía nada a ningún sitio."
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir"
+          }
+        }
+      }
+    },
+    "Sign in as %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sesión como %@"
+          }
+        }
+      }
+    },
+    "Sign out": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar sesión"
+          }
+        }
+      }
+    },
+    "Sign out of every site in %@?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar sesión en todos los sitios de %@?"
+          }
+        }
+      }
+    },
+    "Signed out": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesión cerrada"
+          }
+        }
+      }
+    },
+    "Smaller Text": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto más pequeño"
+          }
+        }
+      }
+    },
+    "Source code (MIT)": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código fuente (MIT)"
+          }
+        }
+      }
+    },
+    "Start without a Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar sin un Mac"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener"
+          }
+        }
+      }
+    },
+    "Stop reading from the Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de leer del Mac"
+          }
+        }
+      }
+    },
+    "Switched to %@ for its timetable": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiado a %@ por su horario"
+          }
+        }
+      }
+    },
+    "That folder doesn't have Cairn's files. On your Mac, turn on iCloud sync in Cairn's settings, then pick iCloud Drive › Cairn here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esa carpeta no tiene los archivos de Cairn. En tu Mac, activa la sincronización con iCloud en los ajustes de Cairn y luego elige aquí iCloud Drive › Cairn."
+          }
+        }
+      }
+    },
+    "The Cairn folder in iCloud Drive is gone. Pick it again in Settings.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La carpeta Cairn ya no está en iCloud Drive. Elígela de nuevo en Ajustes."
+          }
+        }
+      }
+    },
+    "The filter lists couldn't be downloaded.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron descargar las listas de filtros."
+          }
+        }
+      }
+    },
+    "The page didn't load": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La página no cargó"
+          }
+        }
+      }
+    },
+    "The phone couldn't keep access to that folder. Try picking it again.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El teléfono no pudo conservar el acceso a esa carpeta. Elígela de nuevo."
+          }
+        }
+      }
+    },
+    "The phone only reads your Mac's spaces, pinned tabs and favorites. It never changes them. Your Setup's theme and search engine apply here too.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El teléfono solo lee los espacios, las pestañas fijadas y los favoritos de tu Mac. Nunca los cambia. El tema y el buscador de tu Setup también se aplican aquí."
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intentar de nuevo"
+          }
+        }
+      }
+    },
+    "Version": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versión"
+          }
+        }
+      }
+    },
+    "WebKit's rule store isn't available.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El almacén de reglas de WebKit no está disponible."
+          }
+        }
+      }
+    },
+    "Your Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu Mac"
+          }
+        }
+      }
+    },
+    "Your Mac's library.json couldn't be read, so these are the spaces from last time.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo leer el library.json de tu Mac, así que estos son los espacios de la última vez."
+          }
+        }
+      }
+    },
+    "Your Mac's spaces, on your phone": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los espacios de tu Mac, en tu teléfono"
+          }
+        }
+      }
+    },
+    "cairnbrowser.com": {
+      "shouldTranslate": false
+    }
+  },
+  "version": "1.0"
+}

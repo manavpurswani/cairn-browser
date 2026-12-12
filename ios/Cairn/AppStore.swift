@@ -171,7 +171,7 @@ final class AppStore {
                 library = lib
                 Cache.save(data, as: SyncFolder.libraryFile)
             } else {
-                problem = "Your Mac's library.json couldn't be read, so these are the spaces from last time."
+                problem = String(localized: "Your Mac's library.json couldn't be read, so these are the spaces from last time.")
             }
         }
         if contents.problem == nil { lastRead = .now }

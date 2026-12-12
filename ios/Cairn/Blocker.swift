@@ -71,12 +71,12 @@ final class Blocker {
                 request.setValue("text/plain", forHTTPHeaderField: "Accept")
                 let (data, response) = try await URLSession.shared.data(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200, let text = String(data: data, encoding: .utf8), text.hasPrefix("[Adblock") else {
-                    throw BlockerError("The filter lists couldn't be downloaded.")
+                    throw BlockerError(String(localized: "The filter lists couldn't be downloaded."))
                 }
                 texts.append(text)
             }
             let rules = await Task.detached(priority: .utility) { FilterList.convert(texts) }.value
-            guard let store = WKContentRuleListStore.default() else { throw BlockerError("WebKit's rule store isn't available.") }
+            guard let store = WKContentRuleListStore.default() else { throw BlockerError(String(localized: "WebKit's rule store isn't available.")) }
             let network = try await store.compileContentRuleList(forIdentifier: Self.ids[0], encodedContentRuleList: rules.network)
             // Hiding rules are a bonus: if WebKit refuses them, request blocking still works.
             let cosmetic = try? await store.compileContentRuleList(forIdentifier: Self.ids[1], encodedContentRuleList: rules.cosmetic)
@@ -87,7 +87,7 @@ final class Blocker {
             state = .ready(rules: count)
             onChange?()
         } catch {
-            if compiled.isEmpty { state = .failed((error as? BlockerError)?.message ?? "Blocking couldn't start: \(error.localizedDescription)") }
+            if compiled.isEmpty { state = .failed((error as? BlockerError)?.message ?? String(localized: "Blocking couldn't start: \(error.localizedDescription)")) }
         }
     }
 

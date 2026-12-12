@@ -180,7 +180,7 @@ private struct Toolbar: View {
                         .padding(.leading, 12)
                         .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .accessibilityLabel("Address: \(session.url?.host() ?? "loading"). Edit")
+                    .accessibilityLabel(session.url?.host().map { String(localized: "Address: \($0). Edit") } ?? String(localized: "Loading"))
                     Button { session.loading ? session.webView.stopLoading() : session.reload() } label: {
                         Image(systemName: session.loading ? "xmark" : "arrow.clockwise")
                             .font(.footnote.weight(.semibold))
@@ -235,7 +235,7 @@ private struct PageMenu: View {
         Task {
             guard let meta = await session.pageMeta() else { return }
             UIPasteboard.general.string = apa ? Cite.apa(meta) : Cite.mla(meta, accessed: .now)
-            store.show(String(localized: apa ? "APA citation copied" : "MLA citation copied"))
+            store.show(apa ? String(localized: "APA citation copied") : String(localized: "MLA citation copied"))
         }
     }
 }

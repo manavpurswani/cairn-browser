@@ -378,7 +378,7 @@ extension TabSession: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         let others = isPrivate ? [] : pool.spaces().filter { $0.id != here }
         completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { suggested in
             var ours: [UIMenuElement] = [
-                UIAction(title: String(localized: isPrivate ? "Open in New Private Tab" : "Open in New Tab"), image: UIImage(systemName: "plus.square.on.square")) { _ in
+                UIAction(title: isPrivate ? String(localized: "Open in New Private Tab") : String(localized: "Open in New Tab"), image: UIImage(systemName: "plus.square.on.square")) { _ in
                     pool.openTab(url, here, isPrivate)
                 },
             ]

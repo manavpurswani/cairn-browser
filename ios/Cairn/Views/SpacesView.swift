@@ -114,7 +114,7 @@ struct SpaceHome: View {
                                             .frame(width: 44, height: 44)
                                             .foregroundStyle(Palette.secondaryInk())
                                     }
-                                    .accessibilityLabel("Close \(tab.title.isEmpty ? "tab" : tab.title)")
+                                    .accessibilityLabel(tab.title.isEmpty ? "Close tab" : "Close \(tab.title)")
                                 }
                             }
                         }
@@ -257,8 +257,8 @@ struct SpaceBadge: View {
 }
 
 private struct SpaceSection<Content: View>: View {
-    let title: String
-    var action: (String, () -> Void)?
+    let title: LocalizedStringKey
+    var action: (LocalizedStringKey, () -> Void)?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -293,7 +293,7 @@ private struct Card<Content: View>: View {
 }
 
 private struct Empty: View {
-    let text: String
+    let text: LocalizedStringKey
     var body: some View {
         Text(text)
             .font(.callout)
@@ -572,4 +572,4 @@ extension SearchEngine {
     }
 }
 
-private func tabCount(_ n: Int) -> String { n == 1 ? "1 tab" : "\(n) tabs" }
+private func tabCount(_ n: Int) -> String { n == 1 ? String(localized: "1 tab") : String(localized: "\(n) tabs") }

@@ -99,15 +99,15 @@ struct SettingsView: View {
 
     private var blockingLabel: String {
         switch store.blocker.state {
-        case .off: "Off"
-        case .preparing: "Getting ready…"
-        case let .ready(rules): "On, \(rules.formatted()) rules"
+        case .off: String(localized: "Off")
+        case .preparing: String(localized: "Getting ready…")
+        case let .ready(rules): String(localized: "On, \(rules.formatted()) rules")
         case let .failed(message): message
         }
     }
 
     private func spacesUsing(_ account: Account) -> String {
         let names = store.library.spaces.filter { store.library.account(of: $0).id == account.id }.map(\.name)
-        return names.isEmpty ? "No spaces use it" : names.formatted(.list(type: .and))
+        return names.isEmpty ? String(localized: "No spaces use it") : names.formatted(.list(type: .and))
     }
 }

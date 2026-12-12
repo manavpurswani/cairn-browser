@@ -111,7 +111,7 @@ struct WelcomeView: View {
 
     private struct Step: View {
         let n: String
-        let text: String
+        let text: LocalizedStringKey
         var body: some View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(n)

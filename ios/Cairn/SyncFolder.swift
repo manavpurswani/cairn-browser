@@ -22,14 +22,14 @@ enum SyncFolder {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard holdsCairnFiles(url) else {
-            return "That folder doesn't have Cairn's files. On your Mac, turn on iCloud sync in Cairn's settings, then pick iCloud Drive › Cairn here."
+            return String(localized: "That folder doesn't have Cairn's files. On your Mac, turn on iCloud sync in Cairn's settings, then pick iCloud Drive › Cairn here.")
         }
         do {
             let data = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             UserDefaults.standard.set(data, forKey: bookmarkKey)
             return nil
         } catch {
-            return "The phone couldn't keep access to that folder. Try picking it again."
+            return String(localized: "The phone couldn't keep access to that folder. Try picking it again.")
         }
     }
 
@@ -65,8 +65,8 @@ enum SyncFolder {
         var problem: String?
         if setup == nil, library == nil {
             problem = FileManager.default.fileExists(atPath: folder.path)
-                ? "Couldn't read your spaces from iCloud Drive yet. Check that iCloud Drive is on, then pull down to try again."
-                : "The Cairn folder in iCloud Drive is gone. Pick it again in Settings."
+                ? String(localized: "Couldn't read your spaces from iCloud Drive yet. Check that iCloud Drive is on, then pull down to try again.")
+                : String(localized: "The Cairn folder in iCloud Drive is gone. Pick it again in Settings.")
         }
         return Contents(setup: setup, library: library, problem: problem)
     }
