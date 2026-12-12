@@ -44,7 +44,8 @@ jobs:
           xcodebuild test -project Cairn.xcodeproj -scheme Cairn -destination "platform=iOS Simulator,id=$UDID" CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
   android:
     # The Android app: the file readers' tests against the same fixtures as the iPhone, a build
-    # and lint, then the app in an emulator (headless, x86_64) with its UI tests.
+    # and lint, the store bundle, then the app in an emulator (headless, x86_64) with its UI tests,
+    # once as built for debugging and once shrunk by R8 the way the store build is.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,6 +55,9 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew :core:test :app:assembleDebug :app:lintDebug -Pcairn.abi=x86_64 --console=plain
+        working-directory: android
+      - name: The store bundle (every ABI, unsigned here)
+        run: ./gradlew :app:bundleRelease --console=plain && ls -l app/build/outputs/bundle/release/
         working-directory: android
       - name: Let the emulator use KVM
         run: |
@@ -69,7 +73,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: android
-          script: ./gradlew :app:connectedDebugAndroidTest -Pcairn.abi=x86_64 --console=plain
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest -Pcairn.abi=x86_64 --console=plain
+            ./gradlew :app:connectedReleaseAndroidTest -Pcairn.testRelease -Pcairn.abi=x86_64 --console=plain
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

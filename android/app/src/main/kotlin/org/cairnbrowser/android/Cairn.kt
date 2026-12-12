@@ -454,7 +454,7 @@ class Cairn(val app: Application) {
 
     /** A space whose class (or work) time has just started comes forward, once per slot. */
     fun checkSchedule(now: LocalDateTime = LocalDateTime.now()) {
-        if (BuildConfig.DEBUG && prefs.getBoolean("noSchedule", false)) return
+        if (BuildConfig.TEST_HOOKS && prefs.getBoolean("noSchedule", false)) return
         val s = library.scheduledSpace(now)
         if (lastSlot == s?.id) return
         lastSlot = s?.id

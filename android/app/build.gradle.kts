@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// CI runs the UI tests a second time against the shrunk release build (-Pcairn.testRelease),
+// signed with the debug key, so R8 can't quietly break what the tests already cover.
+val testRelease = providers.gradleProperty("cairn.testRelease").isPresent
+
 android {
     namespace = "org.cairnbrowser.android"
     // GeckoView 162 and Compose 1.13 compile against Android 17 (API 37.2).
@@ -20,6 +24,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // CI's emulator needs only its own ABI: -Pcairn.abi=x86_64 keeps the test app small.
         providers.gradleProperty("cairn.abi").orNull?.let { ndk { abiFilters += it } }
+        // The intent extras the UI tests start from (MainActivity.debugSetup). Never in a store build.
+        buildConfigField("boolean", "TEST_HOOKS", "$testRelease")
     }
 
     buildFeatures {
@@ -48,9 +54,15 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("upload")
+            signingConfig = signingConfigs.findByName("upload") ?: if (testRelease) signingConfigs.getByName("debug") else null
+            if (testRelease) proguardFiles("proguard-test.pro")
+            testProguardFiles("proguard-androidtest.pro")
+        }
+        debug {
+            buildConfigField("boolean", "TEST_HOOKS", "true")
         }
     }
+    testBuildType = if (testRelease) "release" else "debug"
 
     // The UI tests read the same library fixture the desktop's code writes.
     sourceSets["androidTest"].assets.directories.add("../../ios/CairnKit/Tests/CairnKitTests/Fixtures")

@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         cairn.activity = this
-        if (BuildConfig.DEBUG) debugSetup(intent)
+        if (BuildConfig.TEST_HOOKS) debugSetup(intent)
         handle(intent)
         setContent { Root(cairn, this) }
         lifecycleScope.launch {
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Debug builds only: UI tests start from a known state, with the computer's files given in the intent. */
+    /** Debug and test builds only (BuildConfig.TEST_HOOKS): UI tests start from a known state, with the computer's files given in the intent. */
     private fun debugSetup(intent: Intent?) {
         intent ?: return
         if (intent.getBooleanExtra("cairn.reset", false)) cairn.resetForTests()
