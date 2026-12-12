@@ -3,7 +3,7 @@
     <string name="welcome_title">Tu Cairn, en tu teléfono</string>
     <string name="welcome_body">Cairn lee tus espacios, pestañas fijadas y Setup desde tu ordenador. Las pestañas que abras aquí se quedan en este teléfono.</string>
     <string name="sync_google_drive">Sincronizar con Google Drive</string>
-    <string name="drive_hint">En tu ordenador, activa Ajustes, Sincronizar, Google Drive. Cairn solo ve su propia carpeta oculta en tu Drive, nunca tus archivos.</string>
+    <string name="drive_hint">En tu ordenador, abre Setup y ajustes y activa Sincronizar con Google Drive. Cairn solo ve su propia carpeta oculta en tu Drive, nunca tus archivos.</string>
     <string name="use_folder">Usar una carpeta sincronizada</string>
     <string name="folder_hint">Para una carpeta que otra app mantiene igual que en tu ordenador, como Syncthing o Nextcloud.</string>
     <string name="start_without_computer">Empezar sin ordenador</string>

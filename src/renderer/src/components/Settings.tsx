@@ -512,17 +512,43 @@ function ShortcutsSection() {
   );
 }
 
-/** iCloud Drive sync: the Setup and your spaces on every Mac you use. */
+/** Sync: the Setup and your spaces on your other computers and your phone, through iCloud Drive (Macs) or Google Drive. */
 function SyncSection() {
-  const { prefs, icloud } = useApp();
+  const { prefs, icloud, drive, platform } = useApp();
   const t = useT();
   const [message, setMessage] = useState<string | null>(null);
+  const driveHint = [
+    t("sync.drive.what"),
+    drive.busy ? t("sync.drive.waiting") : null,
+    prefs.drive?.email ? t("sync.drive.signedIn", { email: prefs.drive.email }) : null,
+    prefs.drive && drive.at ? t("sync.drive.lastSync", { time: new Date(drive.at).toLocaleTimeString(prefs.lang, { hour: "numeric", minute: "2-digit" }) }) : null,
+    drive.available ? null : t("sync.drive.unavailable"),
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <Section title={t("sync.title")} hint={t("sync.hint")}>
-      <Field label={t("sync.label")} hint={icloud ? t("sync.what") : t("sync.noIcloud")}>
-        <Toggle label={t("sync.label")} checked={prefs.sync === true} onChange={(on) => void act({ type: "sync", on }).then((r) => setMessage(r.ok ? null : (r.message ?? null)))} />
+      {platform === "darwin" && (
+        <Field label={t("sync.label")} hint={icloud ? t("sync.what") : t("sync.noIcloud")}>
+          <Toggle label={t("sync.label")} checked={prefs.sync === true} onChange={(on) => void act({ type: "sync", on }).then((r) => setMessage(r.ok ? null : (r.message ?? null)))} />
+        </Field>
+      )}
+      <Field label={t("sync.drive.label")} hint={driveHint}>
+        <Toggle
+          label={t("sync.drive.label")}
+          checked={prefs.drive !== undefined || drive.busy}
+          disabled={!drive.available || drive.busy}
+          onChange={(on) => {
+            setMessage(null);
+            void act({ type: "drive", on }).then((r) => setMessage(r.ok ? null : (r.message ?? null)));
+          }}
+        />
       </Field>
-      {message && <p className="pb-3 text-[12.5px] text-ink-2" role="alert">{message}</p>}
+      {(message ?? drive.error) && (
+        <p className="pb-3 text-[12.5px] text-ink-2" role="alert">
+          {message ?? drive.error}
+        </p>
+      )}
     </Section>
   );
 }

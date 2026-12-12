@@ -74,6 +74,8 @@ export interface Prefs {
   window?: { x: number; y: number; width: number; height: number };
   /** Keep the Setup, spaces, pinned tabs and favorites in iCloud Drive, shared with your other Macs. */
   sync?: boolean;
+  /** Sync through Google Drive too (Android, Windows, Linux): the account it's signed in to. */
+  drive?: { email: string | null };
 }
 
 export interface AppState {
@@ -113,6 +115,8 @@ export interface AppState {
   ports: number[];
   /** Whether iCloud Drive is there to sync through (macOS, signed in). */
   icloud: boolean;
+  /** Google Drive sync: whether this build can sign in, and how the last sync went. */
+  drive: { available: boolean; email: string | null; busy: boolean; error: string | null; at: number | null };
 }
 
 export type Action =
@@ -146,6 +150,8 @@ export type Action =
   /** An account's cookies and site storage: list sites, or clear one ("" clears all). */
   | { type: "siteData"; account: string; op: "list" | "clear"; domain?: string }
   | { type: "sync"; on: boolean }
+  /** Google Drive sync on (signs in through the browser) or off (signs out). */
+  | { type: "drive"; on: boolean }
   | { type: "deleteSpace"; id: string }
   | { type: "nav"; op: "back" | "forward" | "reload" | "stop" }
   | { type: "command"; mode: "new" | "edit" }

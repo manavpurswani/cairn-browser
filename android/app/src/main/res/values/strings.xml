@@ -5,7 +5,7 @@
     <string name="welcome_title">Your Cairn, on your phone</string>
     <string name="welcome_body">Cairn reads your spaces, pinned tabs and Setup from your computer. Tabs you open here stay on this phone.</string>
     <string name="sync_google_drive">Sync with Google Drive</string>
-    <string name="drive_hint">On your computer, turn on Settings, Sync, Google Drive. Cairn only sees its own hidden folder in your Drive, never your files.</string>
+    <string name="drive_hint">On your computer, open Setup and settings, then turn on Sync through Google Drive. Cairn only sees its own hidden folder in your Drive, never your files.</string>
     <string name="use_folder">Use a synced folder</string>
     <string name="folder_hint">For a folder another app keeps in step with your computer, like Syncthing or Nextcloud.</string>
     <string name="start_without_computer">Start without a computer</string>

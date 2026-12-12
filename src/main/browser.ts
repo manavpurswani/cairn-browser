@@ -8,10 +8,10 @@
  * session, so a page can't reach the browser's internals.
  */
 import { iconIsDark } from "./icon-tone";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, safeStorage, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
-import { join } from "node:path";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { backupArc, readArcMarkdown } from "./arc-files";
 import { detectBrowsers, importBrowser } from "./browsers";
@@ -36,6 +36,7 @@ import { citeApa, citeMla } from "../shared/cite";
 import { jsonViewer, LINK_HINTS, PAGE_META, WORLD } from "./page-scripts";
 import { devPorts } from "./ports";
 import { icloudAvailable, syncPaths } from "./sync";
+import { builtInClient, DriveError, DriveFiles, md5, revoke, signIn } from "./drive";
 import type { Side, SplitNode } from "../shared/split";
 
 const SIDES: Side[] = ["left", "right", "top", "bottom"];
@@ -149,8 +150,10 @@ export class Cairn {
   private toastTimer: NodeJS.Timeout | null = null;
   private ports: number[] = [];
   private portsAt = 0;
-  /** iCloud sync: what was last written there (or read), and how to stop watching it. */
-  private cloud: { setup: string; library: string; stop: () => void } | null = null;
+  /** Where the Setup and library sync (iCloud Drive, Google Drive): what was last written there (or read), and how to stop. */
+  private clouds: Cloud[] = [];
+  /** Google Drive sync's state, for Settings. */
+  private driveState: { busy: boolean; error: string | null; at: number | null } = { busy: false, error: null, at: null };
 
   constructor(private readonly paths: Paths, private readonly onMenuChange: () => void) {
     const prefs = readJson(paths.prefs) as Partial<Prefs> | undefined;
@@ -160,6 +163,7 @@ export class Cairn {
       permissions: typeof prefs?.permissions === "object" && prefs.permissions ? prefs.permissions : {},
       window: prefs?.window,
       ...(prefs?.sync === true ? { sync: true } : {}),
+      ...(prefs?.drive && typeof prefs.drive === "object" ? { drive: { email: typeof prefs.drive.email === "string" ? prefs.drive.email : null } } : {}),
     };
     const rawSetup = readJson(paths.setup);
     const read = readSetup(rawSetup ?? PRESETS.classic);
@@ -239,6 +243,7 @@ export class Cairn {
     this.scheduleTimer = setInterval(() => this.checkSchedule(), 30_000);
     this.armFocus();
     if (this.prefs.sync) this.startSync(false);
+    if (this.prefs.drive) void this.startDrive(false);
 
     // Reopen where you were: the space's most recent tab, loaded lazily.
     if (this.setup.behavior.restoreSession && this.view === "browser") {
@@ -301,11 +306,11 @@ export class Cairn {
     }, 2400);
   }
 
-  /* ---------- iCloud sync ---------- */
+  /* ---------- Sync: iCloud Drive and Google Drive ---------- */
 
-  /** Starts syncing. fresh: just turned on, so take what's in iCloud (another Mac's) over what's here. */
+  /** Starts syncing through iCloud. fresh: just turned on, so take what's in iCloud (another Mac's) over what's here. */
   private startSync(fresh: boolean): void {
-    if (this.cloud || !icloudAvailable()) return;
+    if (this.clouds.some((c) => c.name === "icloud") || !icloudAvailable()) return;
     const paths = syncPaths();
     const read = (p: string) => {
       try {
@@ -321,37 +326,44 @@ export class Cairn {
         return existsSync(p);
       }
     };
-    this.cloud = { setup: "", library: "", stop: () => undefined };
+    const cloud: Cloud = {
+      name: "icloud",
+      setup: "",
+      library: "",
+      write: (file, text) => writeAtomic(file === "setup" ? paths.setup : paths.library, text),
+      stop: () => undefined,
+    };
+    this.clouds.push(cloud);
     const setupText = read(paths.setup);
-    if (setupText && (fresh || newer(paths.setup, this.paths.setup))) this.takeCloudSetup(setupText);
+    if (setupText && (fresh || newer(paths.setup, this.paths.setup))) this.takeCloudSetup(cloud, setupText);
     const libraryText = read(paths.library);
-    if (libraryText && (fresh || newer(paths.library, this.paths.library))) this.takeCloudLibrary(libraryText);
+    if (libraryText && (fresh || newer(paths.library, this.paths.library))) this.takeCloudLibrary(cloud, libraryText);
     this.pushCloud();
-    const stopSetup = watchFile(paths.setup, () => this.cloud?.setup ?? "", (text) => this.takeCloudSetup(text));
-    const stopLibrary = watchFile(paths.library, () => this.cloud?.library ?? "", (text) => this.takeCloudLibrary(text));
-    this.cloud.stop = () => {
+    const stopSetup = watchFile(paths.setup, () => cloud.setup, (text) => this.takeCloudSetup(cloud, text));
+    const stopLibrary = watchFile(paths.library, () => cloud.library, (text) => this.takeCloudLibrary(cloud, text));
+    cloud.stop = () => {
       stopSetup();
       stopLibrary();
     };
   }
 
-  private stopSync(): void {
-    this.cloud?.stop();
-    this.cloud = null;
+  private stopSync(name: Cloud["name"]): void {
+    for (const c of this.clouds.filter((c) => c.name === name)) c.stop();
+    this.clouds = this.clouds.filter((c) => c.name !== name);
   }
 
-  private takeCloudSetup(text: string): void {
-    if (!this.cloud) return;
-    this.cloud.setup = text;
+  private takeCloudSetup(cloud: Cloud, text: string): void {
+    if (!this.clouds.includes(cloud)) return;
+    cloud.setup = text;
     if (text === this.setupText) return;
     writeAtomic(this.paths.setup, text);
     this.loadSetupText(text);
     this.onMenuChange();
   }
 
-  private takeCloudLibrary(text: string): void {
-    if (!this.cloud) return;
-    this.cloud.library = text;
+  private takeCloudLibrary(cloud: Cloud, text: string): void {
+    if (!this.clouds.includes(cloud)) return;
+    cloud.library = text;
     let remote: Library;
     try {
       remote = readLibrary(JSON.parse(text));
@@ -363,22 +375,146 @@ export class Cairn {
     this.library = merged;
     if (this.activeTabId && !this.library.items[this.activeTabId]) this.activeTabId = null;
     this.libraryWriter.write(JSON.stringify(persistable(this.library)));
+    // Any other place this syncs to gets the change too.
+    if (this.clouds.length > 1) this.saveLibrary();
     this.layout();
     this.emit();
   }
 
-  /** Writes the Setup and the library's shape to iCloud, when either changed. */
+  /** Writes the Setup and the library's shape everywhere it syncs to, where either changed. */
   private pushCloud(): void {
-    if (!this.cloud) return;
-    const paths = syncPaths();
-    if (this.setupText !== this.cloud.setup) {
-      this.cloud.setup = this.setupText;
-      writeAtomic(paths.setup, this.setupText);
-    }
+    if (this.clouds.length === 0) return;
     const lib = JSON.stringify(syncedView(this.library), null, 1);
-    if (lib !== this.cloud.library) {
-      this.cloud.library = lib;
-      writeAtomic(paths.library, lib);
+    for (const cloud of this.clouds) {
+      if (this.setupText !== cloud.setup) {
+        cloud.setup = this.setupText;
+        cloud.write("setup", this.setupText);
+      }
+      if (lib !== cloud.library) {
+        cloud.library = lib;
+        cloud.write("library", lib);
+      }
+    }
+  }
+
+  private get driveTokenPath(): string {
+    return join(dirname(this.paths.prefs), "drive-token");
+  }
+
+  /** The refresh token, encrypted with the system keychain where there is one. */
+  private readDriveToken(): string | null {
+    try {
+      const data = readFileSync(this.driveTokenPath);
+      return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(data) : data.toString("utf8");
+    } catch {
+      return null;
+    }
+  }
+
+  private writeDriveToken(token: string): void {
+    const data = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(token) : Buffer.from(token, "utf8");
+    writeFileSync(this.driveTokenPath, data, { mode: 0o600 });
+  }
+
+  /**
+   * Starts syncing through Google Drive. fresh: just turned on, so what's already in Drive
+   * (another computer's) wins; otherwise whichever side changed last does. Drive has no file
+   * watching, so Cairn looks every minute, and whenever its window comes to the front.
+   */
+  private async startDrive(fresh: boolean): Promise<void> {
+    const client = builtInClient();
+    const token = this.readDriveToken();
+    if (!client || !token || this.clouds.some((c) => c.name === "drive")) return;
+    const files = new DriveFiles(client, token, (url, init) => net.fetch(url, init));
+    let lastLook = 0;
+    const cloud: Cloud = {
+      name: "drive",
+      setup: "",
+      library: "",
+      write: (file, text) => {
+        files.write(file === "setup" ? "setup.json" : "library.json", text).then(
+          () => this.driveDone(null),
+          (e: unknown) => this.driveDone(e),
+        );
+      },
+      stop: () => {
+        clearInterval(timer);
+        this.win.off("focus", onFocus);
+      },
+    };
+    const look = async (first: boolean) => {
+      lastLook = Date.now();
+      try {
+        const remote = await files.list();
+        for (const [name, r] of remote) {
+          const kind = name === "setup.json" ? "setup" : "library";
+          const known = cloud[kind];
+          if (known && md5(known) === r.md5) continue;
+          if (first && !fresh) {
+            const local = kind === "setup" ? this.paths.setup : this.paths.library;
+            const localAt = existsSync(local) ? statSync(local).mtimeMs : 0;
+            if (r.modified <= localAt) continue;
+          }
+          const text = await files.download(r.id);
+          if (kind === "setup") this.takeCloudSetup(cloud, text);
+          else this.takeCloudLibrary(cloud, text);
+        }
+        this.driveDone(null);
+      } catch (e) {
+        this.driveDone(e);
+      }
+    };
+    const onFocus = () => {
+      if (Date.now() - lastLook > 15_000) void look(false);
+    };
+    const timer = setInterval(() => void look(false), 60_000);
+    this.win.on("focus", onFocus);
+    this.clouds.push(cloud);
+    await look(true);
+    this.pushCloud();
+  }
+
+  private driveDone(e: unknown): void {
+    if (e instanceof DriveError && e.signedOut) {
+      // Google ended Cairn's access (you removed it, or changed your password): stop, and say so.
+      this.stopSync("drive");
+      rmSync(this.driveTokenPath, { force: true });
+      delete this.prefs.drive;
+      this.savePrefs();
+      this.driveState = { busy: false, error: this.t("sync.drive.signedOut"), at: null };
+    } else if (e) this.driveState = { ...this.driveState, error: this.t("sync.drive.offline") };
+    else this.driveState = { ...this.driveState, error: null, at: Date.now() };
+    this.emit();
+  }
+
+  private async setDrive(on: boolean): Promise<ActionResult> {
+    if (!on) {
+      this.stopSync("drive");
+      const token = this.readDriveToken();
+      rmSync(this.driveTokenPath, { force: true });
+      delete this.prefs.drive;
+      this.savePrefs();
+      this.driveState = { busy: false, error: null, at: null };
+      this.emit();
+      if (token) void revoke(token, (url, init) => net.fetch(url, init));
+      return { ok: true };
+    }
+    const client = builtInClient();
+    if (!client) return { ok: false, message: this.t("sync.drive.unavailable") };
+    this.driveState = { busy: true, error: null, at: null };
+    this.emit();
+    try {
+      const r = await signIn(client, (url) => shell.openExternal(url), (url, init) => net.fetch(url, init));
+      this.writeDriveToken(r.refreshToken);
+      this.prefs.drive = { email: r.email };
+      this.savePrefs();
+      this.driveState = { busy: false, error: null, at: null };
+      await this.startDrive(true);
+      return { ok: true };
+    } catch {
+      this.driveState = { busy: false, error: null, at: null };
+      this.emit();
+      return { ok: false, message: this.t("sync.drive.failed") };
     }
   }
 
@@ -476,6 +612,7 @@ export class Cairn {
       update: this.update && this.setup.behavior.checkUpdates && this.update.version !== this.dismissedUpdate ? this.update : null,
       ports: this.ports,
       icloud: icloudAvailable(),
+      drive: { available: builtInClient() !== null, email: this.prefs.drive?.email ?? null, ...this.driveState },
     };
   }
 
@@ -527,7 +664,7 @@ export class Cairn {
 
   private saveLibrary(): void {
     this.checkIcons();
-    if (this.cloud) {
+    if (this.clouds.length > 0) {
       if (this.cloudTimer) clearTimeout(this.cloudTimer);
       this.cloudTimer = setTimeout(() => this.pushCloud(), 1500);
     }
@@ -1716,13 +1853,15 @@ export class Cairn {
         }
         return { ok: true, sites: [...counts].map(([domain, cookies]) => ({ domain, cookies })).sort((x, y) => y.cookies - x.cookies || x.domain.localeCompare(y.domain)) };
       }
+      case "drive":
+        return this.setDrive(a.on);
       case "sync": {
         if (a.on && !icloudAvailable()) return { ok: false, message: this.t("sync.noIcloud") };
         if (a.on) this.prefs.sync = true;
         else delete this.prefs.sync;
         this.savePrefs();
         if (a.on) this.startSync(true);
-        else this.stopSync();
+        else this.stopSync("icloud");
         this.emit();
         break;
       }
@@ -2220,6 +2359,17 @@ export class Cairn {
     clearInterval(this.scheduleTimer);
     if (this.cloudTimer) clearTimeout(this.cloudTimer);
     this.pushCloud();
-    this.stopSync();
+    for (const c of this.clouds) c.stop();
+    this.clouds = [];
   }
+}
+
+/** A place the Setup and library sync to. */
+interface Cloud {
+  name: "icloud" | "drive";
+  /** What was last written there, or read from there. */
+  setup: string;
+  library: string;
+  write: (file: "setup" | "library", text: string) => void;
+  stop: () => void;
 }

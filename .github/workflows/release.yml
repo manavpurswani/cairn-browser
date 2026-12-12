@@ -43,6 +43,9 @@ jobs:
         run: npm run dist:mac -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Google Drive sync's OAuth client ("Desktop app"). Unset: the build says Drive sync isn't in it.
+          MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Verify the bundle is sealed
         run: |
           codesign --verify --deep --strict --verbose=2 dist/mac-arm64/Cairn.app
@@ -120,6 +123,10 @@ jobs:
       - run: npm test
       - name: Build AppImage and .deb
         run: npm run dist:linux -- --publish never
+        env:
+          # Google Drive sync's OAuth client ("Desktop app"). Unset: the build says Drive sync isn't in it.
+          MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Smoke test (the packaged app starts and its UI loads)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
@@ -161,6 +168,10 @@ jobs:
           echo "CAIRN_EVS_PYTHON=$RUNNER_TEMP/evs/Scripts/python.exe" >> "$GITHUB_ENV"
       - name: Build the installer (not code-signed yet)
         run: npm run dist:win -- --publish never
+        env:
+          # Google Drive sync's OAuth client ("Desktop app"). Unset: the build says Drive sync isn't in it.
+          MAIN_VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       - name: Verify the build
         run: |
           ls -la dist

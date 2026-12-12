@@ -41,11 +41,20 @@
       <li><strong>Ghostery, for filter lists.</strong> The ad and tracker lists come from Ghostery's servers. The request carries nothing about your browsing.</li>
       <li><strong>GitHub, for updates.</strong> Twice a day Cairn asks GitHub for the number of the latest release. The request carries nothing about you. Turn it off in Settings or with <code>behavior.checkUpdates</code>.</li>
       <li><strong>Apple, if you turn on iCloud sync.</strong> It's off by default. Turned on, Cairn copies your Setup, your spaces with their pinned tabs and favorites, and your account names and addresses to a Cairn folder in your iCloud Drive, which Apple handles like any iCloud Drive file. History, today's tabs, cookies and private spaces stay on this Mac.</li>
+      <li><strong>Google, if you turn on Google Drive sync.</strong> It's off by default. Turned on, you sign in on Google's own page in your browser, and Cairn copies the same files as iCloud sync to Cairn's hidden app folder in your Google Drive. Only Cairn can read that folder, and it doesn't show among your files; Cairn can't see anything else in your Drive. Cairn keeps a sign-in token on this computer, encrypted with your system keychain where there is one, and asks Google to revoke it when you turn sync off. History, today's tabs, cookies and private spaces stay on this computer.</li>
     </ul>
     <p>Each of these services handles requests under its own privacy policy. Cairn sends no telemetry, usage statistics or crash reports to anyone.</p>
 
+    <h2>On your phone</h2>
+    <p>Cairn for iPhone and Android reads the files your computer syncs, from iCloud Drive, Google Drive or a folder you choose, and never writes them. The tabs you open on the phone, its history and its site data stay on the phone. Neither app sends telemetry, usage statistics or crash reports.</p>
+    <ul>
+      <li>On Android, pages run on Mozilla's GeckoView. Ads and trackers are blocked with Ghostery's engine and lists, as on the computer, and the list download carries nothing about your browsing.</li>
+      <li>Google Drive on Android uses Google Play services to sign in, and covers only Cairn's hidden app folder. Android's own backups leave Cairn's data out.</li>
+      <li>Search suggestions on the phone follow your Setup: off unless you turned them on.</li>
+    </ul>
+
     <h2>Deleting everything</h2>
-    <p>Quit Cairn and delete its folder: <code>~/Library/Application Support/Cairn</code> on macOS, <code>~/.config/Cairn</code> on Linux, <code>%APPDATA%\Cairn</code> on Windows (uninstall Cairn from Settings, Apps first). On macOS, also delete "Cairn Safe Storage" in Keychain Access, and the Cairn folder in iCloud Drive if you used sync. That removes all of it; there's no copy anywhere else.</p>
+    <p>Quit Cairn and delete its folder: <code>~/Library/Application Support/Cairn</code> on macOS, <code>~/.config/Cairn</code> on Linux, <code>%APPDATA%\Cairn</code> on Windows (uninstall Cairn from Settings, Apps first). On macOS, also delete "Cairn Safe Storage" in Keychain Access, and the Cairn folder in iCloud Drive if you used sync. If you used Google Drive sync, turn it off, then delete Cairn's hidden data in Google Drive's settings, under Manage apps. On a phone, uninstall the app. That removes all of it; there's no copy anywhere else.</p>
 
     <h2>Children</h2>
     <p>Cairn works the same for everyone and collects nothing from anyone, children included.</p>
