@@ -3,6 +3,8 @@ import { ArrowLeft, FileJson, FolderOpen, Plus, RotateCcw, Upload, X } from "luc
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { PRESET_IDS, PRESETS } from "../../../shared/setup";
+import { acceleratorFrom, keyFor, SHORTCUTS, showKey } from "../../../shared/shortcuts";
+import type { ShortcutId } from "../../../shared/shortcuts";
 import type { Setup, SiteRule } from "../../../shared/setup";
 import type { MessageKey } from "../../../shared/i18n";
 import { act, hostOf, useApp, useT } from "../use-cairn";
@@ -124,7 +126,10 @@ export function Settings() {
             <Segmented label={t("opt.theme.radius")} value={setup.theme.radius} options={opt("theme.radius", ["square", "soft", "round"] as const)} onChange={(v) => set("theme.radius", v)} />
           </Field>
           <Field label={t("opt.theme.density")}>
-            <Segmented label={t("opt.theme.density")} value={setup.theme.density} options={opt("theme.density", ["comfortable", "compact"] as const)} onChange={(v) => set("theme.density", v)} />
+            <Segmented label={t("opt.theme.density")} value={setup.theme.density} options={opt("theme.density", ["compact", "comfortable", "large"] as const)} onChange={(v) => set("theme.density", v)} />
+          </Field>
+          <Field label={t("opt.theme.contrast")} hint={t("opt.theme.contrast.hint")}>
+            <Segmented label={t("opt.theme.contrast")} value={setup.theme.contrast} options={opt("theme.contrast", ["normal", "high"] as const)} onChange={(v) => set("theme.contrast", v)} />
           </Field>
           <Field label={t("opt.theme.font")}>
             <Segmented label={t("opt.theme.font")} value={setup.theme.font} options={opt("theme.font", ["system", "rounded", "mono"] as const)} onChange={(v) => set("theme.font", v)} />
@@ -137,8 +142,11 @@ export function Settings() {
           </Field>
         </Section>
 
+        <ShortcutsSection />
         <SitesSection />
+        <PermissionsSection />
         <AccountsSection />
+        <SyncSection />
         <ImportSection />
         <DefaultBrowserSection />
         <HistorySection />
@@ -326,6 +334,7 @@ function AccountsSection() {
   const { library } = useApp();
   const t = useT();
   const [removing, setRemoving] = useState<string | null>(null);
+  const [inspecting, setInspecting] = useState<string | null>(null);
   return (
     <Section title={t("account.title")} hint={t("account.settingsHint")}>
       <ul className="divide-y divide-line">
@@ -346,6 +355,14 @@ function AccountsSection() {
                 <p className="truncate text-[12px] text-ink-3">{spaces.length ? t("account.spaces", { names: spaces.join(", ") }) : t("account.unused")}</p>
               </div>
               {spaces.length > 0 && <Button onClick={() => void act({ type: "account", op: "signIn", id: a.id })}>{a.email ? t("account.switchGoogle") : t("account.signIn")}</Button>}
+              <div className="flex basis-full items-center gap-3">
+                <label className="flex flex-1 cursor-pointer items-center gap-2 text-[12.5px] text-ink-2">
+                  <Toggle label={t("account.forget")} checked={a.forgetOnQuit === true} onChange={(on) => void act({ type: "account", op: "forget", id: a.id, on })} />
+                  {t("account.forget")}
+                </label>
+                <Button onClick={() => setInspecting(inspecting === a.id ? null : a.id)}>{t("account.siteData")}</Button>
+              </div>
+              {inspecting === a.id && <SiteData account={a.id} />}
               {a.id !== "main" &&
                 (removing === a.id ? (
                   <div className="flex basis-full items-center gap-2 text-[12.5px] text-ink-2">
@@ -360,6 +377,148 @@ function AccountsSection() {
           );
         })}
       </ul>
+    </Section>
+  );
+}
+
+/** One account's cookies by site: how many each site keeps, and a way to clear any of them. */
+function SiteData({ account }: { account: string }) {
+  const t = useT();
+  const [sites, setSites] = useState<{ domain: string; cookies: number }[] | null>(null);
+  const [filter, setFilter] = useState("");
+  const run = (op: "list" | "clear", domain?: string) => void act({ type: "siteData", account, op, domain }).then((r) => setSites(r.sites ?? []));
+  useEffect(() => run("list"), [account]);
+  const shown = (sites ?? []).filter((s) => s.domain.includes(filter.trim().toLowerCase()));
+  return (
+    <div className="basis-full rounded-[10px] bg-surface p-2 ring-1 ring-line">
+      <div className="flex items-center gap-2 p-1">
+        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("siteData.filter")} aria-label={t("siteData.filter")} className="h-8 min-w-0 flex-1 rounded-[8px] bg-chrome px-2.5 outline-none focus:ring-2 focus:ring-accent" />
+        {sites && sites.length > 0 && <Button onClick={() => run("clear", "")}>{t("siteData.clearAll")}</Button>}
+      </div>
+      {sites === null ? (
+        <p className="p-2 text-[12.5px] text-ink-3">…</p>
+      ) : shown.length === 0 ? (
+        <p className="p-2 text-[12.5px] text-ink-3">{t("siteData.none")}</p>
+      ) : (
+        <ul className="max-h-64 overflow-y-auto">
+          {shown.map((s) => (
+            <li key={s.domain} className="group flex h-9 items-center gap-3 rounded-[8px] px-2 hover:bg-hover">
+              <span className="min-w-0 flex-1 truncate">{s.domain}</span>
+              <span className="text-[12px] text-ink-3">{t("siteData.cookies", { n: s.cookies })}</span>
+              <button type="button" onClick={() => run("clear", s.domain)} aria-label={t("siteData.clear", { site: s.domain })} className="press grid size-7 place-items-center rounded-[6px] text-ink-3 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-hover hover:text-ink">
+                <X size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Every site you've allowed or blocked something for, in one place. */
+function PermissionsSection() {
+  const { prefs } = useApp();
+  const t = useT();
+  const entries = Object.entries(prefs.permissions)
+    .map(([key, allow]) => {
+      const i = key.lastIndexOf(" ");
+      return { key, origin: key.slice(0, i), permission: key.slice(i + 1), allow };
+    })
+    .sort((a, b) => a.origin.localeCompare(b.origin));
+  return (
+    <Section title={t("perms.title")} hint={t("perms.hint")}>
+      {entries.length === 0 ? (
+        <p className="py-4 text-[13px] text-ink-3">{t("perms.none")}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {entries.map((e) => (
+            <li key={e.key} className="flex h-11 items-center gap-3">
+              <span className="min-w-0 flex-1 truncate">{hostOf(e.origin)}</span>
+              <span className="text-[12.5px] text-ink-2">{["media", "geolocation", "notifications", "clipboard-read", "midi"].includes(e.permission) ? t(`site.perm.${e.permission}` as MessageKey) : e.permission}</span>
+              <span className={`w-20 text-right text-[12.5px] font-semibold ${e.allow ? "text-ink" : "text-ink-3"}`}>{e.allow ? t("perms.allowed") : t("perms.blocked")}</span>
+              <Button onClick={() => void act({ type: "resetPermission", key: e.key })}>{t("perms.forget")}</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+/** Every shortcut, and a way to change it: click, press the new keys. */
+function ShortcutsSection() {
+  const { setup, platform } = useApp();
+  const t = useT();
+  const mac = platform === "darwin";
+  const [recording, setRecording] = useState<ShortcutId | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!recording) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") return setRecording(null);
+      if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        void act({ type: "setSetup", path: `keys.${recording}`, value: "" });
+        return setRecording(null);
+      }
+      const accel = acceleratorFrom(e, mac);
+      if (!accel) return;
+      const taken = SHORTCUTS.find((s) => s.id !== recording && keyFor(setup.keys, s.id, mac) === accel);
+      if (taken) return setError(t("keys.taken", { key: showKey(accel, mac), name: t(`keys.cmd.${taken.id}` as MessageKey) }));
+      setError(null);
+      void act({ type: "setSetup", path: `keys.${recording}`, value: accel }).then((r) => (r.ok ? setRecording(null) : setError(r.message ?? null)));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [recording, setup.keys, mac, t]);
+  return (
+    <Section title={t("keys.title")} hint={t("keys.hint")}>
+      <ul className="divide-y divide-line">
+        {SHORTCUTS.map((s) => {
+          const key = keyFor(setup.keys, s.id, mac);
+          const changed = s.id in setup.keys;
+          const on = recording === s.id;
+          return (
+            <li key={s.id} className="flex h-10 items-center gap-3">
+              <span className="min-w-0 flex-1 truncate">{t(`keys.cmd.${s.id}` as MessageKey)}</span>
+              {changed && (
+                <button type="button" onClick={() => void act({ type: "setSetup", path: "keys", value: Object.fromEntries(Object.entries(setup.keys).filter(([k]) => k !== s.id)) })} className="text-[12px] text-ink-3 hover:text-ink">
+                  {t("keys.reset")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setRecording(on ? null : s.id);
+                }}
+                aria-label={t("keys.change", { name: t(`keys.cmd.${s.id}` as MessageKey) })}
+                className={`press min-w-24 rounded-[7px] px-2 py-1 text-center font-mono text-[12px] ${on ? "bg-accent text-on-accent" : "bg-surface ring-1 ring-line hover:bg-hover"}`}
+              >
+                {on ? t("keys.press") : key ? showKey(key, mac) : t("keys.off")}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p className="pb-3 text-[12.5px] text-ink-2" role="alert">{error}</p>}
+    </Section>
+  );
+}
+
+/** iCloud Drive sync: the Setup and your spaces on every Mac you use. */
+function SyncSection() {
+  const { prefs, icloud } = useApp();
+  const t = useT();
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <Section title={t("sync.title")} hint={t("sync.hint")}>
+      <Field label={t("sync.label")} hint={icloud ? t("sync.what") : t("sync.noIcloud")}>
+        <Toggle label={t("sync.label")} checked={prefs.sync === true} onChange={(on) => void act({ type: "sync", on }).then((r) => setMessage(r.ok ? null : (r.message ?? null)))} />
+      </Field>
+      {message && <p className="pb-3 text-[12.5px] text-ink-2" role="alert">{message}</p>}
     </Section>
   );
 }

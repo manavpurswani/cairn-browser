@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
-import { accountOf, activeSpace, isTab, MAIN_ACCOUNT, SPACE_TINTS } from "../../../shared/library";
-import type { Account, Space } from "../../../shared/library";
+import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, SPACE_TINTS, TEXT_SIZES } from "../../../shared/library";
+import type { Account, ScheduleSlot, Space } from "../../../shared/library";
 import { panes } from "../../../shared/split";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
@@ -395,11 +395,36 @@ function UpdateNotice() {
   );
 }
 
+/** While a focus session runs: how long is left, and a way to end it early. */
+function FocusBar() {
+  const { library } = useApp();
+  const t = useT();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!focusOn(library, new Date(now)) || !library.focus) return null;
+  const left = Math.max(1, Math.ceil((Date.parse(library.focus.until) - now) / 60_000));
+  return (
+    <div className="mx-2 mb-1 flex h-8 shrink-0 items-center gap-2 rounded-[8px] bg-tint-ground px-2.5 text-[12px] text-tint-ink">
+      <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />
+      <span className="min-w-0 flex-1 truncate font-semibold">{t("focus.left", { n: left })}</span>
+      <button type="button" onClick={() => void act({ type: "focus", minutes: null })} className="press rounded-[6px] px-1.5 py-0.5 font-semibold hover:bg-hover">
+        {t("focus.end")}
+      </button>
+    </div>
+  );
+}
+
 function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () => void }) {
   const { library, setup } = useApp();
   const t = useT();
   const names = setup.layout.spaceSwitcher === "names";
+  const focus = focusOn(library, new Date());
   return (
+    <>
+    <FocusBar />
     <div className="flex h-11 shrink-0 items-center gap-1 border-t border-line px-2">
       <div className={`flex min-w-0 flex-1 items-center gap-1 ${names ? "overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_82%,transparent)] [&::-webkit-scrollbar]:hidden" : "flex-wrap"}`} role="tablist" aria-label="Spaces">
         {library.spaces.map((s) => {
@@ -410,12 +435,13 @@ function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () =>
               type="button"
               role="tab"
               aria-selected={active}
+              aria-disabled={focus !== null && focus.id !== s.id}
               title={s.name}
               onClick={() => {
                 onSwitch();
                 void act({ type: "switchSpace", id: s.id });
               }}
-              className={`press flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "bg-active font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:bg-hover"}`}
+              className={`press flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "bg-active font-semibold text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:bg-hover"} ${focus && focus.id !== s.id ? "opacity-35" : ""}`}
             >
               <span
                 aria-hidden
@@ -438,6 +464,7 @@ function SpaceSwitcher({ onSwitch, onNew }: { onSwitch: () => void; onNew: () =>
         <Settings2 size={15} />
       </IconButton>
     </div>
+    </>
   );
 }
 
@@ -610,7 +637,7 @@ function Popover({ y, onClose, children, anchor = "point" }: { y?: number; onClo
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.12, ease: "easeOut" }}
-      className="absolute left-2 right-2 z-20 rounded-[12px] bg-surface p-1 shadow-xl ring-1 ring-line"
+      className="absolute left-2 right-2 z-20 max-h-[calc(100vh-24px)] overflow-y-auto rounded-[12px] bg-surface p-1 shadow-xl ring-1 ring-line"
       style={anchor === "bottom" ? { bottom: 48 } : { top }}
     >
       {children}
@@ -662,8 +689,13 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
   const [tint, setTint] = useState(space?.tint ?? SPACE_TINTS[library.spaces.length % SPACE_TINTS.length]);
   const [account, setAccount] = useState(space ? accountOf(library, space).id : MAIN_ACCOUNT);
   const [error, setError] = useState("");
+  const [more, setMore] = useState(false);
+  const [routes, setRoutes] = useState((space?.routes ?? []).join("\n"));
+  const [schedule, setSchedule] = useState<ScheduleSlot[]>(space?.schedule ?? []);
+  const [textSize, setTextSize] = useState(space?.textSize ?? 1);
   const save = () => {
     void act(space ? { type: "editSpace", id: space.id, name, icon, tint, account } : { type: "newSpace", name, icon, tint, account });
+    if (space && !space.private) void act({ type: "spaceExtras", id: space.id, routes: routes.split(/[\n,]+/).map((r) => r.trim()).filter(Boolean), schedule, textSize });
     onClose();
   };
   return (
@@ -699,6 +731,33 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
             <p className="px-1 pt-1 text-[11px] leading-snug text-ink-3">{t("account.hint")}</p>
           </fieldset>
         )}
+        {space && !space.private && (
+          <div className="grid gap-2">
+            <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="flex items-center gap-1 rounded-[6px] px-1 text-left text-[11.5px] font-semibold text-ink-2 hover:text-ink">
+              <ChevronRight size={12} className={more ? "rotate-90" : ""} aria-hidden /> {t("space.more")}
+            </button>
+            {more && (
+              <>
+                <label className="grid gap-1 px-1">
+                  <span className="text-[11.5px] font-semibold text-ink-2">{t("space.routes")}</span>
+                  <textarea value={routes} onChange={(e) => setRoutes(e.target.value)} rows={3} placeholder={"docs.google.com\ncanvas.school.edu"} className="resize-none rounded-[8px] bg-hover px-2 py-1.5 font-mono text-[11.5px] outline-none focus:ring-2 focus:ring-accent" />
+                  <span className="text-[11px] leading-snug text-ink-3">{t("space.routesHint")}</span>
+                </label>
+                <ScheduleEditor slots={schedule} onChange={setSchedule} />
+                <div className="grid gap-1 px-1">
+                  <span className="text-[11.5px] font-semibold text-ink-2">{t("space.textSize")}</span>
+                  <div className="flex gap-0.5 rounded-[8px] bg-hover p-0.5" role="radiogroup" aria-label={t("space.textSize")}>
+                    {TEXT_SIZES.map((z) => (
+                      <button key={z} type="button" role="radio" aria-checked={textSize === z} onClick={() => setTextSize(z)} className={`press h-7 flex-1 rounded-[6px] text-[11.5px] ${textSize === z ? "bg-surface font-semibold shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2"}`}>
+                        {Math.round(z * 100)}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {error && <p className="px-1 text-[12px] text-[#c0392b]">{error}</p>}
         <div className="flex gap-1.5">
           {space && (
@@ -721,6 +780,44 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
         </div>
       </form>
     </Popover>
+  );
+}
+
+/** Weekly times when a space comes forward by itself: a class, a shift. */
+function ScheduleEditor({ slots, onChange }: { slots: ScheduleSlot[]; onChange: (s: ScheduleSlot[]) => void }) {
+  const t = useT();
+  const days = t("schedule.days").split(",");
+  const update = (i: number, patch: Partial<ScheduleSlot>) => onChange(slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  return (
+    <div className="grid gap-1 px-1">
+      <span className="text-[11.5px] font-semibold text-ink-2">{t("schedule.title")}</span>
+      {slots.map((slot, i) => (
+        <div key={i} className="grid gap-1 rounded-[8px] bg-hover p-1.5">
+          <div className="flex gap-0.5" role="group" aria-label={t("schedule.daysLabel")}>
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+              const on = slot.days.includes(d);
+              return (
+                <button key={d} type="button" aria-pressed={on} aria-label={days[d]} onClick={() => update(i, { days: on ? slot.days.filter((x) => x !== d) : [...slot.days, d] })} className={`press h-6 flex-1 rounded-[5px] text-[10.5px] font-semibold ${on ? "bg-accent text-on-accent" : "text-ink-3 hover:bg-hover"}`}>
+                  {days[d].slice(0, 1)}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1 text-[11.5px]">
+            <input type="time" value={slot.start} onChange={(e) => update(i, { start: e.target.value })} aria-label={t("schedule.start")} className="h-7 min-w-0 flex-1 rounded-[6px] bg-surface px-1 outline-none focus:ring-2 focus:ring-accent" />
+            <span className="text-ink-3">–</span>
+            <input type="time" value={slot.end} onChange={(e) => update(i, { end: e.target.value })} aria-label={t("schedule.end")} className="h-7 min-w-0 flex-1 rounded-[6px] bg-surface px-1 outline-none focus:ring-2 focus:ring-accent" />
+            <button type="button" onClick={() => onChange(slots.filter((_, j) => j !== i))} aria-label={t("schedule.remove")} className="press grid size-7 place-items-center rounded-[6px] text-ink-3 hover:bg-hover hover:text-ink">
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...slots, { days: [1, 2, 3, 4, 5], start: "09:00", end: "10:00" }])} className="press flex h-7 items-center gap-1 rounded-[6px] px-1 text-[11.5px] text-ink-2 hover:bg-hover hover:text-ink">
+        <Plus size={13} aria-hidden /> {t("schedule.add")}
+      </button>
+      <span className="text-[11px] leading-snug text-ink-3">{t("schedule.hint")}</span>
+    </div>
   );
 }
 

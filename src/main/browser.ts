@@ -10,12 +10,12 @@
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, Menu, nativeTheme, net, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
 import { join } from "node:path";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { backupArc, readArcMarkdown } from "./arc-files";
 import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
-import { accountOf, activeSpace, archiveStale, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, isTab, locate, newId, persistable, readLibrary, removeItem, SPACE_TINTS, tabsIn } from "../shared/library";
+import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
 import type { Library, Space, TabItem } from "../shared/library";
 import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetup } from "../shared/setup";
 import type { Setup, SetupProblem } from "../shared/setup";
@@ -31,6 +31,10 @@ import { History } from "./history";
 import { checkForUpdate } from "./updates";
 import { browserUserAgent } from "./user-agent";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
+import { citeApa, citeMla } from "../shared/cite";
+import { jsonViewer, LINK_HINTS, PAGE_META, WORLD } from "./page-scripts";
+import { devPorts } from "./ports";
+import { icloudAvailable, syncPaths } from "./sync";
 import type { Side, SplitNode } from "../shared/split";
 
 const SIDES: Side[] = ["left", "right", "top", "bottom"];
@@ -118,6 +122,15 @@ export class Cairn {
   private readonly prefsWriter;
   private readonly stopWatching: () => void;
   private readonly archiveTimer: NodeJS.Timeout;
+  private readonly scheduleTimer: NodeJS.Timeout;
+  /** The timetable slot that was on at the last check, so a space comes forward once per slot. */
+  private lastSlot: string | null = null;
+  private focusTimer: NodeJS.Timeout | null = null;
+  private toastTimer: NodeJS.Timeout | null = null;
+  private ports: number[] = [];
+  private portsAt = 0;
+  /** iCloud sync: what was last written there (or read), and how to stop watching it. */
+  private cloud: { setup: string; library: string; stop: () => void } | null = null;
 
   constructor(private readonly paths: Paths, private readonly onMenuChange: () => void) {
     const prefs = readJson(paths.prefs) as Partial<Prefs> | undefined;
@@ -126,6 +139,7 @@ export class Cairn {
       onboarded: prefs?.onboarded === true,
       permissions: typeof prefs?.permissions === "object" && prefs.permissions ? prefs.permissions : {},
       window: prefs?.window,
+      ...(prefs?.sync === true ? { sync: true } : {}),
     };
     const rawSetup = readJson(paths.setup);
     const read = readSetup(rawSetup ?? PRESETS.classic);
@@ -158,7 +172,7 @@ export class Cairn {
       minHeight: 420,
       show: false,
       title: "Cairn",
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#15181c" : "#eef0f2",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#181716" : "#efedea",
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
       ...(process.platform === "darwin" ? { trafficLightPosition: { x: 16, y: 16 } } : { titleBarOverlay: { height: 40, color: "#00000000", symbolColor: "#888888" } }),
       webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
@@ -181,12 +195,15 @@ export class Cairn {
     this.win.on("close", () => this.beforeClose());
 
     nativeTheme.on("updated", () => {
-      if (!this.win.isDestroyed()) this.win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#15181c" : "#eef0f2");
+      if (!this.win.isDestroyed()) this.win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#181716" : "#efedea");
       this.emit();
     });
     this.stopWatching = watchFile(paths.setup, () => this.setupText, (text) => this.loadSetupText(text));
     this.archiveTidy();
     this.archiveTimer = setInterval(() => this.archiveTidy(), 10 * 60_000);
+    this.scheduleTimer = setInterval(() => this.checkSchedule(), 30_000);
+    this.armFocus();
+    if (this.prefs.sync) this.startSync(false);
 
     // Reopen where you were: the space's most recent tab, loaded lazily.
     if (this.setup.behavior.restoreSession && this.view === "browser") {
@@ -194,6 +211,140 @@ export class Cairn {
       if (first) this.activate(first);
     }
     this.layout();
+    if (this.view === "browser") this.checkSchedule();
+  }
+
+  /* ---------- Timetable, focus, toasts ---------- */
+
+  /** A space whose class (or work) time has just started comes forward, once per slot. */
+  private checkSchedule(): void {
+    const space = scheduledSpace(this.library, new Date());
+    const id = space ? `${space.id}` : null;
+    if (id === this.lastSlot) return;
+    this.lastSlot = id;
+    if (space && space.id !== this.library.activeSpaceId && this.view === "browser" && !focusOn(this.library, new Date())) {
+      this.switchSpace(space.id);
+      this.toast(this.t("schedule.switched", { name: space.name }));
+    }
+  }
+
+  /** While a focus session runs, other spaces stay shut. Says so (once) and returns false. */
+  private mayEnter(spaceId: string | undefined): boolean {
+    const focus = focusOn(this.library, new Date());
+    if (!focus || !spaceId || focus.id === spaceId) return true;
+    this.toast(this.t("focus.blocked", { name: focus.name }));
+    return false;
+  }
+
+  private armFocus(): void {
+    if (this.focusTimer) clearTimeout(this.focusTimer);
+    this.focusTimer = null;
+    const focus = this.library.focus;
+    if (!focus) return;
+    const left = Date.parse(focus.until) - Date.now();
+    if (left <= 0) {
+      delete this.library.focus;
+      return;
+    }
+    this.focusTimer = setTimeout(() => {
+      delete this.library.focus;
+      this.focusTimer = null;
+      this.saveLibrary();
+      this.toast(this.t("focus.done"));
+      this.emit();
+    }, Math.min(left, 2 ** 31 - 1));
+  }
+
+  /** A short message at the bottom of the page that fades on its own. Never covers a prompt. */
+  private toast(text: string): void {
+    if (this.overlayState?.kind === "command") this.hideOverlay();
+    if (this.overlayState && this.overlayState.kind !== "toast" && this.overlayState.kind !== "notice") return;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.showOverlay({ kind: "toast", text });
+    this.toastTimer = setTimeout(() => {
+      if (this.overlayState?.kind === "toast") this.hideOverlay();
+    }, 2400);
+  }
+
+  /* ---------- iCloud sync ---------- */
+
+  /** Starts syncing. fresh: just turned on, so take what's in iCloud (another Mac's) over what's here. */
+  private startSync(fresh: boolean): void {
+    if (this.cloud || !icloudAvailable()) return;
+    const paths = syncPaths();
+    const read = (p: string) => {
+      try {
+        return readFileSync(p, "utf8");
+      } catch {
+        return "";
+      }
+    };
+    const newer = (p: string, local: string) => {
+      try {
+        return statSync(p).mtimeMs > statSync(local).mtimeMs;
+      } catch {
+        return existsSync(p);
+      }
+    };
+    this.cloud = { setup: "", library: "", stop: () => undefined };
+    const setupText = read(paths.setup);
+    if (setupText && (fresh || newer(paths.setup, this.paths.setup))) this.takeCloudSetup(setupText);
+    const libraryText = read(paths.library);
+    if (libraryText && (fresh || newer(paths.library, this.paths.library))) this.takeCloudLibrary(libraryText);
+    this.pushCloud();
+    const stopSetup = watchFile(paths.setup, () => this.cloud?.setup ?? "", (text) => this.takeCloudSetup(text));
+    const stopLibrary = watchFile(paths.library, () => this.cloud?.library ?? "", (text) => this.takeCloudLibrary(text));
+    this.cloud.stop = () => {
+      stopSetup();
+      stopLibrary();
+    };
+  }
+
+  private stopSync(): void {
+    this.cloud?.stop();
+    this.cloud = null;
+  }
+
+  private takeCloudSetup(text: string): void {
+    if (!this.cloud) return;
+    this.cloud.setup = text;
+    if (text === this.setupText) return;
+    writeAtomic(this.paths.setup, text);
+    this.loadSetupText(text);
+    this.onMenuChange();
+  }
+
+  private takeCloudLibrary(text: string): void {
+    if (!this.cloud) return;
+    this.cloud.library = text;
+    let remote: Library;
+    try {
+      remote = readLibrary(JSON.parse(text));
+    } catch {
+      return;
+    }
+    const merged = mergeSynced(this.library, remote);
+    for (const id of [...this.views.keys()]) if (!merged.items[id]) this.unload(id);
+    this.library = merged;
+    if (this.activeTabId && !this.library.items[this.activeTabId]) this.activeTabId = null;
+    this.libraryWriter.write(JSON.stringify(persistable(this.library)));
+    this.layout();
+    this.emit();
+  }
+
+  /** Writes the Setup and the library's shape to iCloud, when either changed. */
+  private pushCloud(): void {
+    if (!this.cloud) return;
+    const paths = syncPaths();
+    if (this.setupText !== this.cloud.setup) {
+      this.cloud.setup = this.setupText;
+      writeAtomic(paths.setup, this.setupText);
+    }
+    const lib = JSON.stringify(syncedView(this.library), null, 1);
+    if (lib !== this.cloud.library) {
+      this.cloud.library = lib;
+      writeAtomic(paths.library, lib);
+    }
   }
 
   /* ---------- Extensions (experimental) ---------- */
@@ -248,6 +399,10 @@ export class Cairn {
     return translate(this.prefs.lang, key, vars);
   }
 
+  get keys(): Record<string, string> {
+    return this.setup.keys;
+  }
+
   get lang(): Lang {
     return this.prefs.lang;
   }
@@ -277,6 +432,8 @@ export class Cairn {
       downloads: this.downloads.map(({ id, name, received, total, state }) => ({ id, name, received, total, state })),
       version: app.getVersion(),
       update: this.update && this.setup.behavior.checkUpdates && this.update.version !== this.dismissedUpdate ? this.update : null,
+      ports: this.ports,
+      icloud: icloudAvailable(),
     };
   }
 
@@ -311,9 +468,15 @@ export class Cairn {
   }
 
   private saveLibrary(): void {
+    if (this.cloud) {
+      if (this.cloudTimer) clearTimeout(this.cloudTimer);
+      this.cloudTimer = setTimeout(() => this.pushCloud(), 1500);
+    }
     this.libraryWriter.write(JSON.stringify(persistable(this.library)));
     this.emit();
   }
+
+  private cloudTimer: NodeJS.Timeout | null = null;
 
   private savePrefs(): void {
     this.prefsWriter.write(JSON.stringify(this.prefs, null, 2));
@@ -325,6 +488,8 @@ export class Cairn {
     this.setupText = serializeSetup(next);
     writeAtomic(this.paths.setup, this.setupText);
     this.applySetup();
+    this.pushCloud();
+    this.onMenuChange();
   }
 
   private loadSetupText(text: string): void {
@@ -341,6 +506,8 @@ export class Cairn {
     this.problems = problems;
     this.setupText = text;
     this.applySetup();
+    this.pushCloud();
+    this.onMenuChange();
   }
 
   private applyAdBlock(): void {
@@ -411,6 +578,9 @@ export class Cairn {
         this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 64 });
       } else if (this.overlayState?.kind === "drop") {
         this.overlay.setBounds(this.contentBounds());
+      } else if (this.overlayState?.kind === "toast") {
+        const b = this.contentBounds();
+        this.overlay.setBounds({ x: b.x + Math.round(b.width / 2) - 260, y: b.y + b.height - 96, width: 520, height: 84 });
       } else if (this.overlayState?.kind === "notice") {
         const b = this.contentBounds();
         this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 128 });
@@ -542,7 +712,7 @@ export class Cairn {
     }
     this.layout();
     // Notices sit over the page without taking the keyboard from it; a preview card gives it to its page.
-    if (next.kind !== "notice" && next.kind !== "peek" && next.kind !== "drop") this.overlay.webContents.focus();
+    if (next.kind !== "notice" && next.kind !== "peek" && next.kind !== "drop" && next.kind !== "toast") this.overlay.webContents.focus();
     this.emit();
   }
 
@@ -700,7 +870,10 @@ export class Cairn {
     wc.on("did-stop-loading", () => update({ loading: false }));
     wc.on("did-navigate", navState);
     wc.on("did-navigate-in-page", navState);
-    wc.on("dom-ready", () => this.applySiteRules(id, wc));
+    wc.on("dom-ready", () => {
+      this.applySiteRules(id, wc);
+      void wc.executeJavaScriptInIsolatedWorld(WORLD.json, [{ code: this.jsonScript() }]).catch(() => undefined);
+    });
     wc.on("media-started-playing", () => update({ audible: true }));
     wc.on("media-paused", () => update({ audible: wc.isCurrentlyAudible() }));
     wc.on("audio-state-changed", (e) => update({ audible: e.audible }));
@@ -723,7 +896,10 @@ export class Cairn {
       this.layout();
     });
     wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
-    wc.on("will-navigate", (e) => this.guardScheme(e, e.url));
+    wc.on("will-navigate", (e) => {
+      this.guardScheme(e, e.url);
+      this.routeNavigation(e, id, wc);
+    });
     wc.on("will-frame-navigate", (e) => {
       if (e.isMainFrame) return;
       if (!/^(https?|about|data|blob):/i.test(e.url)) e.preventDefault();
@@ -755,6 +931,25 @@ export class Cairn {
     });
   }
 
+  /**
+   * A link in this tab to a site another space claims (its routes) opens there instead, as a
+   * new tab, unless this page is itself on that space's sites (a sign-in moving between them).
+   */
+  private routeNavigation(e: { preventDefault: () => void; url: string; isMainFrame?: boolean }, id: string, wc: WebContents): void {
+    if (e.isMainFrame === false || !/^https?:/i.test(e.url)) return;
+    const target = routeFor(this.library, e.url);
+    if (!target) return;
+    const here = locate(this.library, id)?.space ?? activeSpace(this.library);
+    if (target.id === here.id || routeFor(this.library, wc.getURL())?.id === target.id) return;
+    if (focusOn(this.library, new Date())) return;
+    e.preventDefault();
+    this.openUrl(e.url, "new");
+  }
+
+  private jsonScript(): string {
+    return jsonViewer({ tree: this.t("json.tree"), raw: this.t("json.raw"), copy: this.t("json.copy"), copied: this.t("json.copied") });
+  }
+
   /** Links to apps (mailto:, zoommtg:, …) open the app only after you say so. */
   private guardScheme(e: { preventDefault: () => void }, url: string): void {
     if (/^(https?|about|data|blob|file):/i.test(url)) return;
@@ -781,7 +976,7 @@ export class Cairn {
     for (const rule of rules) {
       if (rule.css) void wc.insertCSS(rule.css, { cssOrigin: "user" }).then((key) => this.insertedCss.get(id)?.push(key), () => undefined);
     }
-    const zoom = rules.find((r) => r.zoom)?.zoom;
+    const zoom = rules.find((r) => r.zoom)?.zoom ?? (locate(this.library, id)?.space ?? activeSpace(this.library)).textSize;
     if (zoom) wc.setZoomFactor(zoom);
   }
 
@@ -830,7 +1025,11 @@ export class Cairn {
     if (this.split && !this.inSplit(id)) this.split = null;
     if (this.reader && this.reader.tabId !== id) this.exitReader();
     const where = locate(this.library, id);
-    if (where?.space && where.space.id !== this.library.activeSpaceId) this.library.activeSpaceId = where.space.id;
+    if (where?.space && where.space.id !== this.library.activeSpaceId) {
+      const before = accountOf(this.library, activeSpace(this.library)).id;
+      this.library.activeSpaceId = where.space.id;
+      if (accountOf(this.library, where.space).id !== before) this.reloadMismatched();
+    }
     this.activeTabId = id;
     this.lastTabInSpace.set(this.library.activeSpaceId, id);
     item.lastActive = new Date().toISOString();
@@ -862,7 +1061,14 @@ export class Cairn {
       this.layout();
       return;
     }
-    const space = activeSpace(this.library);
+    // A site a space claims opens in that space (Docs in School), unless you're focusing elsewhere.
+    const routed = routeFor(this.library, url);
+    const space = routed && !focusOn(this.library, new Date()) ? routed : activeSpace(this.library);
+    if (focus && space.id !== this.library.activeSpaceId) {
+      const before = accountOf(this.library, activeSpace(this.library)).id;
+      this.library.activeSpaceId = space.id;
+      if (accountOf(this.library, space).id !== before) this.reloadMismatched();
+    }
     const item: TabItem = { id: newId("tab"), kind: "tab", url, title: url, lastActive: new Date().toISOString() };
     this.library.items[item.id] = item;
     space.today.unshift(item.id);
@@ -933,6 +1139,7 @@ export class Cairn {
   cycleSpace(step: 1 | -1): void {
     const i = this.library.spaces.findIndex((s) => s.id === this.library.activeSpaceId);
     const next = this.library.spaces[(i + step + this.library.spaces.length) % this.library.spaces.length];
+    if (!this.mayEnter(next.id)) return;
     this.switchSpace(next.id);
   }
 
@@ -1206,7 +1413,7 @@ export class Cairn {
   }
 
   private nextPermission(): void {
-    if (this.overlayState && this.overlayState.kind !== "notice") return;
+    if (this.overlayState && this.overlayState.kind !== "notice" && this.overlayState.kind !== "toast") return;
     const next = this.pendingPermissions.entries().next();
     if (next.done) return;
     const [id, p] = next.value;
@@ -1271,11 +1478,14 @@ export class Cairn {
       case "newTab":
         this.newTab();
         break;
-      case "activate":
+      case "activate": {
+        const home = locate(this.library, a.id)?.space;
+        if (home && !this.mayEnter(home.id)) break;
         if (this.overlayState?.kind === "command" || this.overlayState?.kind === "sidebar") this.hideOverlay();
         this.view = "browser";
         this.activate(a.id);
         break;
+      }
       case "close":
         this.closeTab(a.id);
         break;
@@ -1318,8 +1528,89 @@ export class Cairn {
         this.clearToday();
         break;
       case "switchSpace":
-        this.switchSpace(a.id);
+        if (this.mayEnter(a.id)) this.switchSpace(a.id);
         break;
+      case "spaceExtras": {
+        const space = this.library.spaces.find((x) => x.id === a.id);
+        if (!space || space.private) break;
+        if (a.routes) {
+          const routes = [...new Set(a.routes.map(cleanRoute).filter((r): r is string => r !== null))].slice(0, 100);
+          if (routes.length) space.routes = routes;
+          else delete space.routes;
+        }
+        if (a.schedule) {
+          const slots = a.schedule.filter(validSlot).slice(0, 50);
+          if (slots.length) space.schedule = slots.map((x) => ({ days: [...new Set(x.days)].sort(), start: x.start, end: x.end }));
+          else delete space.schedule;
+          this.lastSlot = null;
+        }
+        if (a.textSize !== undefined && (TEXT_SIZES as readonly number[]).includes(a.textSize)) {
+          if (a.textSize === 1) delete space.textSize;
+          else space.textSize = a.textSize;
+          for (const [id, view] of this.views) {
+            if ((locate(this.library, id)?.space ?? activeSpace(this.library)).id !== space.id) continue;
+            let host = "";
+            try {
+              host = new URL(view.webContents.getURL()).hostname;
+            } catch {
+              /* not a web page */
+            }
+            if (!this.setup.sites.some((r) => r.zoom && ruleMatches(r, host))) view.webContents.setZoomFactor(a.textSize);
+          }
+        }
+        this.saveLibrary();
+        break;
+      }
+      case "focus": {
+        if (a.minutes === null) delete this.library.focus;
+        else if (a.minutes > 0 && a.minutes <= 480) this.library.focus = { spaceId: this.library.activeSpaceId, until: new Date(Date.now() + a.minutes * 60_000).toISOString() };
+        this.armFocus();
+        this.hideOverlay();
+        this.saveLibrary();
+        if (a.minutes) this.toast(this.t("focus.started", { n: a.minutes }));
+        break;
+      }
+      case "cite":
+        await this.cite(a.style);
+        break;
+      case "linkHints":
+        this.hideOverlay();
+        this.linkHints();
+        break;
+      case "siteData": {
+        const account = this.library.accounts.find((x) => x.id === a.account);
+        if (!account) return { ok: false };
+        const ses = this.sessionFor(account.partition);
+        const bare = (d: string) => d.replace(/^\./, "").replace(/^www\./, "");
+        if (a.op === "clear") {
+          if (!a.domain) await ses.clearStorageData().catch(() => undefined);
+          else {
+            const cookies = await ses.cookies.get({}).catch(() => []);
+            for (const c of cookies) {
+              if (bare(c.domain ?? "") !== a.domain) continue;
+              await ses.cookies.remove(`${c.secure ? "https" : "http"}://${(c.domain ?? "").replace(/^\./, "")}${c.path ?? "/"}`, c.name).catch(() => undefined);
+            }
+            for (const origin of [`https://${a.domain}`, `https://www.${a.domain}`, `http://${a.domain}`]) await ses.clearStorageData({ origin }).catch(() => undefined);
+          }
+          this.reloadMismatched();
+        }
+        const counts = new Map<string, number>();
+        for (const c of await ses.cookies.get({}).catch(() => [])) {
+          const d = bare(c.domain ?? "");
+          if (d) counts.set(d, (counts.get(d) ?? 0) + 1);
+        }
+        return { ok: true, sites: [...counts].map(([domain, cookies]) => ({ domain, cookies })).sort((x, y) => y.cookies - x.cookies || x.domain.localeCompare(y.domain)) };
+      }
+      case "sync": {
+        if (a.on && !icloudAvailable()) return { ok: false, message: this.t("sync.noIcloud") };
+        if (a.on) this.prefs.sync = true;
+        else delete this.prefs.sync;
+        this.savePrefs();
+        if (a.on) this.startSync(true);
+        else this.stopSync();
+        this.emit();
+        break;
+      }
       case "newSpace": {
         const space: Space = { id: newId("space"), name: a.name.trim().slice(0, 60) || this.t("sidebar.newSpace"), icon: [...a.icon.trim()].slice(0, 2).join(""), tint: /^#[0-9a-f]{6}$/i.test(a.tint) ? a.tint : SPACE_TINTS[this.library.spaces.length % SPACE_TINTS.length], pinned: [], today: [] };
         const account = this.accountFor(a.account, space.name);
@@ -1367,6 +1658,10 @@ export class Cairn {
         const account = this.library.accounts.find((x) => x.id === a.id);
         if (!account) break;
         if (a.op === "rename" && a.name?.trim()) account.name = a.name.trim().slice(0, 40);
+        if (a.op === "forget") {
+          if (a.on) account.forgetOnQuit = true;
+          else delete account.forgetOnQuit;
+        }
         if (a.op === "signIn") {
           // Sign in from a space on that account, so the login lands where it's meant to.
           const space = this.library.spaces.find((x) => !x.private && accountOf(this.library, x).id === account.id);
@@ -1411,6 +1706,14 @@ export class Cairn {
         break;
       case "query":
         if (this.overlayState?.kind === "command") this.overlayState = { ...this.overlayState, query: a.query };
+        // "localhost" or ":": which dev servers are up (checked at most every few seconds).
+        if (/^(localhost|127\.0\.0\.1|:)\S*$/i.test(a.query.trim()) && Date.now() - this.portsAt > 3000) {
+          this.portsAt = Date.now();
+          void devPorts().then((ports) => {
+            this.ports = ports;
+            this.emit();
+          });
+        }
         this.historyHits = this.setup.behavior.history ? this.history.search(a.query, 5) : [];
         void this.suggest(a.query);
         break;
@@ -1447,6 +1750,7 @@ export class Cairn {
       case "applyPreset": {
         const next = structuredClone(PRESETS[a.id]);
         next.sites = this.setup.sites;
+        next.keys = this.setup.keys;
         this.saveSetup(next);
         break;
       }
@@ -1602,6 +1906,10 @@ export class Cairn {
         if (this.overlayState?.kind !== "peek") break;
         const url = this.peekView?.webContents.getURL() || this.overlayState.url;
         this.hideOverlay();
+        if (a.space && a.space !== this.library.activeSpaceId && this.library.spaces.some((x) => x.id === a.space)) {
+          if (!this.mayEnter(a.space)) break;
+          this.switchSpace(a.space);
+        }
         this.openUrl(url, "new");
         break;
       }
@@ -1719,7 +2027,43 @@ export class Cairn {
 
   /** Links from other apps (and the Dock, Finder, the command line) open in a preview card. */
   openExternalUrl(url: string): void {
-    if (/^https?:/i.test(url)) this.peek(url);
+    if (!/^https?:/i.test(url)) return;
+    // A site one of your spaces claims goes straight there; anything else opens in a preview card.
+    if (routeFor(this.library, url) && this.view !== "onboarding") return this.openUrl(url, "new");
+    this.peek(url);
+  }
+
+  /** Sign out of every account set to forget, before quitting. */
+  async forgetAccounts(): Promise<void> {
+    const forget = this.library.accounts.filter((a) => a.forgetOnQuit);
+    await Promise.all(forget.map((a) => session.fromPartition(a.partition).clearStorageData().catch(() => undefined)));
+  }
+
+  /** ⌘J: labels on every link; type one to click it. */
+  linkHints(): void {
+    const wc = this.activeContents();
+    if (!wc) return;
+    void wc.executeJavaScriptInIsolatedWorld(WORLD.hints, [{ code: LINK_HINTS }], true).then(
+      (r) => r === "none" && this.toast(this.t("hints.none")),
+      () => undefined,
+    );
+  }
+
+  /** Copies the page as a reference (APA or MLA), from what the page says about itself. */
+  async cite(style: "apa" | "mla"): Promise<void> {
+    const wc = this.activeContents();
+    if (!wc || !/^https?:/.test(wc.getURL())) return this.toast(this.t("cite.none"));
+    const meta = (await wc.executeJavaScriptInIsolatedWorld(WORLD.meta, [{ code: PAGE_META }]).catch(() => null)) as Partial<Record<"title" | "site" | "author" | "published", unknown>> | null;
+    const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+    const page = {
+      title: text(meta?.title, 400) || wc.getTitle(),
+      site: text(meta?.site, 120) || new URL(wc.getURL()).hostname.replace(/^www\./, ""),
+      url: wc.getURL(),
+      author: text(meta?.author, 300),
+      published: text(meta?.published, 60),
+    };
+    clipboard.writeText(style === "apa" ? citeApa(page) : citeMla(page, new Date()));
+    this.toast(this.t("cite.copied", { style: style.toUpperCase() }));
   }
 
   private beforeClose(): void {
@@ -1733,5 +2077,9 @@ export class Cairn {
     this.prefsWriter.flush();
     this.stopWatching();
     clearInterval(this.archiveTimer);
+    clearInterval(this.scheduleTimer);
+    if (this.cloudTimer) clearTimeout(this.cloudTimer);
+    this.pushCloud();
+    this.stopSync();
   }
 }

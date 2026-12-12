@@ -1,8 +1,8 @@
 import { m } from "framer-motion";
-import { Archive, ArrowRight, ChevronDown, ChevronUp, Clock, EyeOff, Globe, KeyRound, Search, Settings2, Sparkles, X } from "lucide-react";
+import { Archive, ArrowRight, Check, ChevronDown, ChevronUp, Clock, EyeOff, Globe, KeyRound, MousePointerClick, Quote, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { isTab } from "../../../shared/library";
+import { focusOn, isTab } from "../../../shared/library";
 import { resolveInput } from "../../../shared/setup";
 import type { MessageKey } from "../../../shared/i18n";
 import { act, hostOf, useApp, useT } from "../use-cairn";
@@ -20,6 +20,7 @@ export function OverlayRoot() {
   if (overlay.kind === "notice") return <Notice />;
   if (overlay.kind === "peek") return <PeekFrame />;
   if (overlay.kind === "drop") return <DropZones />;
+  if (overlay.kind === "toast") return <Toast text={overlay.text} />;
   const right = setup.layout.sidebar === "right";
   return (
     <div className="fixed inset-0" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
@@ -81,6 +82,13 @@ function CommandBar() {
         hint: isSearch ? t("command.search", { engine: ENGINE_NAMES[state.setup.search.engine] || hostOf(state.setup.search.customUrl ?? "") }) : t("command.go"),
         run: () => void act({ type: "open", input: q, where }),
       });
+      // Dev servers running on this computer, for "localhost" or ":".
+      if (/^(localhost|127\.0\.0\.1|:)/i.test(q)) {
+        const typed = q.match(/:(\d*)/)?.[1] ?? "";
+        for (const port of state.ports.filter((p) => String(p).startsWith(typed))) {
+          out.push({ key: `port:${port}`, icon: <Server size={15} className="opacity-70" />, label: `localhost:${port}`, hint: t("command.running"), run: () => void act({ type: "open", input: `http://localhost:${port}`, where }) });
+        }
+      }
       for (const s of state.suggestions.filter((s) => s.toLowerCase() !== lower).slice(0, 4)) {
         out.push({ key: `s:${s}`, icon: <Search size={15} className="opacity-60" />, label: s, run: () => void act({ type: "open", input: s, where }) });
       }
@@ -117,6 +125,15 @@ function CommandBar() {
       { key: "command.action.clearToday", icon: <Archive size={15} />, run: () => void act({ type: "clearToday" }) },
       { key: "menu.newPrivate", icon: <EyeOff size={15} />, run: () => void act({ type: "privateSpace" }) },
       { key: "command.action.import", icon: <ArrowRight size={15} />, run: () => void act({ type: "view", view: "settings" }) },
+      { key: "command.action.hints", icon: <MousePointerClick size={15} />, run: () => void act({ type: "linkHints" }) },
+      { key: "command.action.citeApa", icon: <Quote size={15} />, run: () => void act({ type: "cite", style: "apa" }) },
+      { key: "command.action.citeMla", icon: <Quote size={15} />, run: () => void act({ type: "cite", style: "mla" }) },
+      ...(focusOn(state.library, new Date())
+        ? [{ key: "focus.end" as MessageKey, icon: <Timer size={15} />, run: () => void act({ type: "focus", minutes: null }) }]
+        : [
+            { key: "command.action.focus25" as MessageKey, icon: <Timer size={15} />, run: () => void act({ type: "focus", minutes: 25 }) },
+            { key: "command.action.focus50" as MessageKey, icon: <Timer size={15} />, run: () => void act({ type: "focus", minutes: 50 }) },
+          ]),
     ];
     for (const a of actions) {
       const label = t(a.key);
@@ -302,9 +319,11 @@ function Notice() {
 
 /** The preview card around a link from another app: dims the page behind, toolbar on top; the page itself is a view Cairn places inside. */
 function PeekFrame() {
-  const { overlay } = useApp();
+  const { overlay, library } = useApp();
   const t = useT();
   if (overlay?.kind !== "peek") return null;
+  // Other spaces you could open it in (the current one is the main button).
+  const spaces = library.spaces.filter((s) => !s.private && s.id !== library.activeSpaceId).slice(0, 4);
   const { frame } = overlay;
   return (
     <div className="fixed inset-0 bg-black/30" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
@@ -323,8 +342,21 @@ function PeekFrame() {
             <p className="truncate text-[13px] font-semibold leading-tight">{overlay.title || hostOf(overlay.url)}</p>
             <p className="truncate text-[11.5px] leading-tight text-ink-3">{hostOf(overlay.url)}</p>
           </div>
+          {spaces.length > 0 && (
+            <div className="flex shrink-0 items-center gap-1" role="group" aria-label={t("peek.openIn")}>
+              <span className="mr-0.5 text-[12px] text-ink-3">{t("peek.openIn")}</span>
+              {spaces.map((s) => (
+                <button key={s.id} type="button" onClick={() => void act({ type: "peekOpen", space: s.id })} title={s.name} className="press flex h-8 items-center gap-1.5 rounded-[8px] px-2 text-[12.5px] font-medium hover:bg-hover">
+                  <span aria-hidden className="grid size-[18px] place-items-center rounded-[5px] text-[10.5px] font-semibold" style={{ background: `color-mix(in srgb, ${s.tint} 28%, transparent)`, color: `color-mix(in srgb, ${s.tint} 70%, var(--ink))` }}>
+                    {s.icon || s.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="max-w-24 truncate">{s.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <button type="button" onClick={() => void act({ type: "peekOpen" })} className="press h-8 shrink-0 rounded-[8px] bg-accent px-3 text-[12.5px] font-semibold text-on-accent">
-            {t("peek.open")}
+            {spaces.length > 0 ? t("peek.openHere") : t("peek.open")}
           </button>
           <button type="button" aria-label={t("peek.close")} onClick={() => void act({ type: "closeOverlay" })} className="press grid size-8 shrink-0 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
             <X size={16} />
@@ -393,6 +425,24 @@ function DropZones() {
           <span className="rounded-full bg-chrome px-3 py-1.5 text-[13px] text-ink-2 shadow-lg ring-1 ring-line">{t("split.full")}</span>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A short confirmation at the bottom of the page ("Citation copied"); fades on its own, never takes focus. */
+function Toast({ text }: { text: string }) {
+  return (
+    <div className="pointer-events-none fixed inset-0 flex items-end justify-center p-2">
+      <m.div
+        role="status"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="flex max-w-full items-center gap-2 rounded-2xl bg-[#1d1b19] px-4 py-2.5 text-[13px] font-medium leading-snug text-white shadow-xl"
+      >
+        <Check size={14} className="shrink-0 text-[#e8957f]" aria-hidden />
+        <span className="line-clamp-2">{text}</span>
+      </m.div>
     </div>
   );
 }

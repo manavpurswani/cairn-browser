@@ -43,7 +43,22 @@ export interface Space {
   isolated?: boolean;
   /** Private: kept in memory only. Never written to disk, archived or remembered in history. */
   private?: boolean;
+  /** Sites that always open in this space, wherever you click them: "docs.google.com", "canvas.school.edu/courses". */
+  routes?: string[];
+  /** When this space comes forward on its own: class times, work hours. */
+  schedule?: ScheduleSlot[];
+  /** Page zoom for every site in this space (1 = 100%). A site rule's zoom still wins. */
+  textSize?: number;
 }
+
+/** A weekly time slot. days: 0 = Sunday … 6 = Saturday; times "HH:MM", 24-hour, local. */
+export interface ScheduleSlot {
+  days: number[];
+  start: string;
+  end: string;
+}
+
+export const TEXT_SIZES = [0.9, 1, 1.1, 1.25, 1.5] as const;
 
 /**
  * A login: its own cookies and storage, so whatever you sign in to there (Gmail, Docs,
@@ -57,6 +72,8 @@ export interface Account {
   partition: string;
   /** The Google account signed in there, as Google reports it, once known. */
   email?: string;
+  /** Sign out of everything here each time Cairn quits: cookies and site storage go. */
+  forgetOnQuit?: boolean;
 }
 
 export const MAIN_ACCOUNT = "main";
@@ -80,6 +97,137 @@ export interface Library {
   archive: ArchivedTab[];
   /** Logins spaces can use; the first is always the main one. */
   accounts: Account[];
+  /** A focus session: only this space until the time given (ISO 8601). */
+  focus?: { spaceId: string; until: string };
+}
+
+/* ---------- Routes, schedules, focus ---------- */
+
+const ROUTE = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[^\s]*)?$/i;
+
+/** A route as typed ("https://Docs.Google.com/", "docs.google.com/a/school") made tidy, or null if it isn't one. */
+export function cleanRoute(text: string): string | null {
+  const r = text.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+  return ROUTE.test(r) ? r : null;
+}
+
+/** Does a route ("host" or "host/path") cover this address? Subdomains count; paths match by prefix. */
+export function routeMatches(route: string, url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  const slash = route.indexOf("/");
+  const host = slash < 0 ? route : route.slice(0, slash);
+  const path = slash < 0 ? "" : route.slice(slash);
+  const h = u.hostname.toLowerCase().replace(/^www\./, "");
+  if (h !== host && !h.endsWith(`.${host}`)) return false;
+  return !path || u.pathname.toLowerCase() === path || u.pathname.toLowerCase().startsWith(path.endsWith("/") ? path : `${path}/`);
+}
+
+/** The space an address belongs to by its routes; the most specific route wins. */
+export function routeFor(lib: Library, url: string): Space | null {
+  let best: { space: Space; len: number } | null = null;
+  for (const space of lib.spaces) {
+    if (space.private) continue;
+    for (const r of space.routes ?? []) if (routeMatches(r, url) && (!best || r.length > best.len)) best = { space, len: r.length };
+  }
+  return best?.space ?? null;
+}
+
+const minutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
+
+export function validSlot(slot: unknown): slot is ScheduleSlot {
+  if (typeof slot !== "object" || slot === null) return false;
+  const s = slot as ScheduleSlot;
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  return Array.isArray(s.days) && s.days.length > 0 && s.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) && time.test(s.start) && time.test(s.end) && minutes(s.start) < minutes(s.end);
+}
+
+/** The space whose time slot is on right now, if any. */
+export function scheduledSpace(lib: Library, now: Date): Space | null {
+  const day = now.getDay();
+  const t = now.getHours() * 60 + now.getMinutes();
+  for (const space of lib.spaces) {
+    for (const slot of space.schedule ?? []) if (slot.days.includes(day) && t >= minutes(slot.start) && t < minutes(slot.end)) return space;
+  }
+  return null;
+}
+
+/** The focus session, if it's still running. */
+export function focusOn(lib: Library, now: Date): Space | null {
+  if (!lib.focus || Date.parse(lib.focus.until) <= now.getTime()) return null;
+  return lib.spaces.find((s) => s.id === lib.focus?.spaceId) ?? null;
+}
+
+/**
+ * The part of a library that syncs: spaces (without today's tabs), pinned tabs, folders,
+ * favorites and accounts, in a stable order so the same library always writes the same text.
+ */
+export function syncedView(lib: Library): Library {
+  const items: Record<string, Item> = {};
+  const keep = (ids: string[], depth = 0) => {
+    if (depth > 32) return;
+    for (const id of ids) {
+      const item = lib.items[id];
+      if (!item || id in items) continue;
+      items[id] = item.kind === "tab" ? { ...item, lastActive: "" } : item;
+      if (item.kind === "folder") keep(item.children, depth + 1);
+    }
+  };
+  keep(lib.favorites);
+  const spaces = lib.spaces.filter((s) => !s.private).map((s) => {
+    keep(s.pinned);
+    return { ...s, today: [] };
+  });
+  return { version: LIBRARY_VERSION, spaces, activeSpaceId: spaces[0]?.id ?? "", favorites: [...lib.favorites], items, archive: [], accounts: lib.accounts.map((a) => ({ ...a })) };
+}
+
+/**
+ * A library from another Mac (through iCloud) taken in: its spaces, pinned tabs, folders,
+ * favorites and accounts. Today's tabs, the archive and where you are stay this Mac's own.
+ */
+export function mergeSynced(local: Library, remote: Library): Library {
+  const items: Record<string, Item> = {};
+  const keep = (ids: string[], from: Library, depth = 0) => {
+    if (depth > 32) return;
+    for (const id of ids) {
+      const item = from.items[id];
+      if (!item) continue;
+      // A pinned tab keeps when you last used it on this Mac.
+      const mine = local.items[id];
+      items[id] = item.kind === "tab" && mine?.kind === "tab" ? { ...item, lastActive: mine.lastActive } : item.kind === "tab" && !item.lastActive ? { ...item, lastActive: new Date(0).toISOString() } : item;
+      if (item.kind === "folder") keep(item.children, from, depth + 1);
+    }
+  };
+  keep(remote.favorites, remote);
+  const spaces = remote.spaces.map((r) => {
+    keep(r.pinned, remote);
+    const mine = local.spaces.find((s) => s.id === r.id);
+    const today = (mine?.today ?? []).filter((id) => !(id in items) && local.items[id]);
+    for (const id of today) items[id] = local.items[id];
+    return { ...r, today };
+  });
+  const privateSpaces = local.spaces.filter((s) => s.private);
+  for (const s of privateSpaces) keep([...s.pinned, ...s.today], local);
+  const all = [...spaces, ...privateSpaces];
+  const accounts = [...remote.accounts];
+  for (const a of local.accounts) if (!accounts.some((r) => r.id === a.id)) accounts.push(a);
+  return {
+    ...remote,
+    spaces: all,
+    items,
+    archive: local.archive,
+    accounts,
+    activeSpaceId: all.some((s) => s.id === local.activeSpaceId) ? local.activeSpaceId : all[0].id,
+    focus: local.focus,
+  };
 }
 
 export const SPACE_TINTS = ["#d4573b", "#2f6fdf", "#3aa676", "#c28a1e", "#8a5cf6", "#d0457f", "#2a9bb0", "#6b6f78"];
@@ -223,7 +371,15 @@ export function readLibrary(raw: unknown): Library {
   const known = (ids: unknown) => (Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id in items) : []);
   const spaces = r.spaces
     .filter((s) => s && typeof s.id === "string" && s.private !== true)
-    .map((s): Space => ({ id: s.id, name: String(s.name ?? "Space"), icon: String(s.icon ?? ""), tint: /^#[0-9a-f]{6}$/i.test(s.tint) ? s.tint : SPACE_TINTS[0], pinned: known(s.pinned), today: known(s.today), ...(typeof s.account === "string" ? { account: s.account } : {}), ...(s.isolated === true ? { isolated: true } : {}) }));
+    .map((s): Space => {
+      const space: Space = { id: s.id, name: String(s.name ?? "Space"), icon: String(s.icon ?? ""), tint: /^#[0-9a-f]{6}$/i.test(s.tint) ? s.tint : SPACE_TINTS[0], pinned: known(s.pinned), today: known(s.today), ...(typeof s.account === "string" ? { account: s.account } : {}), ...(s.isolated === true ? { isolated: true } : {}) };
+      const routes = Array.isArray(s.routes) ? s.routes.map((r) => (typeof r === "string" ? cleanRoute(r) : null)).filter((r): r is string => r !== null).slice(0, 100) : [];
+      if (routes.length) space.routes = routes;
+      const schedule = Array.isArray(s.schedule) ? s.schedule.filter(validSlot).slice(0, 50) : [];
+      if (schedule.length) space.schedule = schedule.map((x) => ({ days: [...new Set(x.days)].sort(), start: x.start, end: x.end }));
+      if ((TEXT_SIZES as readonly number[]).includes(s.textSize as number) && s.textSize !== 1) space.textSize = s.textSize;
+      return space;
+    });
   if (spaces.length === 0) return emptyLibrary();
   const accounts = readAccounts(r.accounts);
   for (const space of spaces) {
@@ -247,6 +403,7 @@ export function readLibrary(raw: unknown): Library {
     items,
     archive: Array.isArray(r.archive) ? r.archive.slice(0, 2000) : [],
     accounts,
+    ...(r.focus && typeof r.focus.spaceId === "string" && typeof r.focus.until === "string" && !Number.isNaN(Date.parse(r.focus.until)) ? { focus: { spaceId: r.focus.spaceId, until: r.focus.until } } : {}),
   };
 }
 
@@ -260,11 +417,12 @@ function readAccounts(raw: unknown): Account[] {
     if (a.id === MAIN_ACCOUNT) {
       main.name = a.name.slice(0, 40) || main.name;
       if (typeof a.email === "string") main.email = a.email;
+      if (a.forgetOnQuit === true) main.forgetOnQuit = true;
       continue;
     }
     // Partitions are Cairn's own names; anything else in the file is ignored.
     if (typeof a.partition !== "string" || !/^persist:cairn-(space|account)-[\w-]+$/.test(a.partition) || out.some((o) => o.id === a.id)) continue;
-    out.push({ id: a.id, name: a.name.slice(0, 40), partition: a.partition, ...(typeof a.email === "string" ? { email: a.email } : {}) });
+    out.push({ id: a.id, name: a.name.slice(0, 40), partition: a.partition, ...(typeof a.email === "string" ? { email: a.email } : {}), ...(a.forgetOnQuit === true ? { forgetOnQuit: true } : {}) });
   }
   return out;
 }

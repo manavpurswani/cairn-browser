@@ -1,5 +1,5 @@
 /** What the main process tells the UI, and what the UI can ask for. One source of truth: main. */
-import type { Library } from "./library";
+import type { Library, ScheduleSlot } from "./library";
 import type { PresetId, Setup, SetupChange, SetupProblem } from "./setup";
 import type { Lang } from "./i18n";
 import type { Rect, Side, SplitNode } from "./split";
@@ -35,7 +35,9 @@ export type Overlay =
   /** A tab dragged from the sidebar over the page: each pane it could split, relative to the page area. */
   | { kind: "drop"; id: string; panes: { id: string; rect: Rect }[]; gap: number; full: boolean }
   /** A small, non-blocking card over the page; it never takes focus. */
-  | { kind: "notice"; notice: "passkey"; tabId: string };
+  | { kind: "notice"; notice: "passkey"; tabId: string }
+  /** A short confirmation ("Citation copied") that fades on its own. */
+  | { kind: "toast"; text: string };
 
 /** A browser found on this computer, and what Cairn can import from it. */
 export interface BrowserSource {
@@ -64,6 +66,8 @@ export interface Prefs {
   permissions: Record<string, boolean>;
   /** Last window position and size. */
   window?: { x: number; y: number; width: number; height: number };
+  /** Keep the Setup, spaces, pinned tabs and favorites in iCloud Drive, shared with your other Macs. */
+  sync?: boolean;
 }
 
 export interface AppState {
@@ -95,6 +99,10 @@ export interface AppState {
   version: string;
   /** A newer release than this one, when the update check found one and it wasn't dismissed. */
   update: { version: string; url: string } | null;
+  /** Local dev servers answering right now, for the command bar ("localhost"). */
+  ports: number[];
+  /** Whether iCloud Drive is there to sync through (macOS, signed in). */
+  icloud: boolean;
 }
 
 export type Action =
@@ -116,7 +124,16 @@ export type Action =
   /** account: an account id, "new" for a fresh one named after the space, or absent for the main one. */
   | { type: "newSpace"; name: string; icon: string; tint: string; account?: string }
   | { type: "editSpace"; id: string; name: string; icon: string; tint: string; account?: string }
-  | { type: "account"; op: "rename" | "remove" | "signIn"; id: string; name?: string }
+  | { type: "account"; op: "rename" | "remove" | "signIn" | "forget"; id: string; name?: string; on?: boolean }
+  /** Routes, timetable and text size for a space. Each field given replaces the old one. */
+  | { type: "spaceExtras"; id: string; routes?: string[]; schedule?: ScheduleSlot[]; textSize?: number }
+  /** Focus on the current space for some minutes; null ends it. */
+  | { type: "focus"; minutes: number | null }
+  | { type: "cite"; style: "apa" | "mla" }
+  | { type: "linkHints" }
+  /** An account's cookies and site storage: list sites, or clear one ("" clears all). */
+  | { type: "siteData"; account: string; op: "list" | "clear"; domain?: string }
+  | { type: "sync"; on: boolean }
   | { type: "deleteSpace"; id: string }
   | { type: "nav"; op: "back" | "forward" | "reload" | "stop" }
   | { type: "command"; mode: "new" | "edit" }
@@ -149,7 +166,7 @@ export type Action =
   | { type: "splitDrop"; id: string; target: string; side: Side }
   /** A sidebar tab started (id) or stopped (null) being dragged. */
   | { type: "dragTab"; id: string | null }
-  | { type: "peekOpen" }
+  | { type: "peekOpen"; space?: string }
   | { type: "mute"; id: string }
   | { type: "reader" }
   | { type: "makeDefault" }
@@ -162,6 +179,7 @@ export interface ActionResult {
   ok: boolean;
   message?: string;
   counts?: ArcStatus["counts"];
+  sites?: { domain: string; cookies: number }[];
 }
 
 export interface CairnBridge {

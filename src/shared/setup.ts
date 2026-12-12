@@ -8,6 +8,8 @@
  * edited file never leaves the browser in a state nobody tested.
  */
 
+import { ACCELERATOR, SHORTCUT_IDS } from "./shortcuts";
+
 export const SETUP_VERSION = 1;
 
 export type PresetId = "classic" | "minimal" | "student" | "developer" | "keyboard";
@@ -60,8 +62,11 @@ export interface Setup {
     /** Hex. Each space can override it with its own tint. */
     accent: string;
     radius: "square" | "soft" | "round";
-    density: "comfortable" | "compact";
+    /** "large" makes rows and text bigger: easier targets. */
+    density: "comfortable" | "compact" | "large";
     font: "system" | "rounded" | "mono";
+    /** "high": stronger text and lines, no tint mixed into the chrome. */
+    contrast: "normal" | "high";
   };
   search: {
     engine: "duckduckgo" | "startpage" | "brave" | "google" | "kagi" | "ecosia" | "custom";
@@ -69,15 +74,18 @@ export interface Setup {
     customUrl?: string;
   };
   sites: SiteRule[];
+  /** Shortcuts changed from the defaults, by name: { "linkHints": "CmdOrCtrl+Shift+J" }. "" turns one off. */
+  keys: Record<string, string>;
 }
 
 const BASE: Omit<Setup, "name" | "basedOn"> = {
   setup: SETUP_VERSION,
   layout: { sidebar: "left", compact: false, favorites: "grid", address: "sidebar", spaceSwitcher: "icons" },
   behavior: { archiveAfterHours: 12, newTab: "command-bar", restoreSession: true, searchSuggestions: false, blockAds: true, history: true, autoPip: true, checkUpdates: true },
-  theme: { mode: "system", accent: "#d4573b", radius: "soft", density: "comfortable", font: "system" },
+  theme: { mode: "system", accent: "#d4573b", radius: "soft", density: "comfortable", font: "system", contrast: "normal" },
   search: { engine: "duckduckgo" },
   sites: [],
+  keys: {},
 };
 
 function preset(id: PresetId, name: string, patch: DeepPartial<Setup>): Setup {
@@ -127,7 +135,8 @@ const ENUMS: Record<string, readonly unknown[]> = {
   "behavior.newTab": ["command-bar", "start-page"],
   "theme.mode": ["system", "light", "dark"],
   "theme.radius": ["square", "soft", "round"],
-  "theme.density": ["comfortable", "compact"],
+  "theme.density": ["comfortable", "compact", "large"],
+  "theme.contrast": ["normal", "high"],
   "theme.font": ["system", "rounded", "mono"],
   "search.engine": ["duckduckgo", "startpage", "brave", "google", "kagi", "ecosia", "custom"],
 };
@@ -202,6 +211,23 @@ export function readSetup(raw: unknown): { setup: Setup; problems: SetupProblem[
       if (sites.length > MAX_SITES) problems.push({ path: "sites", message: `Only the first ${MAX_SITES} site rules are used.` });
     }
   }
+  const keys = get(r, "keys");
+  if (keys !== undefined) {
+    if (!isObject(keys)) problems.push({ path: "keys", message: "Must be an object of shortcut names and keys." });
+    else {
+      out.keys = {};
+      const used = new Map<string, string>();
+      for (const [id, accel] of Object.entries(keys)) {
+        if (!SHORTCUT_IDS.includes(id)) problems.push({ path: `keys.${id}`, message: `No shortcut called "${id}".` });
+        else if (typeof accel !== "string" || (accel !== "" && !ACCELERATOR.test(accel))) problems.push({ path: `keys.${id}`, message: 'Must be a key like "CmdOrCtrl+Shift+J", or "" to turn it off.' });
+        else if (accel && used.has(accel)) problems.push({ path: `keys.${id}`, message: `"${accel}" is already ${used.get(accel)}.` });
+        else {
+          out.keys[id] = accel;
+          if (accel) used.set(accel, id);
+        }
+      }
+    }
+  }
   return { setup: out, problems };
 }
 
@@ -236,8 +262,8 @@ export function diffSetup(setup: Setup): SetupChange[] {
   const base = PRESETS[setup.basedOn];
   const changes: SetupChange[] = [];
   const walk = (a: unknown, b: unknown, path: string) => {
-    if (path === "sites") {
-      if (JSON.stringify(a) !== JSON.stringify(b)) changes.push({ path, from: (a as unknown[]).length, to: (b as unknown[]).length });
+    if (path === "sites" || path === "keys") {
+      if (JSON.stringify(a) !== JSON.stringify(b)) changes.push({ path, from: Object.keys(a as object).length, to: Object.keys(b as object).length });
       return;
     }
     if (isObject(a) && isObject(b)) {
@@ -259,6 +285,7 @@ export function serializeSetup(setup: Setup): string {
     theme: setup.theme,
     search: setup.search,
     sites: setup.sites,
+    keys: setup.keys,
   };
   return `${JSON.stringify(ordered, null, 2)}\n`;
 }

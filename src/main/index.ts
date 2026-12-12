@@ -58,6 +58,15 @@ app.on("second-instance", (_e, argv) => {
   for (const arg of argv.slice(1)) if (/^https?:\/\//i.test(arg)) cairn.openExternalUrl(arg);
 });
 
+// Accounts set to "sign out when Cairn quits" are cleared before the app exits.
+let forgotten = false;
+app.on("will-quit", (e) => {
+  if (forgotten || !cairn) return;
+  e.preventDefault();
+  forgotten = true;
+  void cairn.forgetAccounts().finally(() => app.quit());
+});
+
 // Pages never get <webview> or Node, whatever they ask for.
 app.on("web-contents-created", (_e, wc) => {
   wc.on("will-attach-webview", (ev) => ev.preventDefault());
@@ -73,10 +82,13 @@ void app.whenReady().then(() => {
   // Not awaited, so the window never waits on the network; [] means a failed fetch never throws.
   void components.whenReady([]).catch(() => undefined);
   const dir = app.getPath("userData");
+  let built = false;
   const instance: Cairn = new Cairn(
     { setup: join(dir, "setup.json"), library: join(dir, "library.json"), prefs: join(dir, "prefs.json") },
-    () => buildMenu(instance),
+    // The Setup can change while the window is still being made (iCloud sync): the menu follows once it exists.
+    () => built && buildMenu(instance),
   );
+  built = true;
   cairn = instance;
   buildMenu(instance);
   if (smoke === "ui") {

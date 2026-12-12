@@ -42,7 +42,9 @@ export function useThemeVars(state: AppState | null): void {
     root.style.setProperty("--accent", theme.accent);
     root.style.setProperty("--tint", space?.tint ?? theme.accent);
     root.style.setProperty("--r", { square: "4px", soft: "10px", round: "16px" }[theme.radius]);
-    root.style.setProperty("--row", theme.density === "compact" ? "28px" : "32px");
+    root.style.setProperty("--row", { compact: "28px", comfortable: "32px", large: "40px" }[theme.density]);
+    root.style.setProperty("--ui-size", theme.density === "large" ? "15px" : "13px");
+    root.dataset.contrast = theme.contrast;
     root.style.setProperty(
       "--ui-font",
       {

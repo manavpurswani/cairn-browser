@@ -2,10 +2,14 @@
 import { app, Menu } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
 import type { Cairn } from "./browser";
+import { keyFor } from "../shared/shortcuts";
+import type { ShortcutId } from "../shared/shortcuts";
 
 export function buildMenu(c: Cairn): void {
   const t = c.t.bind(c);
   const mac = process.platform === "darwin";
+  // The Setup's own keys where it has them; "" leaves the item without a shortcut.
+  const k = (id: ShortcutId) => keyFor(c.keys, id, mac) || undefined;
   const spaces: MenuItemConstructorOptions[] = Array.from({ length: 9 }, (_, i) => ({
     label: `${i + 1}`,
     accelerator: `CmdOrCtrl+${i + 1}`,
@@ -34,12 +38,12 @@ export function buildMenu(c: Cairn): void {
     {
       label: t("menu.file"),
       submenu: [
-        { label: t("menu.newTab"), accelerator: "CmdOrCtrl+T", click: () => c.newTab() },
-        { label: t("menu.newPrivate"), accelerator: "CmdOrCtrl+Shift+N", click: () => c.openPrivate() },
-        { label: t("menu.openLocation"), accelerator: "CmdOrCtrl+L", click: () => c.focusAddressOrCommand() },
-        { label: t("menu.reopen"), accelerator: "CmdOrCtrl+Shift+T", click: () => c.reopenClosed() },
+        { label: t("menu.newTab"), accelerator: k("newTab"), click: () => c.newTab() },
+        { label: t("menu.newPrivate"), accelerator: k("newPrivate"), click: () => c.openPrivate() },
+        { label: t("menu.openLocation"), accelerator: k("openLocation"), click: () => c.focusAddressOrCommand() },
+        { label: t("menu.reopen"), accelerator: k("reopen"), click: () => c.reopenClosed() },
         { type: "separator" },
-        { label: t("menu.closeTab"), accelerator: "CmdOrCtrl+W", click: () => c.closeActive() },
+        { label: t("menu.closeTab"), accelerator: k("closeTab"), click: () => c.closeActive() },
         ...(mac ? [] : ([{ type: "separator" }, { label: t("menu.settings"), accelerator: "Ctrl+,", click: () => c.openSettings() }, { role: "quit" }] as MenuItemConstructorOptions[])),
       ],
     },
@@ -55,38 +59,41 @@ export function buildMenu(c: Cairn): void {
         { role: "pasteAndMatchStyle" },
         { role: "selectAll" },
         { type: "separator" },
-        { label: t("menu.find"), accelerator: "CmdOrCtrl+F", click: () => c.openFind() },
-        { label: t("menu.copyUrl"), accelerator: "CmdOrCtrl+Shift+C", click: () => c.copyUrl() },
+        { label: t("menu.find"), accelerator: k("find"), click: () => c.openFind() },
+        { label: t("menu.copyUrl"), accelerator: k("copyUrl"), click: () => c.copyUrl() },
+        { label: t("menu.copyCitation"), accelerator: k("copyCitation"), click: () => void c.cite("apa") },
+        { label: t("menu.copyCitationMla"), click: () => void c.cite("mla") },
       ],
     },
     {
       label: t("menu.view"),
       submenu: [
-        { label: t("menu.toggleSidebar"), accelerator: "CmdOrCtrl+S", click: () => c.toggleCompact() },
+        { label: t("menu.toggleSidebar"), accelerator: k("toggleSidebar"), click: () => c.toggleCompact() },
         { label: t("menu.closeSplit"), click: () => c.closeSplit() },
-        { label: t("reader.toggle"), accelerator: "CmdOrCtrl+Alt+R", click: () => c.readerMode() },
+        { label: t("menu.linkHints"), accelerator: k("linkHints"), click: () => c.linkHints() },
+        { label: t("reader.toggle"), accelerator: k("reader"), click: () => c.readerMode() },
         { type: "separator" },
-        { label: t("nav.reload"), accelerator: "CmdOrCtrl+R", click: () => c.nav("reload") },
-        { label: t("nav.back"), accelerator: "CmdOrCtrl+[", click: () => c.nav("back") },
-        { label: t("nav.forward"), accelerator: "CmdOrCtrl+]", click: () => c.nav("forward") },
+        { label: t("nav.reload"), accelerator: k("reload"), click: () => c.nav("reload") },
+        { label: t("nav.back"), accelerator: k("back"), click: () => c.nav("back") },
+        { label: t("nav.forward"), accelerator: k("forward"), click: () => c.nav("forward") },
         { type: "separator" },
-        { label: t("menu.zoomIn"), accelerator: "CmdOrCtrl+=", click: () => c.zoom(1) },
-        { label: t("menu.zoomOut"), accelerator: "CmdOrCtrl+-", click: () => c.zoom(-1) },
-        { label: t("menu.zoomReset"), accelerator: "CmdOrCtrl+0", click: () => c.zoom(0) },
+        { label: t("menu.zoomIn"), accelerator: k("zoomIn"), click: () => c.zoom(1) },
+        { label: t("menu.zoomOut"), accelerator: k("zoomOut"), click: () => c.zoom(-1) },
+        { label: t("menu.zoomReset"), accelerator: k("zoomReset"), click: () => c.zoom(0) },
         { type: "separator" },
-        { label: t("menu.devtools"), accelerator: mac ? "Cmd+Alt+I" : "Ctrl+Shift+I", click: () => c.devtools() },
+        { label: t("menu.devtools"), accelerator: k("devtools"), click: () => c.devtools() },
         { role: "togglefullscreen" },
       ],
     },
     {
       label: t("menu.tab"),
       submenu: [
-        { label: t("menu.pin"), accelerator: "CmdOrCtrl+D", click: () => c.togglePin() },
-        { label: t("menu.nextTab"), accelerator: mac ? "Cmd+Alt+Down" : "Ctrl+Tab", click: () => c.cycleTab(1) },
-        { label: t("menu.prevTab"), accelerator: mac ? "Cmd+Alt+Up" : "Ctrl+Shift+Tab", click: () => c.cycleTab(-1) },
+        { label: t("menu.pin"), accelerator: k("pin"), click: () => c.togglePin() },
+        { label: t("menu.nextTab"), accelerator: k("nextTab"), click: () => c.cycleTab(1) },
+        { label: t("menu.prevTab"), accelerator: k("prevTab"), click: () => c.cycleTab(-1) },
         { type: "separator" },
-        { label: "→", accelerator: "Ctrl+Right", visible: false, click: () => c.cycleSpace(1) },
-        { label: "←", accelerator: "Ctrl+Left", visible: false, click: () => c.cycleSpace(-1) },
+        { label: "→", accelerator: k("nextSpace"), visible: false, click: () => c.cycleSpace(1) },
+        { label: "←", accelerator: k("prevSpace"), visible: false, click: () => c.cycleSpace(-1) },
         ...spaces,
       ],
     },

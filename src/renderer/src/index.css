@@ -42,6 +42,20 @@
   color-scheme: dark;
 }
 
+/*
+ * High contrast: full-strength text, visible lines, and no tint mixed into the chrome, so
+ * nothing relies on a faint shade to be seen.
+ */
+:root[data-contrast="high"] {
+  --chrome: var(--stone);
+  --chrome-deep: color-mix(in oklab, var(--ink) 10%, var(--stone));
+  --ink-2: var(--ink);
+  --ink-3: color-mix(in oklab, var(--ink) 82%, var(--stone));
+  --line: color-mix(in oklab, var(--ink) 45%, transparent);
+  --hover: color-mix(in oklab, var(--ink) 12%, transparent);
+  --active: color-mix(in oklab, var(--ink) 18%, var(--stone-2));
+}
+
 @theme inline {
   --color-chrome: var(--chrome);
   --color-chrome-deep: var(--chrome-deep);
@@ -71,7 +85,7 @@ body,
 
 body {
   font-family: var(--ui-font);
-  font-size: 13px;
+  font-size: var(--ui-size, 13px);
   color: var(--ink);
   background: var(--chrome);
   -webkit-font-smoothing: antialiased;
