@@ -29,7 +29,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: swift test
         working-directory: ios/CairnKit
-      - run: xcodebuild -project Cairn.xcodeproj -scheme Cairn -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - run: xcodebuild -project Cairn.xcodeproj -scheme Cairn -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO SWIFT_EMIT_LOC_STRINGS=YES build
+        working-directory: ios
+      - name: Every string has Spanish
+        run: python3 check-strings.py "$RUNNER_TEMP/dd"
         working-directory: ios
       - name: UI tests in a simulator
         working-directory: ios

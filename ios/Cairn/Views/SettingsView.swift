@@ -68,6 +68,18 @@ struct SettingsView: View {
                     Text("Set in your Setup on the Mac. Uses EasyList and EasyPrivacy from easylist.to, fetched about once a week. Blocking sends nothing anywhere.")
                 }
 
+                Section {
+                    LabeledContent("History", value: store.setup.history ? store.history.visits.count == 1 ? String(localized: "1 page") : String(localized: "\(store.history.visits.count) pages") : String(localized: "Off"))
+                    LabeledContent("Search suggestions", value: store.setup.searchSuggestions ? String(localized: "On") : String(localized: "Off"))
+                    LabeledContent("Archive unused tabs", value: archiveLabel)
+                    Button("Clear history", role: .destructive) { store.history.clear() }
+                        .disabled(store.history.visits.isEmpty)
+                } header: {
+                    Text("History")
+                } footer: {
+                    Text("Kept only on this phone, for the address bar's suggestions. Set in your Setup on the Mac; private tabs never add to it.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     Link("cairnbrowser.com", destination: URL(string: "https://cairnbrowser.com")!)
@@ -94,6 +106,14 @@ struct SettingsView: View {
             } message: {
                 Text("Cookies and site data for this login are removed from the phone. Your Mac isn't affected.")
             }
+        }
+    }
+
+    private var archiveLabel: String {
+        switch store.setup.archiveAfterHours {
+        case 0: String(localized: "Never")
+        case 168: String(localized: "After a week")
+        case let h: String(localized: "After \(h) hours")
         }
     }
 

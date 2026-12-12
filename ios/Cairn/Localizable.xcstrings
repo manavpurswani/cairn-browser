@@ -31,6 +31,16 @@
         }
       }
     },
+    "%lld pages": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld páginas"
+          }
+        }
+      }
+    },
     "%lld tabs": {
       "localizations": {
         "es": {
@@ -57,6 +67,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 pestaña archivada"
+          }
+        }
+      }
+    },
+    "1 page": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 página"
           }
         }
       }
@@ -110,6 +130,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dirección: %@. Editar"
+          }
+        }
+      }
+    },
+    "After %lld hours": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de %lld horas"
+          }
+        }
+      }
+    },
+    "After a week": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después de una semana"
+          }
+        }
+      }
+    },
+    "Archive unused tabs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivar pestañas sin usar"
           }
         }
       }
@@ -230,6 +280,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Borrar"
+          }
+        }
+      }
+    },
+    "Clear history": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar historial"
           }
         }
       }
@@ -464,6 +524,26 @@
         }
       }
     },
+    "History": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historial"
+          }
+        }
+      }
+    },
+    "Kept only on this phone, for the address bar's suggestions. Set in your Setup on the Mac; private tabs never add to it.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se guarda solo en este teléfono, para las sugerencias de la barra de direcciones. Se configura en tu Setup del Mac; las pestañas privadas nunca se añaden."
+          }
+        }
+      }
+    },
     "Last read": {
       "localizations": {
         "es": {
@@ -533,6 +613,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cita MLA copiada"
+          }
+        }
+      }
+    },
+    "Never": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nunca"
           }
         }
       }
@@ -626,6 +716,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Desactivado"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activado"
           }
         }
       }
@@ -926,6 +1026,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Busca en %@ o ve a un sitio"
+          }
+        }
+      }
+    },
+    "Search suggestions": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerencias de búsqueda"
           }
         }
       }
