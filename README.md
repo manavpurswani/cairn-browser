@@ -1,10 +1,10 @@
 # Cairn Browser
 
-Cairn Browser (Cairn for short) is a free, open-source web browser for Mac and Linux, with spaces, split view and ad blocking built in. Its whole shape lives in one readable file on your computer.
+Cairn Browser (Cairn for short) is a free, open-source web browser for Mac, Windows and Linux, with spaces, split view and ad blocking built in. Its whole shape lives in one readable file on your computer.
 
 Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folders, and today's tabs that tidy themselves into an archive. All of it is described by a **Setup**: one JSON file you can read, edit, diff, share, fork, or keep in a synced folder. There's no account and no sync server, and Cairn sends nothing about you.
 
-> **Status: 0.1, an early preview.** macOS (Apple silicon and Intel) first, with Linux builds (AppImage and .deb). It isn't signed yet, so macOS will warn you the first time you open it (see [Install](#install)).
+> **Status: 0.1, an early preview.** macOS (Apple silicon and Intel) first, with Windows (64-bit) and Linux builds (AppImage and .deb). It isn't signed yet, so macOS and Windows will warn you the first time you open it (see [Install](#install)).
 
 ## What's in it
 
@@ -100,6 +100,8 @@ Every shortcut in the menus can be changed in Settings, under Shortcuts.
 
 **macOS:** download `Cairn-mac-arm64.dmg` (Apple silicon, M1 or later) or `Cairn-mac-x64.dmg` (Intel) from Releases and drag Cairn to Applications. Because 0.1 isn't signed yet, the first time you open it, go to System Settings, Privacy & Security, and choose "Open Anyway".
 
+**Windows:** download `Cairn-win-x64.exe` from Releases and run it (64-bit Windows 10 and 11). The installer isn't code-signed yet, so Windows says it protected your PC: click **More info**, then **Run anyway**. To make Cairn your default browser, use the button in Settings; Windows opens its Default apps page with Cairn listed. Sync through iCloud Drive is Mac-only for now.
+
 **Linux:** download the `.deb` from Releases for Ubuntu and Debian, or the `.AppImage` for other distributions. On Ubuntu 24.04 and later the AppImage won't start, because Ubuntu restricts the user namespaces Chromium's sandbox needs; use the `.deb` there. Don't run Cairn with `--no-sandbox`: it turns off the sandbox that keeps websites away from your computer.
 
 **From source (any platform):**
@@ -127,8 +129,7 @@ Web pages run sandboxed, context-isolated, in their own session, with no access 
 
 - **Passwords.** Use a password manager for now; browser extensions for them are being tested.
 - **Passkeys**, until Cairn is signed. When Google asks for a passkey, choose "Try another way".
-- **Signed releases.** Until Cairn is signed with an Apple Developer ID, macOS asks for your keychain password after each update; type it and choose Always Allow.
-- **Windows.**
+- **Signed releases.** Until Cairn is signed with an Apple Developer ID, macOS asks for your keychain password after each update; type it and choose Always Allow. The Windows installer isn't signed either.
 
 ## License
 

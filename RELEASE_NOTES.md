@@ -9,6 +9,8 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 3. Go to **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to Cairn. You only do this once.
 4. macOS then asks for your keychain password so Cairn can read the key that encrypts your cookies. Type your Mac login password and choose **Always Allow**. Until Cairn is signed, this happens again after each update.
 
+**Windows:** run `Cairn-win-x64.exe` (64-bit Windows 10 and 11). The installer isn't code-signed yet, so Windows says it protected your PC: click **More info**, then **Run anyway**. Sync through iCloud Drive is Mac-only for now.
+
 **Linux:** use the `.deb` on Ubuntu and Debian. The `.AppImage` is for other distributions; on Ubuntu 24.04 and later it won't start, because Ubuntu restricts the sandbox it needs. Don't run it with `--no-sandbox`, which turns off the sandbox that keeps websites away from your computer.
 
 `SHA256SUMS.txt` lists the checksums of the files.
@@ -36,6 +38,6 @@ Arc stops working on December 22, 2026. Before then, also export your Arc passwo
 
 ### Not in this preview
 
-Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and Windows. No account or telemetry: Cairn sends nothing about you.
+Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and code signing on Windows. No account or telemetry: Cairn sends nothing about you.
 
 Found a problem? Open an issue on this repository.

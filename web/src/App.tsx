@@ -50,7 +50,7 @@ async function macChip(): Promise<"arm" | "intel" | "unknown"> {
 
 /** The right download for this computer, from the latest GitHub release. */
 function useDownload(): Dl {
-  const [dl, setDl] = useState<Dl>({ label: "Download", href: `${GITHUB}/releases`, note: "Free and open source, for Mac and Linux.", others: [] });
+  const [dl, setDl] = useState<Dl>({ label: "Download", href: `${GITHUB}/releases`, note: "Free and open source, for Mac, Windows and Linux.", others: [] });
   useEffect(() => {
     const os = platform();
     Promise.all([
@@ -64,18 +64,20 @@ function useDownload(): Dl {
           return;
         }
         const find = (re: RegExp) => rel.assets.find((a) => re.test(a.name))?.browser_download_url;
-        const arm = find(/arm64\.dmg$/i) ?? find(/\.dmg$/i), intel = find(/x64\.dmg$/i), deb = find(/\.deb$/i), appimage = find(/\.AppImage$/i);
+        const arm = find(/arm64\.dmg$/i) ?? find(/\.dmg$/i), intel = find(/x64\.dmg$/i), deb = find(/\.deb$/i), appimage = find(/\.AppImage$/i), win = find(/win-x64\.exe$/i);
         const mac = chip === "intel" && intel ? intel : arm;
         const v = rel.tag_name.replace(/^v/, "");
         const all = [
           { label: "Mac with Apple silicon (.dmg)", href: arm },
           { label: "Mac with Intel (.dmg)", href: intel },
+          { label: "Windows (.exe)", href: win },
           { label: "Linux (.deb)", href: deb },
           { label: "Linux (AppImage)", href: appimage },
         ].filter((x): x is { label: string; href: string } => Boolean(x.href));
         if (os === "mac" && mac) setDl({ label: "Download for Mac", href: mac, note: mac === intel ? `Version ${v}, for Macs with an Intel processor.` : `Version ${v}, for Macs with Apple silicon (M1 or later).`, others: all.filter((x) => x.href !== mac) });
+        else if (os === "windows" && win) setDl({ label: "Download for Windows", href: win, note: `Version ${v}, for 64-bit Windows 10 and 11.`, others: all.filter((x) => x.href !== win) });
         else if (os === "linux" && deb) setDl({ label: "Download for Linux", href: deb, note: `Version ${v}, for 64-bit Linux.`, others: all.filter((x) => x.href !== deb) });
-        else setDl({ label: "All downloads", href: rel.html_url, note: os === "windows" ? `Version ${v} is for Mac and Linux. Windows comes later.` : `Version ${v}, for Mac and Linux computers.`, others: all });
+        else setDl({ label: "All downloads", href: rel.html_url, note: `Version ${v}, for Mac, Windows and Linux.`, others: all });
       });
   }, []);
   return dl;
@@ -234,6 +236,7 @@ export function App() {
                   <span>{s}</span>
                 </li>
               ))}
+              <li className="px-1 text-[14px] text-ink-2">On Windows, the installer isn't signed yet either: when Windows says it protected your PC, click More info, then Run anyway.</li>
               <li className="px-1 text-[14px] text-ink-2">On Linux, use the .deb on Ubuntu and Debian, and the AppImage elsewhere.</li>
             </ol>
           </div>
