@@ -1,8 +1,14 @@
 name: release
-# Manual run: builds macOS and Linux and keeps them as workflow artifacts (test builds).
-# Tag push (v*): builds both and attaches them to a DRAFT GitHub release, published by hand.
+# Manual run: builds macOS, Linux and Windows (or one, with "only") and keeps them as workflow
+# artifacts (test builds). Tag push (v*): builds all three and attaches them to a DRAFT GitHub
+# release, published by hand.
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Build only one platform (mac, linux or windows); empty builds all'
+        required: false
+        default: ''
   push:
     tags: ['v*']
 # Read-only by default; only the job that creates the draft release may write.
@@ -10,6 +16,7 @@ permissions:
   contents: read
 jobs:
   mac:
+    if: inputs.only == '' || inputs.only == 'mac' || github.ref_type == 'tag'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -101,6 +108,7 @@ jobs:
           retention-days: 14
 
   linux:
+    if: inputs.only == '' || inputs.only == 'linux' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -127,9 +135,62 @@ jobs:
             dist/*.deb
           retention-days: 14
 
+  windows:
+    if: inputs.only == '' || inputs.only == 'windows' || github.ref_type == 'tag'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Widevine VMP signing account (skipped until the EVS secrets are set)
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+        run: |
+          if [ -z "$EVS_ACCOUNT_NAME" ]; then echo "No EVS account set: building without a VMP signature."; exit 0; fi
+          python -m venv "$RUNNER_TEMP/evs"
+          "$RUNNER_TEMP/evs/Scripts/pip" install --quiet castlabs-evs==1.3.4
+          EVS_NO_ASK=1 "$RUNNER_TEMP/evs/Scripts/python" -m castlabs_evs.account reauth
+          echo "CAIRN_EVS_PYTHON=$RUNNER_TEMP/evs/Scripts/python.exe" >> "$GITHUB_ENV"
+      - name: Build the installer (not code-signed yet)
+        run: npm run dist:win -- --publish never
+      - name: Verify the build
+        run: |
+          ls -la dist
+          test -s dist/Cairn-win-x64.exe
+          test -s dist/win-unpacked/resources/licenses/THIRD_PARTY_NOTICES.txt
+          test -s dist/win-unpacked/resources/licenses/LICENSES.chromium.html
+          npx -y @electron/fuses@1.8.0 read --app dist/win-unpacked/Cairn.exe | tee fuses.txt
+          grep -q "RunAsNode is Disabled" fuses.txt
+          grep -q "EnableCookieEncryption is Enabled" fuses.txt
+          grep -q "EnableNodeCliInspectArguments is Disabled" fuses.txt
+          grep -q "EnableEmbeddedAsarIntegrityValidation is Enabled" fuses.txt
+          grep -q "OnlyLoadAppFromAsar is Enabled" fuses.txt
+      - name: Smoke test (the packaged app starts and its UI loads)
+        run: |
+          CAIRN_SMOKE_TEST=ui ./dist/win-unpacked/Cairn.exe > smoke.txt 2>&1 &
+          pid=$!
+          for i in $(seq 90); do sleep 1; grep -q CAIRN_READY smoke.txt && break; kill -0 $pid 2>/dev/null || break; done
+          echo "after ${i}s"
+          taskkill //F //IM Cairn.exe > /dev/null 2>&1 || true
+          cat smoke.txt
+          grep -q "CAIRN_READY cairn://app/index.html" smoke.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cairn-windows
+          path: dist/*.exe
+          retention-days: 14
+
   release:
     if: github.ref_type == 'tag'
-    needs: [mac, linux]
+    needs: [mac, linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

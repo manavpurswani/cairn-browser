@@ -114,7 +114,9 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "include": "resources/installer.nsh",
+      "shortcutName": "Cairn"
     },
     "afterPack": "scripts/adhoc-sign.cjs",
     "artifactName": "Cairn-${os}-${arch}.${ext}"

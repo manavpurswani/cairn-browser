@@ -2036,7 +2036,13 @@ export class Cairn {
         break;
       }
       case "makeDefault": {
+        // Windows only lets the person choose, in Settings; the installer registered Cairn there.
+        if (process.platform === "win32") {
+          const ok = await shell.openExternal("ms-settings:defaultapps?registeredAppUser=Cairn").then(() => true, () => false);
+          return { ok, message: ok ? this.t("default.askedWin") : this.t("default.failedWin") };
+        }
         const ok = app.setAsDefaultProtocolClient("https") && app.setAsDefaultProtocolClient("http");
+        if (process.platform === "linux") return { ok, message: ok ? this.t("default.doneLinux") : this.t("default.failedLinux") };
         return { ok, message: ok ? this.t("default.asked") : this.t("default.failed") };
       }
       case "privateSpace":
