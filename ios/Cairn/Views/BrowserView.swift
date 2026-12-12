@@ -313,11 +313,17 @@ private struct PopupView: View {
     let popup: TabSession
     let done: () -> Void
 
+    /// A pop-up has no address bar: its title says whose site it is, and when it isn't secure.
+    private var site: String {
+        guard let url = popup.url, let host = url.host() else { return "" }
+        return url.scheme == "https" ? host : String(localized: "Not secure: \(host)")
+    }
+
     var body: some View {
         NavigationStack {
             WebViewHost(webView: popup.webView)
                 .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(popup.url?.host() ?? "")
+                .navigationTitle(site)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
         }

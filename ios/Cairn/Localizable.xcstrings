@@ -707,6 +707,16 @@
         }
       }
     },
+    "Not secure: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No seguro: %@"
+          }
+        }
+      }
+    },
     "Not signed in on this phone yet": {
       "localizations": {
         "es": {

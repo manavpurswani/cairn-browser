@@ -34,6 +34,7 @@ import { browserUserAgent } from "./user-agent";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
 import { citeApa, citeMla } from "../shared/cite";
 import { jsonViewer, LINK_HINTS, PAGE_META, WORLD } from "./page-scripts";
+import { popupTitle } from "../shared/safety";
 import { devPorts } from "./ports";
 import { icloudAvailable, syncPaths } from "./sync";
 import { builtInClient, DriveError, DriveFiles, md5, revoke, signIn } from "./drive";
@@ -1114,6 +1115,17 @@ export class Cairn {
     });
     // Popups (sign-in windows) follow the same rules as tabs: app links ask first, new windows become tabs.
     wc.on("did-create-window", (popup) => {
+      // A pop-up has no address bar, so its title bar says whose site it is, never what the page
+      // calls itself: a fake "Sign in with Google" window can't pass for the real one.
+      const showSite = () => {
+        if (!popup.isDestroyed()) popup.setTitle(popupTitle(popup.webContents.getURL(), this.t("popup.notSecure")) || " ");
+      };
+      popup.on("page-title-updated", (e) => {
+        e.preventDefault();
+        showSite();
+      });
+      popup.webContents.on("did-navigate", showSite);
+      showSite();
       popup.webContents.on("will-navigate", (e) => this.guardScheme(e, e.url));
       popup.webContents.setWindowOpenHandler((d) => {
         if (/^https?:/i.test(d.url)) this.openUrl(d.url, "new");
