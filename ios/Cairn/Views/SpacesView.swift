@@ -120,12 +120,48 @@ struct SpaceHome: View {
                         }
                     }
                 }
+
+                let privateTabs = store.privateTabs(in: space.id)
+                if !privateTabs.isEmpty {
+                    SpaceSection(title: "Private", action: ("Close all", { store.closeAllPrivate() })) {
+                        Card {
+                            ForEach(privateTabs) { tab in
+                                Row(title: tab.title.isEmpty ? (URL(string: tab.url)?.host() ?? tab.url) : tab.title, subtitle: URL(string: tab.url)?.host(), favicon: nil, tint: Palette.privateTint, depth: 0) {
+                                    store.open(tab, isPrivate: true)
+                                } trailing: {
+                                    Button { store.close(tab, in: space.id) } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.footnote.weight(.semibold))
+                                            .frame(width: 44, height: 44)
+                                            .foregroundStyle(Palette.secondaryInk())
+                                    }
+                                    .accessibilityLabel("Close private tab \(tab.title)")
+                                }
+                            }
+                        }
+                        Text("Private tabs keep no history or cookies, and close when Cairn quits.")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.secondaryInk())
+                            .padding(.horizontal, 4)
+                    }
+                }
+
+                if !store.archive.isEmpty {
+                    Button { showArchive = true } label: {
+                        Label(store.archive.count == 1 ? "1 archived tab" : "\(store.archive.count) archived tabs", systemImage: "archivebox")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.ink)
+                            .frame(minHeight: 44)
+                            .padding(.horizontal, 4)
+                    }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        .sheet(isPresented: $showArchive) { ArchiveView() }
         .refreshable { await store.refresh() }
         // Checked again whenever a page closes, since that's where signing in happens.
         .task(id: "\(account.id)|\(store.openTab == nil)") {
@@ -134,6 +170,45 @@ struct SpaceHome: View {
     }
 
     @State private var signedIn: Bool?
+    @State private var showArchive = false
+}
+
+/// Phone tabs that went unused for longer than the Setup's archiveAfterHours.
+private struct ArchiveView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(store.archive) { item in
+                    Button {
+                        dismiss()
+                        store.reopen(item)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title.isEmpty ? item.url : item.title).foregroundStyle(Color.ink).lineLimit(1)
+                            Text("\(URL(string: item.url)?.host() ?? "") · \(item.spaceName) · \(item.archivedAt.formatted(.relative(presentation: .named)))")
+                                .font(.caption)
+                                .foregroundStyle(Palette.secondaryInk())
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Archived tabs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .destructiveAction) {
+                    Button("Clear", role: .destructive) { store.clearArchive(); dismiss() }
+                }
+            }
+            .overlay {
+                if store.archive.isEmpty { Text("Nothing archived").foregroundStyle(Palette.secondaryInk()) }
+            }
+        }
+    }
 }
 
 /// Google's sign-in page with the Mac's account filled in.
@@ -162,7 +237,7 @@ private struct SignInCard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.ground(tint)))
+        .background(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous).fill(Palette.ground(tint)))
     }
 }
 
@@ -212,8 +287,8 @@ private struct Card<Content: View>: View {
         // Every row draws a divider under itself; pulling the card up by one point hides the last one.
         VStack(spacing: 0) { content }
             .padding(.bottom, -1)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.surface))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous).fill(Color.surface))
+            .clipShape(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous))
     }
 }
 
@@ -225,7 +300,7 @@ private struct Empty: View {
             .foregroundStyle(Palette.secondaryInk())
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.line(), style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+            .background(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous).strokeBorder(Palette.line(), style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -337,7 +412,7 @@ private struct Favorites: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 72)
                     .padding(.horizontal, 4)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.surface))
+                    .background(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous).fill(Color.surface))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.label)
@@ -379,11 +454,20 @@ struct Favicon: View {
 private struct BottomBar: View {
     @Environment(AppStore.self) private var store
     @State private var text = ""
+    @State private var isPrivate = false
     @FocusState private var typing: Bool
 
     var body: some View {
-        let tint = store.tint(of: store.currentSpace)
+        let tint = isPrivate ? Palette.privateTint : store.tint(of: store.currentSpace)
         VStack(spacing: 10) {
+            if typing && !text.jsTrimmed.isEmpty {
+                AddressSuggestions(text: text, tint: tint) { address in
+                    store.addTab(address, in: store.spaceID, routed: true, isPrivate: isPrivate)
+                    done()
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous))
+                .padding(.horizontal, 12)
+            }
             if store.library.spaces.count > 1 && !typing {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
@@ -393,7 +477,7 @@ private struct BottomBar: View {
                                 SpaceBadge(space: space, tint: store.tint(of: space), size: 34)
                                     .opacity(on ? 1 : 0.55)
                                     .overlay {
-                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        RoundedRectangle(cornerRadius: Palette.corner(11), style: .continuous)
                                             .strokeBorder(on ? Palette.tintInk(store.tint(of: space)) : .clear, lineWidth: 1.5)
                                     }
                                     .frame(width: 44, height: 44)
@@ -410,33 +494,67 @@ private struct BottomBar: View {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Palette.secondaryInk())
                     .accessibilityHidden(true)
-                TextField("Search \(store.setup.search.engine.label) or type an address", text: $text)
+                TextField(isPrivate ? "Private: search or type an address" : "Search \(store.setup.search.engine.label) or type an address", text: $text)
                     .focused($typing)
                     .keyboardType(.webSearch)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.go)
                     .onSubmit {
-                        store.go(text)
-                        text = ""
+                        store.go(text, isPrivate: isPrivate)
+                        done()
                     }
                 if typing {
-                    Button("Cancel") {
-                        text = ""
-                        typing = false
+                    Button { isPrivate.toggle() } label: {
+                        Image(systemName: "eyeglasses")
+                            .font(.body.weight(isPrivate ? .bold : .regular))
+                            .foregroundStyle(isPrivate ? Palette.tintInk(tint) : Palette.secondaryInk())
+                            .frame(width: 40, height: 44)
                     }
-                    .font(.body)
-                    .foregroundStyle(Color.ink)
+                    .accessibilityLabel("Private tab")
+                    .accessibilityAddTraits(isPrivate ? .isSelected : [])
+                    Button("Cancel") { done() }
+                        .font(.body)
+                        .foregroundStyle(Color.ink)
+                        .keyboardShortcut(.cancelAction)
                 }
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.surface))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(typing ? Color(tint) : Palette.line(), lineWidth: typing ? 1.5 : 1))
+            .background(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous).fill(Color.surface))
+            .overlay(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous).strokeBorder(typing ? Color(tint) : Palette.line(), lineWidth: typing ? 1.5 : 1))
             .padding(.horizontal, 12)
         }
         .padding(.top, 10)
         .padding(.bottom, 6)
+        .onChange(of: store.focusAddress, initial: true) { _, on in
+            if on { typing = true; store.focusAddress = false }
+        }
+        .background {
+            // Hardware keyboard: ⌘T or ⌘L to type, Ctrl+arrows between spaces, as on the Mac.
+            Group {
+                Button("New Tab") { typing = true }.keyboardShortcut("t")
+                Button("Edit Address") { typing = true }.keyboardShortcut("l")
+                Button("New Private Tab") { isPrivate = true; typing = true }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Next Space") { step(1) }.keyboardShortcut(.rightArrow, modifiers: .control)
+                Button("Previous Space") { step(-1) }.keyboardShortcut(.leftArrow, modifiers: .control)
+            }
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func done() {
+        text = ""
+        isPrivate = false
+        typing = false
+    }
+
+    private func step(_ by: Int) {
+        let ids = store.library.spaces.map(\.id)
+        guard let i = ids.firstIndex(of: store.spaceID) else { return }
+        store.spaceID = ids[(i + by + ids.count) % ids.count]
     }
 }
 

@@ -1,3 +1,4 @@
+import Network
 import XCTest
 
 /// Drives the real app in a simulator: taps, typing, swipes. Uses the same fixtures as the
@@ -8,7 +9,7 @@ final class CairnUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-CairnReset", "YES"]
+        app.launchArguments = ["-CairnReset", "YES", "-CairnNoSchedule", "YES"]
     }
 
     /// A folder with the Mac's two files, as iCloud Drive/Cairn would have them.
@@ -91,4 +92,112 @@ final class CairnUITests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Personal"].waitForExistence(timeout: 3))
     }
+
+    /* ---------- Pages: served from this test process, so nothing depends on the internet ---------- */
+
+    func launchWithPage(_ path: String) throws -> PageServer {
+        let server = try PageServer()
+        app.launchArguments += ["-CairnDemoOpen", "http://127.0.0.1:\(server.port)\(path)"]
+        try launchWithMac()
+        XCTAssertTrue(app.buttons["Address: 127.0.0.1. Edit"].waitForExistence(timeout: 15))
+        return server
+    }
+
+    func testReaderShowsTheArticle() throws {
+        let server = try launchWithPage("/article")
+        app.buttons["Page actions"].tap()
+        app.buttons["Reader"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["How cairns are built"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.webViews.staticTexts["Home · About · Contact"].exists, "only the article, not the site's menu")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Page actions"].waitForExistence(timeout: 5))
+        _ = server
+    }
+
+    func testCitationIsCopied() throws {
+        let server = try launchWithPage("/article")
+        app.buttons["Page actions"].tap()
+        app.buttons["Copy Citation"].tap()
+        app.buttons["APA"].tap()
+        XCTAssertTrue(app.staticTexts["APA citation copied"].waitForExistence(timeout: 5))
+        _ = server
+    }
+
+    func testFindAndTextSize() throws {
+        let server = try launchWithPage("/article")
+        app.buttons["Page actions"].tap()
+        app.buttons["Bigger Text"].tap()
+        app.buttons["Page actions"].tap()
+        XCTAssertTrue(app.buttons["110%"].waitForExistence(timeout: 3), "one step up from 100%")
+        app.buttons["Find on Page"].tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5) || app.textFields.firstMatch.waitForExistence(timeout: 1))
+        _ = server
+    }
+
+    func testPrivateTabsKeepToThemselves() throws {
+        let server = try PageServer()
+        try launchWithMac()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        app.buttons["Private tab"].tap()
+        field.typeText("http://127.0.0.1:\(server.port)/article\n")
+        let back = app.buttons["Back to Personal. This is a private tab"]
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        back.tap()
+        XCTAssertTrue(app.staticTexts["Private tabs keep no history or cookies, and close when Cairn quits."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Pages you open from the address bar stay here, on this phone only."].exists, "not saved with the phone's tabs")
+        app.buttons.matching(identifier: "Close all").firstMatch.tap()
+        XCTAssertFalse(app.staticTexts["Private tabs keep no history or cookies, and close when Cairn quits."].waitForExistence(timeout: 2))
+    }
+
+    func testVisitedPagesAreSuggested() throws {
+        let server = try launchWithPage("/article")
+        app.buttons["Back to Personal"].tap()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("cairns")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'How cairns are built'")).firstMatch.waitForExistence(timeout: 5))
+        _ = server
+    }
+}
+
+/// A tiny web server on 127.0.0.1 for the simulator to load test pages from.
+final class PageServer {
+    let listener: NWListener
+    let port: UInt16
+
+    static let article = """
+    <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+    <title>How cairns are built</title><meta name="author" content="Jane Q. Doe">
+    <meta property="article:published_time" content="2024-03-05T10:00:00Z"><meta property="og:site_name" content="Trail Notes"></head>
+    <body><nav>Home · About · Contact</nav><article><h1>How cairns are built</h1>
+    <p>A cairn is a pile of stones raised by people, usually to mark a path across ground where a path is hard to see. Walkers add a stone as they pass, and over years a small heap becomes a landmark that can be seen from far off in fog or snow.</p>
+    <p>Building one well takes patience. The widest, flattest stones go at the bottom, and each layer is set so its weight presses down through the stones below rather than pushing them outward. A good cairn leans slightly inward, like a short tower, and sheds rain instead of holding it.</p>
+    <p>Many hill walkers now ask people not to build new cairns, because extra piles confuse the real route and moving stones disturbs the plants and insects that live beneath them. Adding a stone to an existing marker is a different matter.</p>
+    <p>When you come to a cairn in bad weather, look for the next one before leaving it. The line between them is the path, even when the ground itself shows nothing.</p>
+    </article></body></html>
+    """
+
+    init() throws {
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: params)
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+        listener.newConnectionHandler = { conn in
+            conn.start(queue: .global())
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { _, _, _, _ in
+                let body = Data(PageServer.article.utf8)
+                let head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+                conn.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in conn.cancel() })
+            }
+        }
+        listener.start(queue: .global())
+        _ = ready.wait(timeout: .now() + 5)
+        port = listener.port?.rawValue ?? 0
+    }
+
+    deinit { listener.cancel() }
 }

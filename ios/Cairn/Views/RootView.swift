@@ -20,6 +20,25 @@ struct RootView: View {
             }
         }
         .animation(Motion.quick(reduceMotion), value: store.openTab)
+        .overlay(alignment: .bottom) {
+            if let toast = store.toast {
+                Text(toast)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.stone)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Color.ink))
+                    .padding(.bottom, 120)
+                    .transition(.opacity)
+                    .accessibilityAddTraits(.isStaticText)
+                    .onAppear { UIAccessibility.post(notification: .announcement, argument: toast) }
+            }
+        }
+        .animation(Motion.quick(reduceMotion), value: store.toast)
+        // The Setup's theme: its font, a larger layout, its corners and contrast.
+        .fontDesign(store.setup.font.design)
+        .dynamicTypeSize(store.setup.density == .large ? DynamicTypeSize.xLarge ... .accessibility5 : DynamicTypeSize.xSmall ... .accessibility5)
+        .id("\(store.setup.contrast)|\(store.setup.radius)")
     }
 }
 
@@ -41,7 +60,7 @@ struct WelcomeView: View {
             Image("Mark")
                 .resizable()
                 .frame(width: 64, height: 64)
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Palette.corner(15), style: .continuous))
                 .accessibilityHidden(true)
                 .padding(.bottom, 28)
             Text("Your Mac's spaces, on your phone")
@@ -119,7 +138,7 @@ struct PrimaryButton: ButtonStyle {
             .foregroundStyle(.white)
             .padding(.horizontal, 22)
             .frame(minHeight: 52)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(tint)))
+            .background(RoundedRectangle(cornerRadius: Palette.corner(14), style: .continuous).fill(Color(tint)))
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }

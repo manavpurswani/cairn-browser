@@ -45,7 +45,7 @@ public enum JSON: Equatable, Sendable {
     public var bool: Bool? { if case let .bool(b) = self { return b }; return nil }
 }
 
-extension String {
+public extension String {
     /// JavaScript's `slice(0, n)`: cut by UTF-16 units, so names match the Mac's to the letter.
     func jsPrefix(_ n: Int) -> String {
         let units = Array(utf16.prefix(n))

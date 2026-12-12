@@ -1,3 +1,4 @@
+import CairnKit
 import SwiftUI
 import UIKit
 
@@ -7,6 +8,16 @@ enum Palette {
     static let stone = dynamic(light: 0xEFEDEA, dark: 0x181716)
     static let surface = dynamic(light: 0xFBFAF8, dark: 0x22201E)
     static let ink = dynamic(light: 0x1D1B19, dark: 0xEDEBE8)
+
+    /// From the Setup's theme: high contrast darkens secondary text and lines; the radius
+    /// scale squares or rounds every corner. Set by the store; views redraw when they change.
+    nonisolated(unsafe) static var highContrast = false
+    nonisolated(unsafe) static var radiusScale: CGFloat = 1
+
+    static func corner(_ r: CGFloat) -> CGFloat { r * radiusScale }
+
+    /// Private tabs wear one colour of their own, whatever the space's tint.
+    static let privateTint = UIColor(rgb: 0x5B4E86)
 
     static func dynamic(light: UInt32, dark: UInt32) -> UIColor {
         UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: dark) : UIColor(rgb: light) }
@@ -30,11 +41,11 @@ enum Palette {
     }
 
     static func secondaryInk() -> Color {
-        Color(UIColor { t in ink.resolvedColor(with: t).mixed(with: stone.resolvedColor(with: t), amount: 0.38) })
+        Color(UIColor { t in ink.resolvedColor(with: t).mixed(with: stone.resolvedColor(with: t), amount: highContrast ? 0.14 : 0.38) })
     }
 
     static func line() -> Color {
-        Color(UIColor { t in ink.resolvedColor(with: t).withAlphaComponent(t.userInterfaceStyle == .dark ? 0.12 : 0.1) })
+        Color(UIColor { t in ink.resolvedColor(with: t).withAlphaComponent(highContrast ? 0.3 : t.userInterfaceStyle == .dark ? 0.12 : 0.1) })
     }
 }
 
@@ -56,6 +67,26 @@ extension UIColor {
         other.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
         let k = max(0, min(1, amount))
         return UIColor(red: r1 + (r2 - r1) * k, green: g1 + (g2 - g1) * k, blue: b1 + (b2 - b1) * k, alpha: a1 + (a2 - a1) * k)
+    }
+}
+
+extension Radius {
+    var scale: CGFloat {
+        switch self {
+        case .square: 0.4
+        case .soft: 1
+        case .round: 1.45
+        }
+    }
+}
+
+extension ThemeFont {
+    var design: SwiftUI.Font.Design {
+        switch self {
+        case .system: .default
+        case .rounded: .rounded
+        case .mono: .monospaced
+        }
     }
 }
 

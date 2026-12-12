@@ -14,7 +14,7 @@ public enum ThemeMode: String, Sendable, CaseIterable {
 
 public enum Radius: String, Sendable, CaseIterable { case square, soft, round }
 public enum Density: String, Sendable, CaseIterable { case comfortable, compact, large }
-public enum Font: String, Sendable, CaseIterable { case system, rounded, mono }
+public enum ThemeFont: String, Sendable, CaseIterable { case system, rounded, mono }
 public enum Contrast: String, Sendable, CaseIterable { case normal, high }
 
 /// A per-site tweak from the Mac: CSS, zoom, or letting ads through.
@@ -96,7 +96,7 @@ public struct Setup: Equatable, Sendable {
     public var blockAds: Bool
     public var radius: Radius = .soft
     public var density: Density = .comfortable
-    public var font: Font = .system
+    public var font: ThemeFont = .system
     public var contrast: Contrast = .normal
     public var sites: [SiteRule] = []
     /// Hours before an untouched tab is archived; 0 never.
@@ -156,7 +156,7 @@ public struct Setup: Equatable, Sendable {
         if let block = raw[path: "behavior.blockAds"]?.bool { out.blockAds = block }
         if let v = raw[path: "theme.radius"]?.string.flatMap(Radius.init(rawValue:)) { out.radius = v }
         if let v = raw[path: "theme.density"]?.string.flatMap(Density.init(rawValue:)) { out.density = v }
-        if let v = raw[path: "theme.font"]?.string.flatMap(Font.init(rawValue:)) { out.font = v }
+        if let v = raw[path: "theme.font"]?.string.flatMap(ThemeFont.init(rawValue:)) { out.font = v }
         if let v = raw[path: "theme.contrast"]?.string.flatMap(Contrast.init(rawValue:)) { out.contrast = v }
         if let h = raw[path: "behavior.archiveAfterHours"]?.number, [0.0, 6, 12, 24, 168].contains(h) { out.archiveAfterHours = Int(h) }
         if let v = raw[path: "behavior.history"]?.bool { out.history = v }
