@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "electron:fetch": "node node_modules/electron/install.js",
-    "dist:mac": "npm run electron:fetch && electron-vite build && electron-builder --mac",
+    "dist:mac": "npm run electron:fetch && electron-vite build && electron-builder --mac --arm64",
     "dist:linux": "npm run electron:fetch && electron-vite build && electron-builder --linux",
     "dist:win": "npm run electron:fetch && electron-vite build && electron-builder --win"
   },
@@ -69,18 +69,8 @@
     "mac": {
       "category": "public.app-category.productivity",
       "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "arm64"
-          ]
-        }
+        "dmg",
+        "zip"
       ],
       "hardenedRuntime": true,
       "entitlements": "resources/entitlements.mac.plist",

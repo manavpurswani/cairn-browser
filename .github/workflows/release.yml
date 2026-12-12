@@ -59,6 +59,37 @@ jobs:
           grep -q "EnableNodeCliInspectArguments is Disabled" fuses.txt
           grep -q "EnableEmbeddedAsarIntegrityValidation is Enabled" fuses.txt
           grep -q "OnlyLoadAppFromAsar is Enabled" fuses.txt
+      # Intel Macs: Cairn has no native modules of its own, so the same out/ is packed again with
+      # castLabs' x64 Electron. Same afterPack: fuses, VMP signature, licence notices, ad-hoc seal.
+      - name: Swap in the Intel (x64) Electron
+        run: |
+          rm -rf node_modules/electron/dist node_modules/electron/path.txt
+          npm_config_arch=x64 node node_modules/electron/install.js
+          lipo -archs node_modules/electron/dist/Electron.app/Contents/MacOS/Electron | grep -qx x86_64
+      - name: Build for Intel Macs
+        run: npx electron-builder --mac --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Verify the Intel build
+        run: |
+          app=dist/mac/Cairn.app
+          lipo -archs "$app/Contents/MacOS/Cairn" | grep -qx x86_64
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test -s "$app/Contents/Resources/licenses/THIRD_PARTY_NOTICES.txt"
+          npx -y @electron/fuses@1.8.0 read --app "$app" | tee fuses-x64.txt
+          grep -q "RunAsNode is Disabled" fuses-x64.txt
+          grep -q "EnableEmbeddedAsarIntegrityValidation is Enabled" fuses-x64.txt
+          grep -q "OnlyLoadAppFromAsar is Enabled" fuses-x64.txt
+          test -s dist/Cairn-mac-x64.dmg
+      - name: Smoke test the Intel build (under Rosetta)
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then echo "Rosetta isn't installed on this runner: skipped."; exit 0; fi
+          CAIRN_SMOKE_TEST=ui dist/mac/Cairn.app/Contents/MacOS/Cairn > smoke-x64.txt 2>&1 &
+          pid=$!
+          for i in $(seq 90); do sleep 1; kill -0 $pid 2>/dev/null || break; done
+          kill $pid 2>/dev/null || true
+          cat smoke-x64.txt
+          grep -q "CAIRN_READY cairn://app/index.html" smoke-x64.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cairn-mac
