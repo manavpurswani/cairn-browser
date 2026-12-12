@@ -20,7 +20,8 @@ export function App() {
 
 /** The window behind the pages: sidebar, and the frame the active page sits in. */
 function Chrome() {
-  const { view, setup, activeTabId, platform, live } = useApp();
+  const { view, setup, activeTabId, platform, live, paneRects } = useApp();
+  const activePane = paneRects.find((p) => p.id === activeTabId);
   if (view === "onboarding") return <Onboarding />;
   const right = setup.layout.sidebar === "right";
   const compact = setup.layout.compact;
@@ -38,6 +39,14 @@ function Chrome() {
           {view === "settings" ? <Settings /> : !activeTabId ? <StartPage /> : live[activeTabId]?.crashed ? <Crashed /> : <div className="h-full bg-surface" />}
         </main>
       </div>
+      {/* Split view: a ring in the gap around the pane you're working in. */}
+      {activePane && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed rounded-[calc(var(--r)+3px)] ring-2 ring-accent"
+          style={{ left: activePane.rect.x - 3, top: activePane.rect.y - 3, width: activePane.rect.width + 6, height: activePane.rect.height + 6 }}
+        />
+      )}
     </div>
   );
 }

@@ -7,7 +7,9 @@ import { resolveInput } from "../../../shared/setup";
 import type { MessageKey } from "../../../shared/i18n";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
-import { Sidebar } from "./Sidebar";
+import { DRAG_TYPE, Sidebar } from "./Sidebar";
+import { dropRect, sideAt } from "../../../shared/split";
+import type { Side } from "../../../shared/split";
 
 export function OverlayRoot() {
   const { overlay, setup } = useApp();
@@ -17,6 +19,7 @@ export function OverlayRoot() {
   if (overlay.kind === "permission") return <PermissionPrompt />;
   if (overlay.kind === "notice") return <Notice />;
   if (overlay.kind === "peek") return <PeekFrame />;
+  if (overlay.kind === "drop") return <DropZones />;
   const right = setup.layout.sidebar === "right";
   return (
     <div className="fixed inset-0" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
@@ -323,6 +326,68 @@ function PeekFrame() {
           </button>
         </div>
       </m.div>
+    </div>
+  );
+}
+
+/**
+ * Over the page while a tab is dragged out of the sidebar: hover a side of a pane to see
+ * the half the tab would take, drop to split. Covers only the page area, so the sidebar
+ * underneath keeps taking drops for reordering.
+ */
+function DropZones() {
+  const state = useApp();
+  const t = useT();
+  const overlay = state.overlay?.kind === "drop" ? state.overlay : null;
+  const [hit, setHit] = useState<{ target: string; side: Side } | null>(null);
+  if (!overlay) return null;
+  const find = (x: number, y: number) => {
+    const pane = overlay.panes.find(({ rect: r }) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
+    if (!pane || overlay.full || pane.id === overlay.id) return null;
+    return { target: pane.id, side: sideAt(pane.rect, x, y) };
+  };
+  const pane = hit ? overlay.panes.find((p) => p.id === hit.target) : undefined;
+  const zone = pane && hit ? dropRect(pane.rect, hit.side, overlay.gap) : null;
+  return (
+    <div
+      className="fixed inset-0"
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        const next = find(e.clientX, e.clientY);
+        if (next) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+        }
+        if (next?.target !== hit?.target || next?.side !== hit?.side) setHit(next);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setHit(null);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const next = find(e.clientX, e.clientY);
+        setHit(null);
+        if (next) void act({ type: "splitDrop", id: overlay.id, ...next });
+        else void act({ type: "dragTab", id: null });
+      }}
+    >
+      {zone && hit && (
+        <m.div
+          key={`${hit.target}-${hit.side}`}
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.12, ease: "easeOut" }}
+          className="pointer-events-none absolute grid place-items-center rounded-c bg-accent/18 ring-2 ring-accent backdrop-blur-[2px]"
+          style={{ left: zone.x, top: zone.y, width: zone.width, height: zone.height }}
+        >
+          <span className="rounded-full bg-accent px-3 py-1.5 text-[13px] font-semibold text-on-accent shadow-lg">{t(`split.${hit.side}` as MessageKey)}</span>
+        </m.div>
+      )}
+      {overlay.full && (
+        <div className="pointer-events-none absolute inset-x-0 top-6 grid place-items-center">
+          <span className="rounded-full bg-chrome px-3 py-1.5 text-[13px] text-ink-2 shadow-lg ring-1 ring-line">{t("split.full")}</span>
+        </div>
+      )}
     </div>
   );
 }

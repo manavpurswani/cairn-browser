@@ -6,6 +6,7 @@ import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
 import { activeSpace, isTab, SPACE_TINTS } from "../../../shared/library";
 import type { Space } from "../../../shared/library";
+import { panes } from "../../../shared/split";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
 
@@ -17,7 +18,7 @@ interface Drop {
   into?: boolean;
 }
 
-const DRAG_TYPE = "application/x-cairn-item";
+export const DRAG_TYPE = "application/x-cairn-item";
 
 /** The list an item sits in right now, so a drag within the same list lands where it looks like it will. */
 function useLists() {
@@ -45,6 +46,12 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const prevSpace = useRef(space.id);
   const direction = useRef(1);
   const lists = useLists();
+  /** A tab drag: reorders in the sidebar, or (not from the floating sidebar) drops onto the page to split it. */
+  const startTabDrag = (e: DragEvent, id: string) => {
+    e.dataTransfer.setData(DRAG_TYPE, id);
+    e.dataTransfer.effectAllowed = "move";
+    if (!floating) void act({ type: "dragTab", id });
+  };
 
   if (prevSpace.current !== space.id) {
     const from = library.spaces.findIndex((s) => s.id === prevSpace.current);
@@ -117,7 +124,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     }
     const live = state.live[id];
     const active = state.activeTabId === id;
-    const partner = !active && Boolean(state.split?.includes(id));
+    const partner = !active && panes(state.split).includes(id);
     const title = item.rename || live?.title || item.title || hostOf(item.url);
     return (
       <li key={id}>
@@ -127,7 +134,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           tabIndex={0}
           aria-current={active ? "page" : undefined}
           draggable
-          onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, id)}
+          onDragStart={(e) => startTabDrag(e, id)}
           {...dropProps(zone, index, folderId)}
           onClick={() => void act({ type: "activate", id })}
           onKeyDown={(e) => e.key === "Enter" && void act({ type: "activate", id })}
@@ -189,7 +196,10 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
       }}
-      onDragEnd={() => setDrop(null)}
+      onDragEnd={() => {
+        setDrop(null);
+        if (!floating) void act({ type: "dragTab", id: null });
+      }}
     >
       <div className={`drag flex h-11 shrink-0 items-center justify-end gap-0.5 pr-2 ${macPad ? "pl-[84px]" : "pl-2"}`}>
         <IconButton label={t("nav.back")} disabled={!activeLive?.canGoBack} onClick={() => void act({ type: "nav", op: "back" })}>
@@ -248,7 +258,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
                     type="button"
                     draggable
                     title={item.rename || live?.title || item.title}
-                    onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, id)}
+                    onDragStart={(e) => startTabDrag(e, id)}
                     onDragOver={(e) => {
                       if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
                       e.preventDefault();
@@ -624,7 +634,7 @@ function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose:
       {!isFav && <MenuItem onClick={run(() => void act({ type: isToday ? "pin" : "unpin", id }))}>{isToday ? t("tab.pin") : t("tab.unpin")}</MenuItem>}
       <MenuItem onClick={run(() => void act({ type: isFav ? "unfavorite" : "favorite", id }))}>{isFav ? t("tab.unfavorite") : t("tab.favorite")}</MenuItem>
       {!isToday && <MenuItem onClick={run(onRename)}>{t("tab.rename")}</MenuItem>}
-      {split?.includes(id) ? (
+      {panes(split).includes(id) ? (
         <MenuItem onClick={run(() => void act({ type: "unsplit" }))}>{t("tab.unsplit")}</MenuItem>
       ) : (
         activeTabId && activeTabId !== id && <MenuItem onClick={run(() => void act({ type: "split", id }))}>{t("tab.split")}</MenuItem>

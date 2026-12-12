@@ -30,6 +30,10 @@ import { extractArticle, readerHtml } from "./reader";
 import { History } from "./history";
 import { checkForUpdate } from "./updates";
 import { browserUserAgent } from "./user-agent";
+import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
+import type { Side, SplitNode } from "../shared/split";
+
+const SIDES: Side[] = ["left", "right", "top", "bottom"];
 import type { UpdateInfo } from "./updates";
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
@@ -96,8 +100,8 @@ export class Cairn {
   private prefs: Prefs;
   private live: Record<string, LiveTab> = {};
   private activeTabId: string | null = null;
-  /** Two tabs side by side; the active one is whichever was clicked last. */
-  private split: [string, string] | null = null;
+  /** Tabs sharing the window (split view); the active one is whichever was clicked last. */
+  private split: SplitNode | null = null;
   private overlayState: Overlay | null = null;
   private view: AppState["view"];
   private findState: AppState["find"] = null;
@@ -254,6 +258,7 @@ export class Cairn {
       live: this.live,
       activeTabId: this.activeTabId,
       split: this.split,
+      paneRects: this.split && !this.fullscreen && this.view === "browser" ? [...this.paneLayout()].map(([id, rect]) => ({ id, rect })) : [],
       reader: this.reader?.tabId ?? null,
       overlay: this.overlayState,
       view: this.view,
@@ -354,24 +359,29 @@ export class Cairn {
     return { x, y: GAP, width: Math.max(100, width - side - GAP), height: Math.max(100, height - GAP * 2) };
   }
 
-  /** Split view: the left and right halves of the content area (fullscreen shows only the active tab). */
-  private paneBounds(index: 0 | 1): Rectangle {
+  private inSplit(id: string): boolean {
+    return panes(this.split).includes(id);
+  }
+
+  /** Where each tab on screen goes: the panes of a split, or the whole content area for one tab. */
+  private paneLayout(): Map<string, Rectangle> {
     const b = this.contentBounds();
-    const half = Math.floor((b.width - GAP) / 2);
-    return index === 0 ? { ...b, width: half } : { ...b, x: b.x + half + GAP, width: b.width - half - GAP };
+    if (this.split && !this.fullscreen) return paneRects(this.split, b, GAP);
+    return new Map(this.activeTabId ? [[this.activeTabId, b]] : []);
   }
 
   private layout(): void {
     if (this.win.isDestroyed()) return;
     const showTab = this.view === "browser" && this.activeTabId !== null;
     const pair = showTab && this.split && !this.fullscreen ? this.split : null;
+    const rects = this.paneLayout();
     for (const [id, view] of this.views) {
       const attached = this.win.contentView.children.includes(view);
-      const pane = pair ? pair.indexOf(id) : -1;
+      const rect = showTab ? rects.get(id) : undefined;
       const readerHere = !pair && this.reader?.tabId === id;
-      if (showTab && (pane >= 0 || id === this.activeTabId) && !this.live[id]?.crashed && !readerHere) {
+      if (rect && !this.live[id]?.crashed && !readerHere) {
         if (!attached) this.win.contentView.addChildView(view, 0);
-        view.setBounds(pane >= 0 ? this.paneBounds(pane as 0 | 1) : this.contentBounds());
+        view.setBounds(rect);
         view.setBorderRadius(this.fullscreen ? 0 : RADIUS[this.setup.theme.radius]);
       } else if (attached) {
         this.win.contentView.removeChildView(view);
@@ -391,6 +401,8 @@ export class Cairn {
       if (this.overlayState?.kind === "find") {
         const b = this.contentBounds();
         this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 64 });
+      } else if (this.overlayState?.kind === "drop") {
+        this.overlay.setBounds(this.contentBounds());
       } else if (this.overlayState?.kind === "notice") {
         const b = this.contentBounds();
         this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 128 });
@@ -521,7 +533,7 @@ export class Cairn {
     }
     this.layout();
     // Notices sit over the page without taking the keyboard from it; a preview card gives it to its page.
-    if (next.kind !== "notice" && next.kind !== "peek") this.overlay.webContents.focus();
+    if (next.kind !== "notice" && next.kind !== "peek" && next.kind !== "drop") this.overlay.webContents.focus();
     this.emit();
   }
 
@@ -613,7 +625,7 @@ export class Cairn {
     if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
     this.extensions?.removeTab(view.webContents);
     this.partitions.delete(view.webContents.id);
-    if (this.split?.includes(id)) this.split = null;
+    if (this.inSplit(id)) this.split = removePane(this.split, id);
     if (this.reader?.tabId === id) this.exitReader();
     view.webContents.close();
     this.views.delete(id);
@@ -666,7 +678,7 @@ export class Cairn {
     wc.on("did-start-loading", () => update({ loading: true }));
     // In split view, clicking a pane makes it the active tab (address, shortcuts, find follow it).
     const claim = () => {
-      if (this.split?.includes(id) && this.activeTabId !== id) {
+      if (this.inSplit(id) && this.activeTabId !== id) {
         this.activeTabId = id;
         this.emit();
       }
@@ -802,10 +814,10 @@ export class Cairn {
     const item = this.tab(id);
     if (!item) return;
     const leaving = this.activeTabId && this.activeTabId !== id ? this.views.get(this.activeTabId)?.webContents : undefined;
-    if (leaving && this.setup.behavior.autoPip && !this.split?.includes(id)) void leaving.executeJavaScript(PIP_ENTER, true).catch(() => undefined);
+    if (leaving && this.setup.behavior.autoPip && !this.inSplit(id)) void leaving.executeJavaScript(PIP_ENTER, true).catch(() => undefined);
     if (this.overlayState?.kind === "notice" && this.overlayState.tabId !== id) this.hideOverlay();
-    // Opening a tab outside the pair leaves split view; another tab leaves reader mode.
-    if (this.split && !this.split.includes(id)) this.split = null;
+    // Opening a tab outside the split leaves split view; another tab leaves reader mode.
+    if (this.split && !this.inSplit(id)) this.split = null;
     if (this.reader && this.reader.tabId !== id) this.exitReader();
     const where = locate(this.library, id);
     if (where?.space && where.space.id !== this.library.activeSpaceId) this.library.activeSpaceId = where.space.id;
@@ -1461,12 +1473,23 @@ export class Cairn {
       case "split": {
         const current = this.activeTabId;
         if (!current || current === a.id || !this.tab(a.id)) break;
-        this.split = [current, a.id];
-        this.ensureView(a.id);
-        this.layout();
-        this.emit();
+        this.placeInSplit(a.id, current, "right");
         break;
       }
+      case "splitDrop": {
+        if (this.overlayState?.kind === "drop") this.hideOverlay();
+        if (!this.tab(a.id) || !this.tab(a.target) || !SIDES.includes(a.side)) break;
+        this.placeInSplit(a.id, a.target, a.side);
+        break;
+      }
+      case "dragTab":
+        // A tab dragged out of the sidebar: show where it can land over the page.
+        if (a.id && !this.overlayState && this.view === "browser" && this.activeTabId && !this.fullscreen && this.tab(a.id)) {
+          const b = this.contentBounds();
+          const targets = [...this.paneLayout()].map(([id, r]) => ({ id, rect: { x: r.x - b.x, y: r.y - b.y, width: r.width, height: r.height } }));
+          this.showOverlay({ kind: "drop", id: a.id, panes: targets, gap: GAP, full: panes(this.split).length >= MAX_PANES });
+        } else if (!a.id && this.overlayState?.kind === "drop") this.hideOverlay();
+        break;
       case "unsplit":
         this.split = null;
         this.layout();
@@ -1531,6 +1554,19 @@ export class Cairn {
         break;
     }
     return { ok: true };
+  }
+
+  /** Puts a tab on one side of a tab on screen; the dropped tab becomes the active one. */
+  private placeInSplit(id: string, target: string, side: Side): void {
+    if (target !== this.activeTabId && !this.inSplit(target)) return;
+    const next = insertPane(this.split, target, id, side);
+    if (next === this.split) return;
+    this.split = next;
+    this.ensureView(id);
+    this.activeTabId = id;
+    this.layout();
+    this.views.get(id)?.webContents.focus();
+    this.emit();
   }
 
   /* ---------- Menu targets ---------- */

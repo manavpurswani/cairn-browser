@@ -2,6 +2,7 @@
 import type { Library } from "./library";
 import type { PresetId, Setup, SetupChange, SetupProblem } from "./setup";
 import type { Lang } from "./i18n";
+import type { Rect, Side, SplitNode } from "./split";
 
 export interface LiveTab {
   url: string;
@@ -31,6 +32,8 @@ export type Overlay =
   | { kind: "permission"; id: number; origin: string; permission: string }
   /** A link from another app, previewed in a floating card before it becomes a tab. */
   | { kind: "peek"; url: string; title: string; frame: { x: number; y: number; width: number; height: number } }
+  /** A tab dragged from the sidebar over the page: each pane it could split, relative to the page area. */
+  | { kind: "drop"; id: string; panes: { id: string; rect: Rect }[]; gap: number; full: boolean }
   /** A small, non-blocking card over the page; it never takes focus. */
   | { kind: "notice"; notice: "passkey"; tabId: string };
 
@@ -76,8 +79,10 @@ export interface AppState {
   activeTabId: string | null;
   /** The tab shown in reader mode, or null. */
   reader: string | null;
-  /** Two tabs shown side by side, or null. */
-  split: [string, string] | null;
+  /** Tabs sharing the window (up to four), or null. */
+  split: SplitNode | null;
+  /** Where each pane of the split sits in the window, so the UI can mark the active one. */
+  paneRects: { id: string; rect: Rect }[];
   overlay: Overlay | null;
   view: "browser" | "settings" | "onboarding";
   prefs: Prefs;
@@ -139,6 +144,9 @@ export type Action =
   | { type: "privateSpace" }
   | { type: "split"; id: string }
   | { type: "unsplit" }
+  | { type: "splitDrop"; id: string; target: string; side: Side }
+  /** A sidebar tab started (id) or stopped (null) being dragged. */
+  | { type: "dragTab"; id: string | null }
   | { type: "peekOpen" }
   | { type: "mute"; id: string }
   | { type: "reader" }
