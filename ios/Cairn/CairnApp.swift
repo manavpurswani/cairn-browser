@@ -13,7 +13,7 @@ struct CairnApp: App {
                 .task { await store.start() }
                 .onChange(of: phase) { _, now in
                     // The Mac may have changed your spaces while the phone was away.
-                    if now == .active { Task { await store.refresh() } }
+                    if now == .active { Task { await store.foreground() } }
                 }
         }
     }

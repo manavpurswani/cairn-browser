@@ -153,7 +153,7 @@ private struct SignInCard: View {
             Text("Not signed in on this phone yet")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.tintInk(tint))
-            Text("On your Mac, \(account.name) uses \(email). Sign in once here and this space stays signed in.")
+            Text("On your Mac, this space is signed in as \(email). Sign in once on the phone and it stays signed in here too.")
                 .font(.callout)
                 .foregroundStyle(Color.ink)
                 .fixedSize(horizontal: false, vertical: true)

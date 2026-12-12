@@ -94,12 +94,18 @@ final class AppStore {
     /* ---------- Where the spaces come from ---------- */
 
     func start() async {
-        await refresh()
-        await blocker.apply(enabled: setup.blockAds)
+        await foreground()
         #if DEBUG
         // Screenshots: open a page straight away, since the simulator is driven without taps.
         if let url = UserDefaults.standard.string(forKey: "CairnDemoOpen") { go(url) }
         #endif
+    }
+
+    /// Back on screen: the Mac may have changed things, and blocking may need (re)starting.
+    func foreground() async {
+        await refresh()
+        // Cheap when the rules are compiled and fresh: it only refetches when they're a week old or never worked.
+        if setup.blockAds || blocker.state != .off { await blocker.apply(enabled: setup.blockAds) }
     }
 
     /// Reads the Mac's files again. Keeps showing the last good copy if they can't be read.
@@ -122,7 +128,6 @@ final class AppStore {
             }
         }
         if contents.problem == nil { lastRead = .now }
-        if setup.blockAds != (blocker.state != .off) { Task { await blocker.apply(enabled: setup.blockAds) } }
         if !library.spaces.contains(where: { $0.id == spaceID }) { spaceID = library.spaces[0].id }
         if let open = openTab, space(open.spaceID) == nil { openTab = nil }
     }
