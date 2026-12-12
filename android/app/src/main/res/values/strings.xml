@@ -142,4 +142,5 @@
     <string name="about_body">Free and open source. Pages run on GeckoView (Mozilla, MPL 2.0); ads are blocked with Ghostery\'s engine (MPL 2.0); reader view uses Mozilla\'s Readability (Apache 2.0).</string>
     <string name="privacy">Privacy</string>
     <string name="source_code">Source code</string>
+    <string name="fullscreen_leave">Swipe back to leave full screen</string>
 </resources>

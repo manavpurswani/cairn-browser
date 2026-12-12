@@ -102,6 +102,8 @@ fun BrowserScreen(cairn: Cairn) {
 
     BackHandler {
         when {
+            // Back leaves full screen first, before it goes back a page.
+            cairn.fullscreen -> tab.session.exitFullScreen()
             editing -> editing = false
             finding -> { tab.session.finder.clear(); finding = false }
             tab.canGoBack -> tab.session.goBack()

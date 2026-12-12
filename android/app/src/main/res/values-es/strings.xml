@@ -145,4 +145,5 @@
     <string name="about_body">Gratis y de código abierto. Las páginas funcionan con GeckoView (Mozilla, MPL 2.0); los anuncios se bloquean con el motor de Ghostery (MPL 2.0); la vista de lectura usa Readability de Mozilla (Apache 2.0).</string>
     <string name="privacy">Privacidad</string>
     <string name="source_code">Código fuente</string>
+    <string name="fullscreen_leave">Desliza hacia atrás para salir de la pantalla completa</string>
 </resources>

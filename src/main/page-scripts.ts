@@ -4,7 +4,7 @@
  */
 
 /** Worlds Cairn uses; Electron reserves 0 (the page) and lower numbers for itself. */
-export const WORLD = { hints: 1201, json: 1202, meta: 1203 } as const;
+export const WORLD = { hints: 1201, json: 1202, meta: 1203, fullscreen: 1204 } as const;
 
 /**
  * Link hints: every link, button and field on screen gets a short label; typing it clicks

@@ -76,7 +76,9 @@ const DEFAULT_PARTITION = MAIN_PARTITION;
 /** No "persist:" prefix: Electron keeps this session in memory only. */
 const PRIVATE_PARTITION = "cairn-private";
 const ASK = new Set(["media", "geolocation", "notifications", "clipboard-read", "midi", "midiSysex", "idle-detection", "speaker-selection"]);
-const ALWAYS = new Set(["fullscreen", "clipboard-sanitized-write", "pointerLock", "keyboardLock"]);
+// Never keyboardLock: with it, a full-screen page can swallow Escape and pass itself off as your
+// whole screen (the fake "your computer is infected" pages). Escape always leaves full screen.
+const ALWAYS = new Set(["fullscreen", "clipboard-sanitized-write", "pointerLock"]);
 
 
 interface Paths {
@@ -1082,6 +1084,15 @@ export class Cairn {
     wc.on("enter-html-full-screen", () => {
       this.fullscreen = true;
       this.layout();
+      // Say how to leave, as Chrome does: a full-screen page can look like anything, your desktop included.
+      this.toast(this.t("fullscreen.leave"));
+    });
+    // Escape leaves full screen whatever the page does: it never sees the key, and the exit runs
+    // in Cairn's own world, where the page can't have replaced exitFullscreen.
+    wc.on("before-input-event", (e, input) => {
+      if (!this.fullscreen || input.type !== "keyDown" || input.key !== "Escape") return;
+      e.preventDefault();
+      void wc.executeJavaScriptInIsolatedWorld(WORLD.fullscreen, [{ code: "document.fullscreenElement && Document.prototype.exitFullscreen.call(document)" }]).catch(() => undefined);
     });
     wc.on("leave-html-full-screen", () => {
       this.fullscreen = false;

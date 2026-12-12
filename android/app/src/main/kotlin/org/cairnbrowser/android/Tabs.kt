@@ -222,6 +222,8 @@ class TabSession(
 
         override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
             cairn.fullscreen = fullScreen
+            // A full-screen page hides Cairn's address bar and can look like anything: say how to leave.
+            if (fullScreen) cairn.show(cairn.app.getString(R.string.fullscreen_leave))
         }
 
         override fun onCloseRequest(session: GeckoSession) {
