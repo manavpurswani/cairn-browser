@@ -73,6 +73,8 @@ app.on("web-contents-created", (_e, wc) => {
 });
 
 void app.whenReady().then(() => {
+  // The dock and menu bar say Cairn; the About window gives the full name.
+  app.setAboutPanelOptions({ applicationName: "Cairn Browser", applicationVersion: app.getVersion(), website: "https://cairnbrowser.com" });
   protocol.handle("cairn", (request) => {
     const file = rendererFile(request.url, RENDERER_DIR);
     return file ? net.fetch(pathToFileURL(file).toString()) : new Response("Not found", { status: 404 });

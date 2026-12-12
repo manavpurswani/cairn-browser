@@ -1,6 +1,6 @@
-# Cairn
+# Cairn Browser
 
-Cairn is a free, open-source web browser for Mac and Linux, with spaces, split view and ad blocking built in. Its whole shape lives in one readable file on your computer.
+Cairn Browser (Cairn for short) is a free, open-source web browser for Mac and Linux, with spaces, split view and ad blocking built in. Its whole shape lives in one readable file on your computer.
 
 Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folders, and today's tabs that tidy themselves into an archive. All of it is described by a **Setup**: one JSON file you can read, edit, diff, share, fork, or keep in a synced folder. There's no account and no sync server, and Cairn sends nothing about you.
 

@@ -125,7 +125,7 @@ export function App() {
       <a href="#main" className="absolute -left-[9999px] focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
       <header className="wrap flex items-center justify-between py-5">
         <a href="./" className="flex items-center gap-2.5 font-display text-[21px] font-bold text-ink no-underline">
-          <img src="icon.svg" alt="" width={28} height={28} /> Cairn
+          <img src="icon.svg" alt="" width={28} height={28} /> Cairn Browser
         </a>
         <nav aria-label="Main" className="flex gap-6 text-[15px] font-medium">
           <a href="#features" onClick={sectionLink} className="hidden text-ink-2 no-underline hover:text-ink sm:inline">Features</a>
@@ -241,7 +241,7 @@ export function App() {
       </main>
 
       <footer className="wrap flex flex-wrap items-center justify-between gap-4 border-t border-line py-10 text-[15px] text-ink-2">
-        <p className="m-0">Cairn is free, open-source software under the MIT licence.</p>
+        <p className="m-0">Cairn Browser is free, open-source software under the MIT licence.</p>
         <nav aria-label="Footer" className="flex flex-wrap gap-5">
           <a href={GITHUB}>GitHub</a>
           <a href={`${GITHUB}/issues`}>Report a problem</a>

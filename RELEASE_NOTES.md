@@ -1,4 +1,4 @@
-Cairn is a calm, local-only browser. Its whole shape (layout, behaviour, theme) lives in one readable Setup file.
+Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour, theme) lives in one readable Setup file.
 
 ### Install
 
