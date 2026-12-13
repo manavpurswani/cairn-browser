@@ -30,6 +30,8 @@ import { AdBlock } from "./adblock";
 import { extractArticle, readerHtml } from "./reader";
 import { History } from "./history";
 import { checkForUpdate } from "./updates";
+import { canSelfUpdate, selfUpdate } from "./auto-update";
+import type { SelfUpdate } from "./auto-update";
 import { browserUserAgent } from "./user-agent";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
 import { citeApa, citeMla } from "../shared/cite";
@@ -48,7 +50,6 @@ const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%
 export function googleEmail(text: string): string | undefined {
   return /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(text)?.[0];
 }
-import type { UpdateInfo } from "./updates";
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
 
@@ -79,6 +80,8 @@ const PRIVATE_PARTITION = "cairn-private";
 const ASK = new Set(["media", "geolocation", "notifications", "clipboard-read", "midi", "midiSysex", "idle-detection", "speaker-selection"]);
 // Never keyboardLock: with it, a full-screen page can swallow Escape and pass itself off as your
 // whole screen (the fake "your computer is infected" pages). Escape always leaves full screen.
+/** Where a person downloads Cairn by hand; the sidebar links here when an update is downloaded. */
+const RELEASES = "https://github.com/manavpurswani/cairn-browser/releases/latest";
 const ALWAYS = new Set(["fullscreen", "clipboard-sanitized-write", "pointerLock"]);
 
 
@@ -658,24 +661,57 @@ export class Cairn {
     };
   }
 
-  /* ---------- Update notice ---------- */
+  /* ---------- Updates ---------- */
 
-  private update: UpdateInfo | null = null;
+
+
+  private update: AppState["update"] = null;
   private dismissedUpdate: string | null = null;
 
-  /** Checks for a newer release shortly after launch and every 12 hours, while the Setup allows it. */
+  /** Windows and the Linux AppImage download updates themselves; null elsewhere, or once that failed. */
+  private selfUpdater: Promise<SelfUpdate> | null = null;
+
+  /**
+   * Checks for a newer release shortly after launch and every 12 hours, while the Setup allows it.
+   * Where Cairn can update itself (auto-update.ts) it downloads the update and offers a restart;
+   * elsewhere, or if that fails, the sidebar says a new version is out and links to it.
+   */
   private scheduleUpdateChecks(): void {
-    if (process.env.CAIRN_SMOKE_TEST || !app.isPackaged) return;
+    const test = process.env.CAIRN_SMOKE_TEST;
+    if ((test && test !== "update") || !app.isPackaged) return;
+    if (canSelfUpdate()) {
+      this.selfUpdater = selfUpdate(
+        (version) => {
+          this.update = { version, url: RELEASES, ready: true };
+          this.emit();
+          if (test) console.log(`CAIRN_UPDATE_READY ${version}`);
+        },
+        (error) => {
+          if (test) console.log("CAIRN_UPDATE_FAILED", error);
+          // Fall back to the notice, unless an update is already downloaded and waiting.
+          if (this.selfUpdater && !this.update?.ready) {
+            this.selfUpdater = null;
+            void run();
+          }
+        },
+      );
+    }
     const run = async () => {
-      if (!this.setup.behavior.checkUpdates) return;
+      if (!this.setup.behavior.checkUpdates || this.update?.ready) return;
+      if (this.selfUpdater) return void (await this.selfUpdater).check();
       const found = await checkForUpdate(app.getVersion());
       if (found?.version !== this.update?.version) {
-        this.update = found;
+        this.update = found ? { ...found, ready: false } : null;
         this.emit();
       }
     };
-    setTimeout(() => void run(), 20_000).unref?.();
+    setTimeout(() => void run(), test ? 0 : 20_000).unref?.();
     setInterval(() => void run(), 12 * 60 * 60 * 1000).unref?.();
+  }
+
+  private installUpdate(): void {
+    if (!this.update?.ready || !this.selfUpdater) return;
+    void this.selfUpdater.then((u) => u.install());
   }
 
   private emit(): void {
@@ -1800,6 +1836,9 @@ export class Cairn {
       case "open":
         this.hideOverlay();
         this.openUrl(a.input, a.where);
+        break;
+      case "installUpdate":
+        this.installUpdate();
         break;
       case "dismissUpdate":
         this.dismissedUpdate = this.update?.version ?? null;

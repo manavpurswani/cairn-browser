@@ -28,7 +28,7 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 - JSON opens as a tree; type "localhost" in ⌘T to find your dev servers.
 - Text size per space, a large layout, a high-contrast theme, and optional sync through iCloud Drive or Google Drive.
 - Reorder spaces by dragging their icons. Swipe two fingers on the sidebar to switch spaces, or on a page to go back and forward.
-- When a newer version is out, the sidebar says so and links to the download. Preview builds can't update themselves yet. You can turn the check off in Settings.
+- Updates: on Windows and the Linux AppImage, Cairn downloads a new version in the background and installs it when you restart. On the Mac and the .deb, the sidebar says when one is out and links to it. You can turn this off in Settings.
 
 ### Switching browsers
 

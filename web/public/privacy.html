@@ -13,7 +13,7 @@
   <header class="top"><a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28"> Cairn Browser</a></header>
   <main class="doc">
     <h1>Privacy</h1>
-    <p><span class="draft">Draft, pending legal review</span> Last updated 12 December 2026.</p>
+    <p><span class="draft">Draft, pending legal review</span> Last updated 13 December 2026.</p>
     <p>Written from what the code does. If the two ever disagree, the code is the source of truth and this page is wrong. Cairn is open source, so you can check any of this in <a href="https://github.com/manavpurswani/cairn-browser">its code</a>.</p>
 
     <h2>The short version</h2>
@@ -39,7 +39,7 @@
       <li><strong>Google, for protected video.</strong> Cairn downloads the Widevine module from Google's component updater. When a site such as Netflix or Spotify plays protected video, the module talks to that site's licence server and sends what it needs to grant a licence, including an identifier for the module on this computer, as it does in Chrome.</li>
       <li><strong>Google, for the signed-in address.</strong> When an account is signed in to Google, Cairn asks Google which address that is, the same request Chrome makes for its profile menu, to show it next to your spaces. It goes only to Google, from that account's own session.</li>
       <li><strong>Ghostery, for filter lists.</strong> The ad and tracker lists come from Ghostery's servers. The request carries nothing about your browsing.</li>
-      <li><strong>GitHub, for updates.</strong> Twice a day Cairn asks GitHub for the number of the latest release. The request carries nothing about you. Turn it off in Settings or with <code>behavior.checkUpdates</code>.</li>
+      <li><strong>GitHub, for updates.</strong> Twice a day Cairn asks GitHub for the latest release. On Windows and the Linux AppImage, when there's a newer one, Cairn downloads it from GitHub and installs it when you restart. The requests carry nothing about you. Turn it off in Settings or with <code>behavior.checkUpdates</code>.</li>
       <li><strong>Apple, if you turn on iCloud sync.</strong> It's off by default. Turned on, Cairn copies your Setup, your spaces with their pinned tabs and favorites, and your account names and addresses to a Cairn folder in your iCloud Drive, which Apple handles like any iCloud Drive file. History, today's tabs, cookies and private spaces stay on this Mac.</li>
       <li><strong>Google, if you turn on Google Drive sync.</strong> It's off by default. Turned on, you sign in on Google's own page in your browser, and Cairn copies the same files as iCloud sync to Cairn's hidden app folder in your Google Drive. Only Cairn can read that folder, and it doesn't show among your files; Cairn can't see anything else in your Drive. Cairn keeps a sign-in token on this computer, encrypted with your system keychain, and asks Google to revoke it when you turn sync off. On a Linux computer with no keychain, Cairn keeps the token only in memory until you quit, so you sign in again each time. History, today's tabs, cookies and private spaces stay on this computer.</li>
     </ul>

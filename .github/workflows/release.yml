@@ -1,7 +1,8 @@
 name: release
 # Manual run: builds macOS, Linux and Windows (or one, with "only") and keeps them as workflow
 # artifacts (test builds). Tag push (v*): builds all three and attaches them to a DRAFT GitHub
-# release, published by hand.
+# release, published by hand. Installed Windows and AppImage copies update themselves from the
+# published release, through its latest.yml and latest-linux.yml (src/main/auto-update.ts).
 on:
   workflow_dispatch:
     inputs:
@@ -134,12 +135,30 @@ jobs:
           grep -q "CAIRN_READY cairn://app/index.html" smoke.txt
       - name: Licence notices are in the build
         run: test -s dist/linux-unpacked/resources/licenses/THIRD_PARTY_NOTICES.txt
+      # Serves this very AppImage as a pretend version 99.0.0 on 127.0.0.1, and checks the packaged
+      # app finds it, downloads it and verifies its SHA-512 (it never installs it).
+      - name: Update test (the AppImage updates itself)
+        run: |
+          test -s dist/latest-linux.yml
+          mkdir feed && cp dist/Cairn-linux-x86_64.AppImage feed/
+          sed 's/^version: .*/version: 99.0.0/' dist/latest-linux.yml > feed/latest-linux.yml && cat feed/latest-linux.yml
+          (cd feed && exec python3 -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1) & srv=$!
+          APPIMAGE="$PWD/dist/Cairn-linux-x86_64.AppImage" CAIRN_SMOKE_TEST=update CAIRN_UPDATE_FEED=http://127.0.0.1:8765/ \
+            timeout 150 xvfb-run -a dist/linux-unpacked/cairn --no-sandbox > update.txt 2>&1 &
+          for i in $(seq 140); do sleep 1; grep -q CAIRN_UPDATE_ update.txt && break; done
+          echo "after ${i}s"
+          pkill -f linux-unpacked/cairn || true
+          kill $srv || true
+          grep -a CAIRN_UPDATE_ update.txt || tail -20 update.txt
+          grep -q "CAIRN_UPDATE_READY 99.0.0" update.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cairn-linux
+          # latest-linux.yml tells installed AppImages about this release.
           path: |
             dist/*.AppImage
             dist/*.deb
+            dist/latest-linux.yml
           retention-days: 14
 
   windows:
@@ -193,10 +212,30 @@ jobs:
           taskkill //F //IM Cairn.exe > /dev/null 2>&1 || true
           cat smoke.txt
           grep -q "CAIRN_READY cairn://app/index.html" smoke.txt
+      # Serves this very installer as a pretend version 99.0.0 on 127.0.0.1, and checks the packaged
+      # app finds it, downloads it and verifies its SHA-512 (it never installs it).
+      - name: Update test (Windows updates itself)
+        run: |
+          test -s dist/latest.yml
+          mkdir feed && cp dist/Cairn-win-x64.exe feed/
+          sed 's/^version: .*/version: 99.0.0/' dist/latest.yml > feed/latest.yml && cat feed/latest.yml
+          (cd feed && exec python -m http.server 8765 --bind 127.0.0.1 > /dev/null 2>&1) & srv=$!
+          CAIRN_SMOKE_TEST=update CAIRN_UPDATE_FEED=http://127.0.0.1:8765/ ./dist/win-unpacked/Cairn.exe > update.txt 2>&1 &
+          for i in $(seq 140); do sleep 1; grep -q CAIRN_UPDATE_ update.txt && break; done
+          echo "after ${i}s"
+          taskkill //F //IM Cairn.exe > /dev/null 2>&1 || true
+          kill $srv || true
+          grep -a CAIRN_UPDATE_ update.txt || tail -20 update.txt
+          grep -q "CAIRN_UPDATE_READY 99.0.0" update.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cairn-windows
-          path: dist/*.exe
+          # latest.yml and the blockmap tell installed copies about this release (and let them
+          # download only what changed).
+          path: |
+            dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
           retention-days: 14
 
   release:

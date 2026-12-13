@@ -70,7 +70,7 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 - **iCloud sync** is off by default. Turned on, it copies your Setup and spaces to a Cairn folder in your iCloud Drive; history, cookies and today's tabs stay on your Mac.
 - **Google Drive sync** is off by default too. Turned on, you sign in with Google in your browser, and Cairn keeps the same two files in a hidden folder in your Drive that only Cairn can see. It never sees your other files. Turning it off deletes Cairn's sign-in from your computer and tells Google to forget it.
 - When a space is signed in to Google, Cairn asks Google which address that is (the request Chrome makes for its profile menu), to show it next to the space.
-- Twice a day it asks GitHub for the number of the latest Cairn release, so it can tell you when a new one is out. Turn this off with `behavior.checkUpdates` or in Settings.
+- Twice a day it asks GitHub for the latest Cairn release. On Windows and the Linux AppImage it downloads a newer one from GitHub and installs it when you restart; on the Mac and the .deb it tells you it's out. Turn this off with `behavior.checkUpdates` or in Settings.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
 
 ## Keyboard

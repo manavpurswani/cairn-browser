@@ -415,7 +415,10 @@ function RenameInput({ value, onDone }: { value: string; onDone: (name: string |
   );
 }
 
-/** A newer release is out. Preview builds can't update themselves, so this links to the download. */
+/**
+ * A newer release. On Windows and the Linux AppImage it's already downloaded, so this restarts
+ * into it; on the Mac and the .deb, which can't update themselves yet, it links to the download.
+ */
 function UpdateNotice() {
   const { update } = useApp();
   const t = useT();
@@ -423,10 +426,16 @@ function UpdateNotice() {
   return (
     <div className="mx-2 mb-2 flex items-center gap-2 rounded-[8px] bg-surface px-2.5 py-2 text-[12.5px] ring-1 ring-line" role="status">
       <ArrowDownToLine size={14} className="shrink-0 text-accent" aria-hidden />
-      <span className="min-w-0 flex-1 truncate font-medium text-ink">{t("update.available", { version: update.version })}</span>
-      <button type="button" className="press shrink-0 font-semibold text-accent hover:underline" onClick={() => void act({ type: "open", input: update.url, where: "new" })}>
-        {t("update.download")}
-      </button>
+      <span className="min-w-0 flex-1 truncate font-medium text-ink">{t(update.ready ? "update.ready" : "update.available", { version: update.version })}</span>
+      {update.ready ? (
+        <button type="button" className="press shrink-0 font-semibold text-accent hover:underline" onClick={() => void act({ type: "installUpdate" })}>
+          {t("update.restart")}
+        </button>
+      ) : (
+        <button type="button" className="press shrink-0 font-semibold text-accent hover:underline" onClick={() => void act({ type: "open", input: update.url, where: "new" })}>
+          {t("update.download")}
+        </button>
+      )}
       <IconButton label={t("update.dismiss")} onClick={() => void act({ type: "dismissUpdate" })}>
         <X size={13} />
       </IconButton>

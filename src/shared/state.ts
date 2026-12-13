@@ -110,7 +110,8 @@ export interface AppState {
   history: { url: string; title: string; lastVisit: number }[];
   version: string;
   /** A newer release than this one, when the update check found one and it wasn't dismissed. */
-  update: { version: string; url: string } | null;
+  /** ready: downloaded and verified, and installs on restart (Windows, Linux AppImage). */
+  update: { version: string; url: string; ready: boolean } | null;
   /** Local dev servers answering right now, for the command bar ("localhost"). */
   ports: number[];
   /** Whether iCloud Drive is there to sync through (macOS, signed in). */
@@ -123,6 +124,7 @@ export type Action =
   | { type: "open"; input: string; where: "current" | "new" }
   | { type: "newTab" }
   | { type: "dismissUpdate" }
+  | { type: "installUpdate" }
   | { type: "activate"; id: string }
   | { type: "close"; id: string }
   | { type: "pin"; id: string }
