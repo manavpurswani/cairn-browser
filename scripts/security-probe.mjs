@@ -102,7 +102,19 @@ try {
       entered = (await inPage(url, `window.fs || (document.fullscreenElement ? "full screen" : "")`)) || "";
       await sleep(100);
     }
-    entered ||= `never (view ${await main(() => globalThis.__cairnState().view)}, activation ${await inPage(url, "navigator.userActivation.hasBeenActive")})`;
+    if (!entered) {
+      // Say why, so a CI quirk can be told from a real bug: does the window itself go full screen?
+      const why = await main(async ({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows()[0];
+        const before = `window full screen ${w.isFullScreen()}, fullscreenable ${w.isFullScreenable()}, visible ${w.isVisible()}, focused ${w.isFocused()}`;
+        w.setFullScreen(true);
+        await new Promise((r) => setTimeout(r, 1500));
+        const direct = w.isFullScreen();
+        w.setFullScreen(false);
+        return `${before}; setFullScreen works: ${direct}`;
+      });
+      entered = `never (view ${await main(() => globalThis.__cairnState().view)}, activation ${await inPage(url, "navigator.userActivation.hasBeenActive")}; ${why})`;
+    }
     // Asking for the lock can wait on a permission prompt: don't wait for it, just press Escape.
     await inPage(url, `navigator.keyboard.lock(["Escape"]).catch(() => undefined), "asked"`);
     await sleep(800);
