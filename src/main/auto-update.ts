@@ -28,11 +28,16 @@ export interface SelfUpdate {
  * failed: checking or downloading didn't work, so the caller falls back to the notice.
  */
 export async function selfUpdate(ready: (version: string) => void, failed: (error: unknown) => void): Promise<SelfUpdate> {
-  // electron-updater is CommonJS and exposes autoUpdater through a getter, which Node's import()
-  // doesn't list as a named export: it's on the module's exports, which import() calls default.
-  const mod = (await import("electron-updater")) as { autoUpdater?: AppUpdater; default?: { autoUpdater?: AppUpdater } };
-  const autoUpdater = mod.autoUpdater ?? mod.default?.autoUpdater;
-  if (!autoUpdater) throw new Error("electron-updater has no autoUpdater");
+  // electron-updater is CommonJS and exposes its classes through getters, which Node's import()
+  // doesn't list as named exports: they're on the module's exports, which import() calls default.
+  type Updaters = { NsisUpdater?: new () => AppUpdater; AppImageUpdater?: new () => AppUpdater };
+  const mod = (await import("electron-updater")) as Updaters & { default?: Updaters };
+  const lib = mod.default ?? mod;
+  // Picked here, not by electron-updater: it would choose its .deb updater (a root password, then
+  // dpkg) whenever the build carries a "deb" package-type file, and the AppImage must never do that.
+  const Updater = process.platform === "win32" ? lib.NsisUpdater : lib.AppImageUpdater;
+  if (!Updater) throw new Error("electron-updater has no updater for this system");
+  const autoUpdater = new Updater();
   autoUpdater.logger = null;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
