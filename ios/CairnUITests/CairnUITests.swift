@@ -81,7 +81,13 @@ final class CairnUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("http://example.com\n")
-        XCTAssertTrue(app.webViews.staticTexts["Example Domain"].waitForExistence(timeout: 20), "a plain http page loads")
+        let loaded = app.webViews.staticTexts["Example Domain"].waitForExistence(timeout: 20)
+        if !loaded {
+            let texts = app.webViews.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label)
+            let address = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Address'")).firstMatch.label
+            XCTFail("a plain http page loads. Address button: \(address). Page text: \(texts)")
+        }
+        XCTAssertTrue(app.buttons["Address: example.com, not secure. Edit"].exists, "and says it isn't secure")
     }
 
     func testFirstRunOffersTheFolderOrNoMac() {
@@ -155,7 +161,7 @@ final class CairnUITests: XCTestCase {
         let server = try PageServer()
         app.launchArguments += ["-CairnDemoOpen", "http://127.0.0.1:\(server.port)\(path)"]
         try launchWithMac()
-        XCTAssertTrue(app.buttons["Address: 127.0.0.1. Edit"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Address: 127.0.0.1, not secure. Edit"].waitForExistence(timeout: 15), "test pages are plain http, so the address says not secure")
         return server
     }
 
