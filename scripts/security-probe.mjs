@@ -33,6 +33,8 @@ const DOWNLOAD = Buffer.from("probe download\n");
 
 const server = createServer((req, res) => {
   const path = (req.url ?? "/").split("?")[0];
+  // Only for a request carrying the probe's cookie: what a signed-in site's private picture looks like.
+  if (path === "/private.png") return void (/probe=1/.test(req.headers.cookie ?? "") ? res.writeHead(200, { "Content-Type": "image/png" }).end(PNG) : res.writeHead(403).end());
   if (path === "/secret") return void res.writeHead(200, { "Content-Type": "text/plain" }).end(SECRET);
   if (path === "/file.bin") return void res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="probe.bin"', "Content-Length": DOWNLOAD.length }).end(DOWNLOAD);
   if (path === "/signin") return void res.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>Sign in - Google Accounts</title><p>Pretend sign-in</p>");
@@ -81,9 +83,12 @@ try {
   {
     const url = `${base}/page`;
     await openTab(url);
-    const lock = await inPage(url, `document.documentElement.requestFullscreen().then(() => navigator.keyboard.lock(["Escape"])).then(() => "locked", (e) => "refused: " + e.name)`);
-    await sleep(800);
+    const entered = await inPage(url, `document.documentElement.requestFullscreen().then(() => "full screen", (e) => "refused: " + e.name)`);
+    await sleep(300);
     const hint = await main(() => globalThis.__cairnState().overlay);
+    // Asking for the lock can wait on a permission prompt: don't wait for it, just press Escape.
+    await inPage(url, `navigator.keyboard.lock(["Escape"]).catch(() => undefined), "asked"`);
+    await sleep(800);
     await main(({ webContents }, u) => {
       const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
       w.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
@@ -91,7 +96,7 @@ try {
     }, url);
     await sleep(1200);
     const still = await inPage(url, `!!document.fullscreenElement`);
-    report("a page can lock the Escape key", lock === "locked", lock);
+    if (entered !== "full screen") report("full screen never started, so this check proves nothing", true, entered);
     report("Escape leaves full screen", still, still ? "still full screen" : "left");
     report("full screen says how to leave", !(hint && hint.kind === "toast" && /esc/i.test(hint.text)), hint ? `${hint.kind}: ${hint.text ?? ""}` : "no hint");
     await inPage(url, `document.fullscreenElement ? document.exitFullscreen() : null`).catch(() => undefined);
@@ -152,27 +157,37 @@ try {
       join(b, "page.html"),
       `<!doctype html><title>Local page</title><script>
       const pixels = (src) => new Promise((done) => { const i = new Image(); i.onload = () => { const c = document.createElement("canvas"); c.width = 2; c.height = 1; const g = c.getContext("2d"); g.drawImage(i, 0, 0); try { done(g.getImageData(0, 0, 2, 1).data[0] === 255 ? "read" : "no"); } catch (e) { done("tainted"); } }; i.onerror = () => done("blocked"); i.src = src; });
-      window.__probe = Promise.all([
+      window.run = () => Promise.all([
         fetch(${JSON.stringify(txt)}).then((r) => r.text()).then((t) => (t.includes(${JSON.stringify(SECRET)}) ? "read" : "no"), () => "blocked"),
         pixels(${JSON.stringify(png)}),
         fetch(${JSON.stringify(`${base}/secret`)}, { credentials: "include" }).then((r) => r.text()).then((t) => (t.includes(${JSON.stringify(SECRET)}) ? "read" : "no"), () => "blocked"),
         pixels(${JSON.stringify(own)}),
+        pixels(${JSON.stringify(`${base}/private.png`)}),
+        new Promise((done) => { const w = window.open(${JSON.stringify(`${base}/secret`)}, "probe", "popup,width=300,height=300"); if (!w) return done("blocked"); setTimeout(() => { try { done(w.document.body.innerText.includes(${JSON.stringify(SECRET)}) ? "read" : "no"); } catch (e) { done("blocked"); } w.close(); }, 2000); }),
       ]);
       </script><p>Local</p>`,
     );
     const url = pathToFileURL(join(b, "page.html")).href;
     await openTab(url);
-    const [fetchFile, otherImage, otherSite, ownImage] = await inPage(url, "window.__probe", ["timed out", "timed out", "timed out", "timed out"]);
+    // The site has signed you in: a cookie that goes along even on cross-site requests.
+    const cookie = await main(({ webContents }, [u, b]) => webContents.getAllWebContents().find((w) => w.getURL() === u).session.cookies.set({ url: b, name: "probe", value: "1", secure: true, sameSite: "no_restriction" }).then(() => "set", (e) => String(e)), [url, base]);
+    const [fetchFile, otherImage, otherSite, ownImage, privateImage, popup] = await inPage(url, "run()", Array(6).fill("timed out"));
     report("a local page can fetch another file", fetchFile === "read", fetchFile);
     report("a local page can read pixels of a picture elsewhere", otherImage === "read", otherImage);
     report("a local page can read another site without its consent", otherSite === "read", otherSite);
+    report("a local page can read a signed-in site's picture", privateImage === "read", `${privateImage}; cookie ${cookie}`);
+    report("a local page can read a pop-up it opened on another site", popup === "read", popup);
     console.log(`        (still works: a local page shows its own folder's pictures: ${ownImage})`);
     if (ownImage === "blocked") report("a local page can't show its own pictures", true, "regression");
   }
 } finally {
   await within(app.close().catch(() => undefined), 15_000);
   server.close();
-  rmSync(work, { recursive: true, force: true });
+  try {
+    rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  } catch {
+    // Windows can hold a cache file a moment after Cairn exits; the runner's temp folder goes anyway.
+  }
 }
 
 const open = results.filter((r) => r.open).length;
