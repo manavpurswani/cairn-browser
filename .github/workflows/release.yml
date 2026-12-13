@@ -94,10 +94,10 @@ jobs:
       - name: Smoke test the Intel build (under Rosetta)
         run: |
           if ! arch -x86_64 /usr/bin/true 2>/dev/null; then echo "Rosetta isn't installed on this runner: skipped."; exit 0; fi
-          # Rosetta translates the whole Electron framework on first launch, which takes a while here.
+          # Rosetta translates the whole Electron framework on first launch: 2 to over 4 minutes here.
           ( CAIRN_SMOKE_TEST=ui ELECTRON_ENABLE_LOGGING=1 dist/mac/Cairn.app/Contents/MacOS/Cairn > smoke-x64.txt 2>&1; echo "exited with $?" >> smoke-x64.txt ) &
           pid=$!
-          for i in $(seq 240); do sleep 1; grep -q CAIRN_READY smoke-x64.txt && break; kill -0 $pid 2>/dev/null || break; done
+          for i in $(seq 480); do sleep 1; grep -q CAIRN_READY smoke-x64.txt && break; kill -0 $pid 2>/dev/null || break; done
           echo "after ${i}s"
           pkill -f "dist/mac/Cairn.app" 2>/dev/null || true
           tail -40 smoke-x64.txt
