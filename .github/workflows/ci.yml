@@ -49,7 +49,13 @@ jobs:
       - name: Probe
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node scripts/security-probe.mjs; else node scripts/security-probe.mjs; fi
+          # Linux: a window manager on the virtual display, or no window can go full screen.
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y -qq openbox > /dev/null
+            xvfb-run -a sh -c 'openbox & sleep 1; node scripts/security-probe.mjs'
+          else
+            node scripts/security-probe.mjs
+          fi
   ios:
     # The iPhone app: the file reader's tests (against fixtures the Mac code writes), then a
     # simulator build with no signing.
