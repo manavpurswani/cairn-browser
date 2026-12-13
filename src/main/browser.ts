@@ -422,6 +422,18 @@ export class Cairn {
     return process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text";
   }
 
+  /**
+   * For Settings: whether Drive's sign-in can only be kept until you quit. Only Linux can lack a
+   * keyring, and asking touches the keychain, so it's asked there alone, once (a Mac would be
+   * asked for the keychain on every screen update otherwise).
+   */
+  private memoryOnlyAnswer: boolean | null = null;
+  private get driveMemoryOnly(): boolean {
+    if (process.platform !== "linux" || !app.isReady()) return false;
+    this.memoryOnlyAnswer ??= !this.keychain;
+    return this.memoryOnlyAnswer;
+  }
+
   /** The refresh token, encrypted with the system keychain. */
   private readDriveToken(): string | null {
     if (!this.keychain) return this.driveTokenInMemory;
@@ -642,7 +654,7 @@ export class Cairn {
       update: this.update && this.setup.behavior.checkUpdates && this.update.version !== this.dismissedUpdate ? this.update : null,
       ports: this.ports,
       icloud: icloudAvailable(),
-      drive: { available: builtInClient() !== null, email: this.prefs.drive?.email ?? null, memoryOnly: !this.keychain, ...this.driveState },
+      drive: { available: builtInClient() !== null, email: this.prefs.drive?.email ?? null, memoryOnly: this.driveMemoryOnly, ...this.driveState },
     };
   }
 
