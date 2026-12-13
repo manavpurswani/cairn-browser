@@ -142,7 +142,8 @@ function Feature({ title, body, hue, tag, demo, flip }: { title: string; body: s
   );
 }
 
-const SHORT: Record<Sys, string> = { "mac-arm": "Mac", "mac-intel": "Mac", windows: "Windows", linux: "Linux" };
+/** What the hero button names: on a Mac, which chip too, since the two builds differ. */
+const SHORT: Record<Sys, string> = { "mac-arm": "Mac (Apple silicon)", "mac-intel": "Mac (Intel)", windows: "Windows", linux: "Linux" };
 
 /** The hero's button: the build for this computer, straight from the latest release. */
 function HeroInstall({ seen, release, sectionLink }: { seen: Seen; release: Release; sectionLink: (e: MouseEvent<HTMLAnchorElement>) => void }) {
@@ -162,7 +163,7 @@ function HeroInstall({ seen, release, sectionLink }: { seen: Seen; release: Rele
     note = "The first public release is on its way. Watch the repository on GitHub to hear when it's out.";
   } else {
     label = `Install for ${SHORT[build.sys]}`;
-    note = typeof release === "object" && file ? `Version ${release.version}, ${build.sys === "mac-arm" ? "for Macs with Apple silicon" : build.sys === "mac-intel" ? "for Macs with Intel" : `for ${build.name}`}. ${megabytes(file.size)}.` : "Free and open source.";
+    note = typeof release === "object" && file ? `Version ${release.version}, ${megabytes(file.size)}.` : "Free and open source.";
   }
   const Mark = build?.Mark;
   return (
@@ -178,7 +179,7 @@ function HeroInstall({ seen, release, sectionLink }: { seen: Seen; release: Rele
         {note}{" "}
         {build && (
           <a href="#install" onClick={sectionLink}>
-            Other computers
+            {build.sys === "mac-arm" || build.sys === "mac-intel" ? "Different Mac or computer?" : "Other computers"}
           </a>
         )}
       </p>
