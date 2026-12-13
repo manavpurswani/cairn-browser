@@ -78,6 +78,8 @@ const inPage = (url, code, fallback = "timed out") =>
 try {
   await app.firstWindow();
   await main(() => new Promise((r) => (globalThis.__cairnAct ? r() : setTimeout(r, 1000))));
+  // A fresh profile opens on the welcome screen, where tabs aren't on screen (and can't go full screen).
+  await main(() => globalThis.__cairnAct({ type: "view", view: "browser" }));
 
   // 1. Full-screen trap: a page goes full screen, locks the Escape key, and hopes you can't leave.
   {
@@ -100,7 +102,7 @@ try {
       entered = (await inPage(url, `window.fs || (document.fullscreenElement ? "full screen" : "")`)) || "";
       await sleep(100);
     }
-    entered ||= "never: " + (await inPage(url, `"activation " + navigator.userActivation.hasBeenActive`));
+    entered ||= `never (view ${await main(() => globalThis.__cairnState().view)}, activation ${await inPage(url, "navigator.userActivation.hasBeenActive")})`;
     // Asking for the lock can wait on a permission prompt: don't wait for it, just press Escape.
     await inPage(url, `navigator.keyboard.lock(["Escape"]).catch(() => undefined), "asked"`);
     await sleep(800);

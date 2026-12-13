@@ -81,7 +81,8 @@ final class CairnUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("http://example.com\n")
-        let loaded = app.webViews.staticTexts["Example Domain"].waitForExistence(timeout: 20)
+        // example.com's wording changes now and then; it always says it's for documentation examples.
+        let loaded = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'documentation examples'")).firstMatch.waitForExistence(timeout: 20)
         if !loaded {
             let texts = app.webViews.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label)
             let address = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Address'")).firstMatch.label
