@@ -13,13 +13,13 @@
  * in its own block, in the frame that asked, before the page's scripts.
  */
 import { ipcMain, net } from "electron";
-import type { Session, WebContents } from "electron";
+import type { Session, WebContents, WebFrameMain } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "tldts-experimental";
 import { ElectronBlocker } from "@ghostery/adblocker-electron";
 import { ruleMatches } from "../shared/setup";
-import { fileReadBlocked } from "../shared/file-guard";
+import { fileGuard } from "../shared/file-guard";
 import type { SiteRule } from "../shared/setup";
 
 /** Cairn's cosmetic preload, built next to the UI preload. */
@@ -77,10 +77,16 @@ export class AdBlock {
     // Electron keeps one onBeforeRequest listener per session, so this one stays for good: it
     // always applies the local-file guard, and hands the rest to the blocker while it's attached.
     session.webRequest.onBeforeRequest({ urls: ["<all_urls>"] }, (d, cb) => {
-      if (fileReadBlocked(d.url, d.resourceType)) return cb({ cancel: true });
+      if (fileGuard(d.url, d.resourceType, requester(d)) === "cancel") return cb({ cancel: true });
       const b = this.blocker;
       if (!b || !this.sessions.get(session) || this.allowed(pageHost(d.url, d.resourceType, d.webContents?.getURL()))) return cb({});
       b.onBeforeRequest(d, cb);
+    });
+    // What a local page may load from the web goes without cookies (see file-guard.ts).
+    session.webRequest.onBeforeSendHeaders({ urls: ["http://*/*", "https://*/*"] }, (d, cb) => {
+      if (fileGuard(d.url, d.resourceType, requester(d)) !== "anonymous") return cb({});
+      const requestHeaders = Object.fromEntries(Object.entries(d.requestHeaders).filter(([k]) => k.toLowerCase() !== "cookie"));
+      cb({ requestHeaders });
     });
     if (this.wanted && this.blocker) this.attach(session);
   }
@@ -161,6 +167,15 @@ export class AdBlock {
         return null;
       });
     return this.loading;
+  }
+}
+
+/** The URL of the frame that made a request: the tab's page when the frame has gone. */
+function requester(d: { frame?: WebFrameMain | null; webContents?: WebContents }): string | undefined {
+  try {
+    return d.frame?.url || d.webContents?.getURL();
+  } catch {
+    return d.webContents?.getURL();
   }
 }
 

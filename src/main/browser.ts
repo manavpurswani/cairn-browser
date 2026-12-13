@@ -1162,7 +1162,11 @@ export class Cairn {
     wc.setWindowOpenHandler((details) => {
       if (!/^(https?|about):/i.test(details.url) || this.justPipped(wc)) return { action: "deny" };
       // Real popups (sign-in windows) keep window.opener; links that open "in a new tab" become tabs.
-      if (details.disposition === "new-window") {
+      // A local page's never do: with the file privileges Cairn can't turn off (file-guard.ts),
+      // it could read whatever site the pop-up went to.
+      const local = /^file:/i.test(wc.getURL());
+      if (local && !/^https?:/i.test(details.url)) return { action: "deny" };
+      if (details.disposition === "new-window" && !local) {
         return {
           action: "allow",
           overrideBrowserWindowOptions: {
