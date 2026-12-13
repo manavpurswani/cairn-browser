@@ -28,7 +28,11 @@ export interface SelfUpdate {
  * failed: checking or downloading didn't work, so the caller falls back to the notice.
  */
 export async function selfUpdate(ready: (version: string) => void, failed: (error: unknown) => void): Promise<SelfUpdate> {
-  const { autoUpdater } = (await import("electron-updater")) as { autoUpdater: AppUpdater };
+  // electron-updater is CommonJS and exposes autoUpdater through a getter, which Node's import()
+  // doesn't list as a named export: it's on the module's exports, which import() calls default.
+  const mod = (await import("electron-updater")) as { autoUpdater?: AppUpdater; default?: { autoUpdater?: AppUpdater } };
+  const autoUpdater = mod.autoUpdater ?? mod.default?.autoUpdater;
+  if (!autoUpdater) throw new Error("electron-updater has no autoUpdater");
   autoUpdater.logger = null;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;

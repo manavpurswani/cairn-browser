@@ -669,7 +669,7 @@ export class Cairn {
   private dismissedUpdate: string | null = null;
 
   /** Windows and the Linux AppImage download updates themselves; null elsewhere, or once that failed. */
-  private selfUpdater: Promise<SelfUpdate> | null = null;
+  private selfUpdater: Promise<SelfUpdate | null> | null = null;
 
   /**
    * Checks for a newer release shortly after launch and every 12 hours, while the Setup allows it.
@@ -680,25 +680,28 @@ export class Cairn {
     const test = process.env.CAIRN_SMOKE_TEST;
     if ((test && test !== "update") || !app.isPackaged) return;
     if (canSelfUpdate()) {
-      this.selfUpdater = selfUpdate(
-        (version) => {
-          this.update = { version, url: RELEASES, ready: true };
-          this.emit();
-          if (test) console.log(`CAIRN_UPDATE_READY ${version}`);
-        },
-        (error) => {
-          if (test) console.log("CAIRN_UPDATE_FAILED", error);
-          // Fall back to the notice, unless an update is already downloaded and waiting.
-          if (this.selfUpdater && !this.update?.ready) {
-            this.selfUpdater = null;
-            void run();
-          }
-        },
-      );
+      const failed = (error: unknown) => {
+        if (test) console.log("CAIRN_UPDATE_FAILED", error);
+        // Fall back to the notice, unless an update is already downloaded and waiting.
+        if (this.selfUpdater && !this.update?.ready) {
+          this.selfUpdater = null;
+          void run();
+        }
+      };
+      const ready = (version: string) => {
+        this.update = { version, url: RELEASES, ready: true };
+        this.emit();
+        if (test) console.log(`CAIRN_UPDATE_READY ${version}`);
+      };
+      this.selfUpdater = selfUpdate(ready, failed).catch((e: unknown) => {
+        failed(e);
+        return null;
+      });
     }
     const run = async () => {
       if (!this.setup.behavior.checkUpdates || this.update?.ready) return;
-      if (this.selfUpdater) return void (await this.selfUpdater).check();
+      const self = await this.selfUpdater;
+      if (self) return void self.check();
       const found = await checkForUpdate(app.getVersion());
       if (found?.version !== this.update?.version) {
         this.update = found ? { ...found, ready: false } : null;
@@ -711,7 +714,7 @@ export class Cairn {
 
   private installUpdate(): void {
     if (!this.update?.ready || !this.selfUpdater) return;
-    void this.selfUpdater.then((u) => u.install());
+    void this.selfUpdater.then((u) => u?.install());
   }
 
   private emit(): void {
