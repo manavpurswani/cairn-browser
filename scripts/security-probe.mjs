@@ -83,9 +83,24 @@ try {
   {
     const url = `${base}/page`;
     await openTab(url);
-    const entered = await inPage(url, `document.documentElement.requestFullscreen().then(() => "full screen", (e) => "refused: " + e.name)`);
-    await sleep(300);
-    const hint = await main(() => globalThis.__cairnState().overlay);
+    // A real click, so the page has the user activation full screen needs.
+    await inPage(url, `document.onclick = () => document.documentElement.requestFullscreen().then(() => (window.fs = "full screen"), (e) => (window.fs = "refused: " + e.name)), "ready"`);
+    await main(({ webContents }, u) => {
+      const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
+      w.focus();
+      w.sendInputEvent({ type: "mouseDown", x: 40, y: 40, button: "left", clickCount: 1 });
+      w.sendInputEvent({ type: "mouseUp", x: 40, y: 40, button: "left", clickCount: 1 });
+    }, url);
+    // Watch for the hint while full screen starts: a toast doesn't stay up for long.
+    let hint = null;
+    let entered = "";
+    for (let i = 0; i < 50 && !(hint && entered); i++) {
+      const o = await main(() => globalThis.__cairnState().overlay);
+      if (o && o.kind === "toast") hint ??= o;
+      entered = (await inPage(url, `window.fs || (document.fullscreenElement ? "full screen" : "")`)) || "";
+      await sleep(100);
+    }
+    entered ||= "never: " + (await inPage(url, `"activation " + navigator.userActivation.hasBeenActive`));
     // Asking for the lock can wait on a permission prompt: don't wait for it, just press Escape.
     await inPage(url, `navigator.keyboard.lock(["Escape"]).catch(() => undefined), "asked"`);
     await sleep(800);
@@ -98,7 +113,7 @@ try {
     const still = await inPage(url, `!!document.fullscreenElement`);
     if (entered !== "full screen") report("full screen never started, so this check proves nothing", true, entered);
     report("Escape leaves full screen", still, still ? "still full screen" : "left");
-    report("full screen says how to leave", !(hint && hint.kind === "toast" && /esc/i.test(hint.text)), hint ? `${hint.kind}: ${hint.text ?? ""}` : "no hint");
+    report("full screen says how to leave", !(hint && /esc/i.test(hint.text)), hint ? `toast: ${hint.text ?? ""}` : "no hint");
     await inPage(url, `document.fullscreenElement ? document.exitFullscreen() : null`).catch(() => undefined);
     await sleep(500);
   }
