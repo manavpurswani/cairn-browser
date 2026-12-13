@@ -87,20 +87,23 @@ try {
     await openTab(url);
     // A real click, so the page has the user activation full screen needs.
     await inPage(url, `document.onclick = () => document.documentElement.requestFullscreen().then(() => (window.fs = "full screen"), (e) => (window.fs = "refused: " + e.name)), "ready"`);
-    await main(({ webContents }, u) => {
-      const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
-      w.focus();
-      w.sendInputEvent({ type: "mouseDown", x: 40, y: 40, button: "left", clickCount: 1 });
-      w.sendInputEvent({ type: "mouseUp", x: 40, y: 40, button: "left", clickCount: 1 });
-    }, url);
-    // Watch for the hint while full screen starts: a toast doesn't stay up for long.
+    // Watch for the hint while full screen starts: a toast doesn't stay up for long. On Linux's
+    // virtual display the first click sometimes goes unanswered, so try up to three clicks.
     let hint = null;
     let entered = "";
-    for (let i = 0; i < 50 && !(hint && entered); i++) {
-      const o = await main(() => globalThis.__cairnState().overlay);
-      if (o && o.kind === "toast") hint ??= o;
-      entered = (await inPage(url, `window.fs || (document.fullscreenElement ? "full screen" : "")`)) || "";
-      await sleep(100);
+    for (let attempt = 0; attempt < 3 && !entered; attempt++) {
+      await main(({ webContents }, u) => {
+        const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
+        w.focus();
+        w.sendInputEvent({ type: "mouseDown", x: 40, y: 40, button: "left", clickCount: 1 });
+        w.sendInputEvent({ type: "mouseUp", x: 40, y: 40, button: "left", clickCount: 1 });
+      }, url);
+      for (let i = 0; i < 30 && !(hint && entered); i++) {
+        const o = await main(() => globalThis.__cairnState().overlay);
+        if (o && o.kind === "toast") hint ??= o;
+        entered = (await inPage(url, `window.fs || (document.fullscreenElement ? "full screen" : "")`)) || "";
+        await sleep(100);
+      }
     }
     if (!entered) {
       // Say why, so a CI quirk can be told from a real bug: does the window itself go full screen?
