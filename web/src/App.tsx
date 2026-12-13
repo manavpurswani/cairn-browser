@@ -1,15 +1,52 @@
 import { m, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { AdsDemo, HeroDemo, HistoryDemo, ImportDemo, PreviewDemo, SplitDemo } from "./demos";
 import { PausedContext } from "./loop";
 import { Exploded } from "./exploded";
 import { useSectionLink } from "./smooth-scroll";
+import { AppleMark, LinuxMark, WindowsMark } from "./marks";
 
 const REPO = "manavpurswani/cairn-browser";
 const GITHUB = `https://github.com/${REPO}`;
 
-type Dl = { label: string; href: string; note: string; others: { label: string; href: string }[] };
+type Sys = "mac-arm" | "mac-intel" | "windows" | "linux";
+type File = { label: string; match: RegExp };
+type Build = { sys: Sys; name: string; detail: string; Mark: (p: { className?: string }) => ReactNode; files: File[] };
+
+/** Every desktop build, in the order the install section shows them. Names match release.yml's artifacts. */
+const BUILDS: Build[] = [
+  { sys: "mac-arm", name: "Mac with Apple silicon", detail: "M1 or later, so most Macs from 2021 on.", Mark: AppleMark, files: [{ label: ".dmg", match: /mac-arm64\.dmg$/i }] },
+  { sys: "mac-intel", name: "Mac with Intel", detail: "Older Macs with an Intel processor, on macOS 12 or later.", Mark: AppleMark, files: [{ label: ".dmg", match: /mac-x64\.dmg$/i }] },
+  { sys: "windows", name: "Windows", detail: "64-bit Windows 10 and 11.", Mark: WindowsMark, files: [{ label: ".exe", match: /win-x64\.exe$/i }] },
+  { sys: "linux", name: "Linux", detail: "64-bit. The .deb for Ubuntu and Debian, the AppImage for the rest.", Mark: LinuxMark, files: [{ label: ".deb", match: /\.deb$/i }, { label: "AppImage", match: /\.AppImage$/i }] },
+];
+
+/** What to do the first time, while the builds aren't signed. */
+const FIRST_OPEN: Record<"mac" | "windows" | "linux", { title: string; steps: string[] }> = {
+  mac: {
+    title: "Mac",
+    steps: [
+      "Open the downloaded .dmg and drag Cairn to Applications.",
+      "Open Cairn. macOS says it can't verify the developer.",
+      "In System Settings, Privacy & Security, scroll down and click Open Anyway. You only do this once.",
+    ],
+  },
+  windows: {
+    title: "Windows",
+    steps: ["Open the downloaded installer.", "Windows says it protected your PC. Click More info, then Run anyway. You only do this once."],
+  },
+  linux: {
+    title: "Linux",
+    steps: ["For the .deb, open it in your software installer, or run sudo apt install ./Cairn-linux-amd64.deb.", "For the AppImage, mark it as executable (chmod +x), then open it."],
+  },
+};
+const family = (sys: Sys) => (sys === "mac-arm" || sys === "mac-intel" ? "mac" : sys);
+
+type Asset = { name: string; browser_download_url: string; size: number };
+/** loading: still asking GitHub. none: nothing published yet. */
+type Release = "loading" | "none" | { version: string; assets: Asset[] };
+type Seen = Sys | "mobile" | "other";
 
 function platform(): "mac" | "linux" | "windows" | "mobile" | "other" {
   const ua = navigator.userAgent.toLowerCase();
@@ -24,7 +61,7 @@ function platform(): "mac" | "linux" | "windows" | "mobile" | "other" {
 /**
  * Apple silicon or Intel. Chrome and Edge say so outright; Safari and Firefox only hint at it
  * through the graphics chip's name, and often hide even that. Unknown means Apple silicon
- * (every new Mac since 2023), with the Intel download one link away.
+ * (every new Mac since 2023), with the Intel download right next to it.
  */
 async function macChip(): Promise<"arm" | "intel" | "unknown"> {
   type UAData = { getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string }> };
@@ -48,40 +85,28 @@ async function macChip(): Promise<"arm" | "intel" | "unknown"> {
   return "unknown";
 }
 
-/** The right download for this computer, from the latest GitHub release. */
-function useDownload(): Dl {
-  const [dl, setDl] = useState<Dl>({ label: "Download", href: `${GITHUB}/releases`, note: "Free and open source, for Mac, Windows and Linux.", others: [] });
-  useEffect(() => {
+/** Which computer this is (a guess the install section lets you overrule), and the latest release. */
+function useInstall(): { seen: Seen; release: Release } {
+  const [seen, setSeen] = useState<Seen>(() => {
     const os = platform();
-    Promise.all([
-      fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
-      os === "mac" ? macChip() : Promise.resolve("unknown" as const),
-    ]).then(([rel, chip]: [{ tag_name: string; html_url: string; assets: { name: string; browser_download_url: string }[] } | null, "arm" | "intel" | "unknown"]) => {
-        if (!rel) {
-          setDl({ label: "Coming soon", href: `${GITHUB}/releases`, note: "The first public release is on its way. Watch the repository on GitHub to hear when it's out.", others: [] });
-          return;
-        }
-        const find = (re: RegExp) => rel.assets.find((a) => re.test(a.name))?.browser_download_url;
-        const arm = find(/arm64\.dmg$/i) ?? find(/\.dmg$/i), intel = find(/x64\.dmg$/i), deb = find(/\.deb$/i), appimage = find(/\.AppImage$/i), win = find(/win-x64\.exe$/i);
-        const mac = chip === "intel" && intel ? intel : arm;
-        const v = rel.tag_name.replace(/^v/, "");
-        const all = [
-          { label: "Mac with Apple silicon (.dmg)", href: arm },
-          { label: "Mac with Intel (.dmg)", href: intel },
-          { label: "Windows (.exe)", href: win },
-          { label: "Linux (.deb)", href: deb },
-          { label: "Linux (AppImage)", href: appimage },
-        ].filter((x): x is { label: string; href: string } => Boolean(x.href));
-        if (os === "mac" && mac) setDl({ label: "Download for Mac", href: mac, note: mac === intel ? `Version ${v}, for Macs with an Intel processor.` : `Version ${v}, for Macs with Apple silicon (M1 or later).`, others: all.filter((x) => x.href !== mac) });
-        else if (os === "windows" && win) setDl({ label: "Download for Windows", href: win, note: `Version ${v}, for 64-bit Windows 10 and 11.`, others: all.filter((x) => x.href !== win) });
-        else if (os === "linux" && deb) setDl({ label: "Download for Linux", href: deb, note: `Version ${v}, for 64-bit Linux.`, others: all.filter((x) => x.href !== deb) });
-        else setDl({ label: "All downloads", href: rel.html_url, note: `Version ${v}, for Mac, Windows and Linux.`, others: all });
-      });
+    return os === "mac" ? "mac-arm" : os;
+  });
+  const [release, setRelease] = useState<Release>("loading");
+  useEffect(() => {
+    if (platform() === "mac") void macChip().then((chip) => chip === "intel" && setSeen("mac-intel"));
+    fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((rel: { tag_name: string; assets: Asset[] } | null) => setRelease(rel ? { version: rel.tag_name.replace(/^v/, ""), assets: rel.assets } : "none"));
   }, []);
-  return dl;
+  return { seen, release };
 }
+
+function asset(release: Release, file: File): Asset | null {
+  return typeof release === "object" ? (release.assets.find((a) => file.match.test(a.name)) ?? null) : null;
+}
+
+const megabytes = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 function Swipe({ children }: { children: ReactNode }) {
   return (
@@ -117,8 +142,143 @@ function Feature({ title, body, hue, tag, demo, flip }: { title: string; body: s
   );
 }
 
+const SHORT: Record<Sys, string> = { "mac-arm": "Mac", "mac-intel": "Mac", windows: "Windows", linux: "Linux" };
+
+/** The hero's button: the build for this computer, straight from the latest release. */
+function HeroInstall({ seen, release, sectionLink }: { seen: Seen; release: Release; sectionLink: (e: MouseEvent<HTMLAnchorElement>) => void }) {
+  const build = BUILDS.find((b) => b.sys === seen);
+  const file = build ? asset(release, build.files[0]) : null;
+  const primary = "press inline-flex h-12 items-center gap-2.5 rounded-xl bg-accent-fill px-6 font-semibold text-on-accent no-underline hover:brightness-105";
+  let label: string;
+  let note: string;
+  if (seen === "mobile") {
+    label = "Get it for your computer";
+    note = "Cairn for iPhone and Android is on its way to the App Store and Google Play.";
+  } else if (!build) {
+    label = "See the downloads";
+    note = "Free and open source, for Mac, Windows and Linux.";
+  } else if (release === "none") {
+    label = `Coming soon for ${SHORT[build.sys]}`;
+    note = "The first public release is on its way. Watch the repository on GitHub to hear when it's out.";
+  } else {
+    label = `Install for ${SHORT[build.sys]}`;
+    note = typeof release === "object" && file ? `Version ${release.version}, ${build.sys === "mac-arm" ? "for Macs with Apple silicon" : build.sys === "mac-intel" ? "for Macs with Intel" : `for ${build.name}`}. ${megabytes(file.size)}.` : "Free and open source.";
+  }
+  const Mark = build?.Mark;
+  return (
+    <>
+      <div className="mt-8 flex flex-wrap gap-3">
+        <a href={file ? file.browser_download_url : "#install"} onClick={file ? undefined : sectionLink} className={primary}>
+          {Mark && <Mark className="h-[18px] w-[18px]" />}
+          {label}
+        </a>
+        <a href={GITHUB} className="press inline-flex h-12 items-center rounded-xl bg-ink/8 px-6 font-semibold text-ink no-underline hover:bg-ink/12">View the source</a>
+      </div>
+      <p className="mt-4 text-[14px] text-ink-2">
+        {note}{" "}
+        {build && (
+          <a href="#install" onClick={sectionLink}>
+            Other computers
+          </a>
+        )}
+      </p>
+    </>
+  );
+}
+
+/** Every build, with this computer's marked, in case the guess was wrong. Then what to do on first open. */
+function InstallSection({ seen, release }: { seen: Seen; release: Release }) {
+  const guessed = BUILDS.some((b) => b.sys === seen) ? (seen as Sys) : null;
+  const [steps, setSteps] = useState<"mac" | "windows" | "linux">(guessed ? family(guessed) : "mac");
+  useEffect(() => {
+    if (guessed) setSteps(family(guessed));
+  }, [guessed]);
+  const first = FIRST_OPEN[steps];
+  return (
+    <section id="install" className="bg-surface py-24" aria-labelledby="install-title">
+      <div className="wrap">
+        <Rise>
+          <h2 id="install-title" className="text-[34px] md:text-[46px]">Install Cairn on your computer.</h2>
+          <p className="mt-4 max-w-[36em] text-ink-2">
+            {typeof release === "object" ? `Version ${release.version}, free and open source. ` : ""}
+            {guessed ? "Yours is marked. If that's the wrong one, every build is here." : "Pick your computer."}
+            {release === "none" && (
+              <>
+                {" "}The first public release is on its way: <a href={`${GITHUB}/releases`}>watch for it on GitHub</a>.
+              </>
+            )}
+          </p>
+        </Rise>
+        <ul className="mt-10 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+          {BUILDS.map((b) => {
+            const mine = b.sys === guessed;
+            return (
+              <li key={b.sys} className={`relative flex flex-col rounded-2xl bg-bg p-5 ${mine ? "ring-2 ring-accent" : "ring-1 ring-line"}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <b.Mark className="h-7 w-7 text-ink" />
+                  {mine && (
+                    <span className="tint rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold" style={{ ["--hue" as string]: "#d4573b" }}>
+                      Your computer
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-4 text-[20px]">{b.name}</h3>
+                <p className="mt-1 mb-5 text-[14.5px] text-ink-2">{b.detail}</p>
+                <div className="mt-auto grid gap-2">
+                  {b.files.map((f) => {
+                    const a = asset(release, f);
+                    const look = mine ? "bg-accent-fill text-on-accent hover:brightness-105" : "bg-ink/8 text-ink hover:bg-ink/12";
+                    return a ? (
+                      <a key={f.label} href={a.browser_download_url} onClick={() => setSteps(family(b.sys))} className={`press flex h-11 items-center justify-between gap-3 rounded-xl px-4 font-semibold whitespace-nowrap no-underline ${look}`}>
+                        <span>Download {f.label}</span>
+                        <span className="font-mono text-[12.5px] font-medium tabular-nums opacity-80">{megabytes(a.size)}</span>
+                      </a>
+                    ) : (
+                      <span key={f.label} className="flex h-11 items-center rounded-xl px-4 text-[15px] font-medium text-ink-2 ring-1 ring-line ring-inset">
+                        {release === "loading" ? `${f.label}, checking…` : `${f.label}, coming soon`}
+                      </span>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-12 grid gap-8 md:grid-cols-[5fr_7fr]">
+          <div>
+            <h3 className="text-[24px]">Opening it the first time</h3>
+            <p className="mt-2 text-[15.5px] text-ink-2">These first builds aren't signed yet, so your computer asks once before opening Cairn.</p>
+            <div role="group" aria-label="Show the steps for" className="mt-5 inline-flex rounded-xl bg-ink/8 p-1">
+              {(["mac", "windows", "linux"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={steps === k}
+                  onClick={() => setSteps(k)}
+                  className={`press h-9 cursor-pointer rounded-lg border-0 px-4 text-[14.5px] font-semibold ${steps === k ? "bg-bg text-ink shadow-sm" : "bg-transparent text-ink-2 hover:text-ink"}`}
+                >
+                  {FIRST_OPEN[k].title}
+                </button>
+              ))}
+            </div>
+          </div>
+          <ol className="grid list-none content-start gap-3 p-0" aria-label={`First open on ${first.title}`}>
+            {first.steps.map((s, i) => (
+              <li key={s} className="flex gap-4 rounded-xl bg-bg p-4 ring-1 ring-line">
+                <span className="font-mono text-[15px] font-semibold text-accent-ink tabular-nums">{i + 1}</span>
+                <span>{s}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <p className="mt-12 text-[15px] text-ink-2">On a phone? Cairn for iPhone and Android opens the spaces your computer syncs, and is on its way to the App Store and Google Play.</p>
+      </div>
+    </section>
+  );
+}
+
 export function App() {
-  const dl = useDownload();
+  const { seen, release } = useInstall();
   const sectionLink = useSectionLink();
   const [paused, setPaused] = useState(false);
   const pause = useMemo(() => ({ paused, toggle: () => setPaused((p) => !p) }), [paused]);
@@ -142,16 +302,7 @@ export function App() {
               Your whole browser, in <Swipe>one readable file</Swipe>.
             </h1>
             <p className="mt-6 max-w-[33em] text-[19px] text-ink-2">A calm browser with spaces, split view and ad blocking built in. How it looks and behaves lives in a Setup file on your computer, and changes the moment you save it.</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href={dl.href} className="press inline-flex h-12 items-center rounded-xl bg-accent-fill px-6 font-semibold text-on-accent no-underline hover:brightness-105">{dl.label}</a>
-              <a href={GITHUB} className="press inline-flex h-12 items-center rounded-xl bg-ink/8 px-6 font-semibold text-ink no-underline hover:bg-ink/12">View the source</a>
-            </div>
-            <p className="mt-4 text-[14px] text-ink-2">{dl.note}</p>
-            {dl.others.length > 0 && (
-              <p className="mt-1 flex flex-wrap gap-x-4 text-[14px]">
-                {dl.others.map((o) => <a key={o.href} href={o.href}>{o.label}</a>)}
-              </p>
-            )}
+            <HeroInstall seen={seen} release={release} sectionLink={sectionLink} />
           </div>
           <HeroDemo />
         </section>
@@ -205,10 +356,10 @@ export function App() {
             </Rise>
             <ul className="grid list-none gap-3 p-0">
               {[
-                ["No telemetry or crash reports. Sync only through your own iCloud Drive, and only if you turn it on.", "#d4573b"],
+                ["No telemetry or crash reports. Sync only through your own iCloud Drive or Google Drive, and only if you turn it on.", "#d4573b"],
                 ["No history leaving your computer. Cookies are encrypted with your keychain.", "#3c6fd9"],
                 ["No search suggestions until you turn them on.", "#3aa676"],
-                ["Only two downloads of its own, carrying nothing about you: Google's Widevine module and Ghostery's ad-block lists.", "#8a5cf6"],
+                ["Only three requests of its own, carrying nothing about you: Google's Widevine module, Ghostery's ad-block lists and a twice-daily check with GitHub for a new version.", "#8a5cf6"],
               ].map(([t, hue]) => (
                 <li key={t} className="tint rounded-xl px-5 py-4 text-[16px] font-medium" style={{ ["--hue" as string]: hue }}>{t}</li>
               ))}
@@ -216,31 +367,7 @@ export function App() {
           </div>
         </section>
 
-        <section className="bg-surface py-24" aria-labelledby="install-title">
-          <div className="wrap grid gap-12 md:grid-cols-2">
-            <div>
-              <h2 id="install-title" className="text-[34px] md:text-[46px]">Installing on a Mac</h2>
-              <p className="mt-4 text-ink-2">This preview isn't signed yet, so macOS asks once before opening it.</p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <a href={dl.href} className="press inline-flex h-12 items-center rounded-xl bg-accent-fill px-6 font-semibold text-on-accent no-underline hover:brightness-105">{dl.label}</a>
-              </div>
-            </div>
-            <ol className="grid list-none gap-4 p-0 [counter-reset:s]">
-              {[
-                "Open the downloaded .dmg and drag Cairn to Applications.",
-                "Open Cairn. macOS says it can't verify the developer.",
-                "In System Settings, Privacy & Security, scroll down and click Open Anyway. You only do this once.",
-              ].map((s, i) => (
-                <li key={s} className="flex gap-4 rounded-xl bg-bg p-4 ring-1 ring-line">
-                  <span className="font-mono text-[15px] font-semibold text-accent-ink tabular-nums">{String(i + 1).padStart(2, "0")}</span>
-                  <span>{s}</span>
-                </li>
-              ))}
-              <li className="px-1 text-[14px] text-ink-2">On Windows, the installer isn't signed yet either: when Windows says it protected your PC, click More info, then Run anyway.</li>
-              <li className="px-1 text-[14px] text-ink-2">On Linux, use the .deb on Ubuntu and Debian, and the AppImage elsewhere.</li>
-            </ol>
-          </div>
-        </section>
+        <InstallSection seen={seen} release={release} />
       </main>
 
       <footer className="wrap flex flex-wrap items-center justify-between gap-4 border-t border-line py-10 text-[15px] text-ink-2">
