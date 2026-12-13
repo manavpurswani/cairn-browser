@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
@@ -24,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,11 +42,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import org.cairnbrowser.android.Cairn
 import org.cairnbrowser.core.WebAddress
 
@@ -93,23 +95,26 @@ fun AddressField(
     modifier: Modifier = Modifier,
 ) {
     val p = LocalPalette.current
-    var value by remember(initial) { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    // The current address starts selected, so typing replaces it.
+    val state = remember(initial) { TextFieldState(initial, TextRange(0, initial.length)) }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.drop(1).collect(onTextChange)
+    }
     BasicTextField(
-        value = value,
-        onValueChange = { value = it; onTextChange(it.text) },
-        singleLine = true,
+        state = state,
+        lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.ink),
         cursorBrush = SolidColor(p.accent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
-        keyboardActions = KeyboardActions(onGo = { if (value.text.isNotBlank()) onGo(value.text) }),
+        onKeyboardAction = { if (state.text.isNotBlank()) onGo(state.text.toString()) },
         modifier = modifier
             .focusRequester(focus)
             .onFocus(onFocusChange)
             .testTag("address")
             .semantics { contentDescription = placeholder },
-        decorationBox = { inner ->
+        decorator = { inner ->
             Box(contentAlignment = Alignment.CenterStart) {
-                if (value.text.isEmpty()) Text(placeholder, color = p.secondaryInk, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (state.text.isEmpty()) Text(placeholder, color = p.secondaryInk, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 inner()
             }
         },

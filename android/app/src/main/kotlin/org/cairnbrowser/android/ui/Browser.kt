@@ -53,6 +53,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -290,22 +293,25 @@ private fun PageMenu(cairn: Cairn, tab: TabSession, onFind: () -> Unit, onReader
 private fun FindBar(tab: TabSession, onClose: () -> Unit) {
     val p = LocalPalette.current
     val focus = remember { FocusRequester() }
-    var text by remember { mutableStateOf("") }
+    val state = rememberTextFieldState()
+    val text = state.text.toString()
     var result by remember { mutableStateOf<GeckoSession.FinderResult?>(null) }
     fun find(query: String?, backwards: Boolean = false) {
         tab.session.finder.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL
         tab.session.finder.find(query, if (backwards) GeckoSession.FINDER_FIND_BACKWARDS else 0).accept { result = it }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.drop(1).collect { if (it.isEmpty()) { tab.session.finder.clear(); result = null } else find(it) }
+    }
     Row(Modifier.fillMaxWidth().background(p.surface).imePadding().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.foundation.text.BasicTextField(
-            value = text,
-            onValueChange = { text = it; if (it.isEmpty()) { tab.session.finder.clear(); result = null } else find(it) },
-            singleLine = true,
+            state = state,
+            lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.ink),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(p.accent),
             modifier = Modifier.weight(1f).focusRequester(focus).testTag("find-field"),
-            decorationBox = { inner -> Box { if (text.isEmpty()) Text(stringResource(R.string.find_on_page), color = p.secondaryInk); inner() } },
+            decorator = { inner -> Box { if (text.isEmpty()) Text(stringResource(R.string.find_on_page), color = p.secondaryInk); inner() } },
         )
         result?.let { r -> Text(if (r.found) "${r.current}/${r.total}" else "0/0", color = p.secondaryInk, style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("find-count")) }
         IconButton(onClick = { find(null, backwards = true) }, enabled = text.isNotEmpty()) { Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.previous)) }
