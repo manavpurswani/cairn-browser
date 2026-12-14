@@ -70,8 +70,16 @@ async function waitFor(fn, tries = 50, ms = 200) {
 }
 
 try {
-  const ui = await app.firstWindow();
+  await app.firstWindow();
   await main(() => new Promise((r) => (globalThis.__cairnAct ? r() : setTimeout(r, 1000))));
+  // The window's UI (the sidebar), not the overlay that shares the window or a tab.
+  const ui = await waitFor(() => app.windows().find((w) => w.url().includes("surface=chrome")) ?? null, 50);
+  if (!ui) throw new Error("Cairn's UI page never appeared");
+  // What extensions' background workers print, to explain a failure.
+  await main(({ session }) => {
+    globalThis.__swLog = [];
+    session.fromPartition("persist:cairn").serviceWorkers.on("console-message", (_e, d) => globalThis.__swLog.push(`${d.message}`.slice(0, 200)));
+  });
   await main(() => globalThis.__cairnAct({ type: "view", view: "browser" }));
   await main(() => globalThis.__cairnAct({ type: "extensions", on: true }));
   check("extensions turn on", (await main(() => globalThis.__cairnState().extensions.on)) === true);
@@ -90,6 +98,11 @@ try {
   }, 50);
   check("page script runs", marks?.content === "ran");
   check("page script reaches the background worker", marks?.worker === "worker answered", marks?.worker);
+  if (marks?.worker !== "worker answered") {
+    const seen = await inContents(tab, `JSON.stringify(document.documentElement.dataset)`);
+    const log = await main(() => globalThis.__swLog.filter((l) => l.includes("cairn-probe")));
+    console.log(`      page marks: ${seen}\n      worker said: ${JSON.stringify(log)}`);
+  }
 
   const items = await waitFor(async () => {
     const labels = await main((_e, u) => globalThis.__cairnExtensions.menu(u), page);
@@ -100,6 +113,14 @@ try {
   // The toolbar button, in Cairn's sidebar: press it and its popup opens.
   const buttons = await waitFor(() => ui.evaluate(() => document.querySelector("browser-action-list")?.shadowRoot?.querySelectorAll(".action").length ?? 0), 50);
   check("toolbar button shows in the sidebar", (buttons ?? 0) >= 1, `${buttons ?? 0} button(s)`);
+  if (!buttons) {
+    const why = await ui.evaluate(async () => {
+      const el = document.querySelector("browser-action-list");
+      const state = await globalThis.browserAction?.getState?.(el?.getAttribute("partition") ?? "").catch((e) => String(e));
+      return { lists: document.querySelectorAll("browser-action-list").length, partition: el?.getAttribute("partition"), defined: !!customElements.get("browser-action-list"), state: JSON.stringify(state)?.slice(0, 300) };
+    });
+    console.log(`      toolbar: ${JSON.stringify(why)}`);
+  }
   await ui.evaluate(() => document.querySelector("browser-action-list")?.shadowRoot?.querySelector(".action")?.click());
   const popup = await waitFor(() => findContents(`chrome-extension://${id}/popup.html`), 50);
   check("toolbar button opens its popup", popup !== null);
@@ -158,7 +179,11 @@ try {
 } finally {
   await within(app.close(), 15_000, undefined);
   server.close();
-  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  try {
+    rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  } catch {
+    // Windows can hold a cache file a little after Cairn quits; the runner is thrown away anyway.
+  }
 }
 
 console.log(failures.length ? `\n${failures.length} failed: ${failures.join(", ")}` : "\nall extension checks passed");
