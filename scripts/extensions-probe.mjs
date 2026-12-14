@@ -1,0 +1,165 @@
+/**
+ * Runs Chrome extensions in the built desktop app (out/) and reports what works. CI only: it opens
+ * windows, so never on a developer's own machine unasked. Cairn runs on a throwaway profile, deleted at the end.
+ *
+ * 1. Cairn's own test extension (test/fixtures/extension): page script, background worker, storage,
+ *    the toolbar button and its popup, a right-click item, and none of it in the private space.
+ *    Any failure here fails the run.
+ * 2. Popular extensions straight from the Chrome Web Store: whether each installs (signature checked),
+ *    starts and draws its popup. A report; only an install failure of the first two fails the run.
+ *
+ *   npm run build && node scripts/extensions-probe.mjs      (Linux: xvfb-run -a node ...)
+ */
+import { _electron as electron } from "playwright-core";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const electronPath = createRequire(import.meta.url)("electron");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const within = (promise, ms, fallback) => Promise.race([promise, sleep(ms).then(() => fallback)]);
+setTimeout(() => {
+  console.log("\nextensions probe timed out");
+  process.exit(2);
+}, 12 * 60_000);
+
+/** Extensions people ask for, by Web Store ID. The first two must install. */
+const STORE = [
+  ["Bitwarden", "nngceckbapebfimnlniiiahkandclblb"],
+  ["Dark Reader", "eimadpbcbfnmbkopoojfekhnkhdbieeh"],
+  ["1Password", "aeblfdkhhhdcdjpifhhbdiojplfjncoa"],
+  ["Proton Pass", "ghmbeldphafepmbegfdlkpapadhbakde"],
+  ["LastPass", "hdokiejnpimakedhajhdlcegeplioahd"],
+  ["Grammarly", "kbfnbcaeplbcioakkpcpgfkobkghlhen"],
+  ["uBlock Origin Lite", "ddkjiahejlhfcafbddmgiahcphecmpfh"],
+  ["Google Translate", "aapbdbdomjkkjkaonfhkkikfgjllcleb"],
+  ["Vimium", "dbepggeogbaibhgnhhndojpepiihcmeb"],
+  ["React Developer Tools", "fmkadmapgofadopljbjfkapdkoienihi"],
+  ["Raindrop.io", "ldgfbffkinooeloadekpmfoklnobpien"],
+  ["Notion Web Clipper", "knheggckgoiihginacbkhaalnibhilkk"],
+];
+
+const server = createServer((_req, res) => res.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>Probe page</title><p>Probe</p>"));
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const page = `http://127.0.0.1:${server.address().port}/page`;
+
+const work = mkdtempSync(join(tmpdir(), "cairn-ext-probe-"));
+const profile = join(work, "profile");
+mkdirSync(profile);
+const failures = [];
+const check = (name, ok, detail = "") => {
+  if (!ok) failures.push(name);
+  console.log(`${ok ? "ok  " : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
+};
+
+const app = await electron.launch({ executablePath: electronPath, args: [join(ROOT, "out", "main", "index.js")], env: { ...process.env, CAIRN_USER_DATA: profile }, timeout: 60_000 });
+const main = (fn, arg) => app.evaluate(fn, arg);
+const findContents = (prefix) => main(({ webContents }, p) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(p) && !w.isLoading())?.id ?? null, prefix);
+const inContents = (id, code) => within(main(({ webContents }, [i, c]) => webContents.fromId(i)?.executeJavaScript(c, true), [id, code]), 10_000, "timed out");
+async function waitFor(fn, tries = 50, ms = 200) {
+  for (let i = 0; i < tries; i++) {
+    const v = await fn();
+    if (v) return v;
+    await sleep(ms);
+  }
+  return null;
+}
+
+try {
+  const ui = await app.firstWindow();
+  await main(() => new Promise((r) => (globalThis.__cairnAct ? r() : setTimeout(r, 1000))));
+  await main(() => globalThis.__cairnAct({ type: "view", view: "browser" }));
+  await main(() => globalThis.__cairnAct({ type: "extensions", on: true }));
+  check("extensions turn on", (await main(() => globalThis.__cairnState().extensions.on)) === true);
+
+  /* ---------- 1. Cairn's own test extension ---------- */
+  const id = await main((_e, p) => globalThis.__cairnExtensions.loadUnpacked(p), join(ROOT, "test", "fixtures", "extension"));
+  check("test extension loads", typeof id === "string" && id.length === 32, String(id));
+  await sleep(1500);
+
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), page);
+  const tab = await waitFor(() => findContents(page));
+  check("page opens", tab !== null);
+  const marks = await waitFor(async () => {
+    const m = await inContents(tab, `({ content: document.documentElement.dataset.cairnContent, worker: document.documentElement.dataset.cairnWorker })`);
+    return m?.worker ? m : null;
+  }, 50);
+  check("page script runs", marks?.content === "ran");
+  check("page script reaches the background worker", marks?.worker === "worker answered", marks?.worker);
+
+  const items = await waitFor(async () => {
+    const labels = await main((_e, u) => globalThis.__cairnExtensions.menu(u), page);
+    return labels.includes("Cairn test item") ? labels : null;
+  }, 25);
+  check("right-click menu gets the extension's item", items !== null);
+
+  // The toolbar button, in Cairn's sidebar: press it and its popup opens.
+  const buttons = await waitFor(() => ui.evaluate(() => document.querySelector("browser-action-list")?.shadowRoot?.querySelectorAll(".action").length ?? 0), 50);
+  check("toolbar button shows in the sidebar", (buttons ?? 0) >= 1, `${buttons ?? 0} button(s)`);
+  await ui.evaluate(() => document.querySelector("browser-action-list")?.shadowRoot?.querySelector(".action")?.click());
+  const popup = await waitFor(() => findContents(`chrome-extension://${id}/popup.html`), 50);
+  check("toolbar button opens its popup", popup !== null);
+  if (popup) {
+    const seen = await waitFor(async () => {
+      const d = await inContents(popup, `({ tab: document.body.dataset.tab, last: document.body.dataset.last })`);
+      return d?.tab && d?.last ? d : null;
+    }, 25);
+    check("popup sees the active tab", seen?.tab === page, seen?.tab);
+    check("popup reads what the worker stored", seen?.last === page, seen?.last);
+  }
+
+  // The private space never gets extensions.
+  await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
+  const privateCount = await main(({ session }) => session.fromPartition("cairn-private").extensions.getAllExtensions().length);
+  check("private space has no extensions", privateCount === 0, `${privateCount}`);
+
+  /* ---------- 2. The Chrome Web Store ---------- */
+  console.log("\nChrome Web Store extensions:");
+  for (const [name, storeId] of STORE) {
+    const started = Date.now();
+    const r = await within(main((_e, i) => globalThis.__cairnExtensions.install(i), storeId), 120_000, { ok: false, message: "timed out" });
+    const secs = ((Date.now() - started) / 1000).toFixed(1);
+    if (!r?.ok) {
+      console.log(`  ${name}: install FAILED (${r?.message ?? "?"})`);
+      if (storeId === STORE[0][1] || storeId === STORE[1][1]) failures.push(`${name} installs`);
+      continue;
+    }
+    await sleep(2500);
+    const info = await main(async ({ session, BrowserWindow }, i) => {
+      const s = session.fromPartition("persist:cairn");
+      const ext = s.extensions.getExtension(i);
+      if (!ext) return { loaded: false };
+      const m = ext.manifest;
+      const running = Object.values(s.serviceWorkers.getAllRunning()).some((w) => w.scope?.startsWith(`chrome-extension://${i}/`));
+      const popupPath = m.action?.default_popup;
+      let popupText = null;
+      const errors = [];
+      if (popupPath) {
+        const win = new BrowserWindow({ show: false, width: 400, height: 600, webPreferences: { session: s, sandbox: true, contextIsolation: true } });
+        win.webContents.on("console-message", (e) => {
+          if (e.level === "error") errors.push(String(e.message).slice(0, 160));
+        });
+        await win.loadURL(`chrome-extension://${i}/${popupPath.replace(/^\//, "")}`).catch((e) => errors.push(`load: ${e.message}`));
+        await new Promise((r) => setTimeout(r, 4000));
+        popupText = await win.webContents.executeJavaScript("document.body?.innerText.replace(/\\s+/g, ' ').trim().slice(0, 80) ?? ''").catch(() => null);
+        win.destroy();
+      }
+      return { loaded: true, version: ext.version, worker: m.background?.service_worker ? running : "none", popup: popupPath ? popupText : "no popup", errors: errors.slice(0, 3) };
+    }, storeId);
+    console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}`);
+  }
+} catch (e) {
+  failures.push(`probe crashed: ${e instanceof Error ? e.message : e}`);
+  console.log(`FAIL  probe crashed: ${e instanceof Error ? e.stack : e}`);
+} finally {
+  await within(app.close(), 15_000, undefined);
+  server.close();
+  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}
+
+console.log(failures.length ? `\n${failures.length} failed: ${failures.join(", ")}` : "\nall extension checks passed");
+process.exit(failures.length ? 1 : 0);

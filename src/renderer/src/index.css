@@ -139,3 +139,13 @@ select {
   border-radius: 8px;
 }
 }
+
+/* Extension buttons in the sidebar (<browser-action-list>, from electron-chrome-extensions). */
+browser-action-list {
+  --browser-action-hover-bg: var(--hover);
+  --browser-action-badge-outline: var(--chrome);
+}
+browser-action-list::part(action) {
+  border-radius: 7px;
+  background-size: 16px 16px;
+}

@@ -1,5 +1,6 @@
 /** The only bridge between the browser's UI and its main process. Web pages never get this. */
 import { contextBridge, ipcRenderer } from "electron";
+import { injectBrowserAction } from "electron-chrome-extensions/browser-action";
 import type { Action, AppState, CairnBridge } from "../shared/state";
 
 const surface = new URLSearchParams(location.search).get("surface") === "overlay" ? "overlay" : "chrome";
@@ -17,3 +18,6 @@ const bridge: CairnBridge = {
 };
 
 contextBridge.exposeInMainWorld("cairn", bridge);
+
+// The sidebar's row of extension buttons (<browser-action-list>). Only the main window's UI, never pages.
+if (surface === "chrome") injectBrowserAction();

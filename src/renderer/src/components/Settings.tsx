@@ -151,6 +151,7 @@ export function Settings() {
         <PermissionsSection />
         <AccountsSection />
         <SyncSection />
+        <ExtensionsSection />
         <ImportSection />
         <DefaultBrowserSection />
         <HistorySection />
@@ -548,6 +549,52 @@ function SyncSection() {
       {(message ?? drive.error) && (
         <p className="pb-3 text-[12.5px] text-ink-2" role="alert">
           {message ?? drive.error}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+/** Chrome extensions: on or off, what's installed, and where to find more. */
+function ExtensionsSection() {
+  const { extensions } = useApp();
+  const t = useT();
+  const [message, setMessage] = useState<string | null>(null);
+  const report = (r: { ok: boolean; message?: string }) => setMessage(r.ok ? null : (r.message ?? null));
+  return (
+    <Section id="extensions" title={t("ext.title")} hint={t("ext.hint")}>
+      <Field label={t("ext.label")} hint={t("ext.labelHint")}>
+        <Toggle label={t("ext.label")} checked={extensions.on} onChange={(on) => void act({ type: "extensions", on }).then(report)} />
+      </Field>
+      {extensions.on && (
+        <>
+          {extensions.list.length === 0 ? (
+            <p className="border-b border-line py-3 text-[13px] text-ink-3">{t("ext.none")}</p>
+          ) : (
+            <ul className="divide-y divide-line border-b border-line">
+              {extensions.list.map((e) => (
+                <li key={e.id} className="flex h-11 items-center gap-3">
+                  <span className="min-w-0 flex-1 truncate">
+                    {e.name}
+                    <span className="ml-2 font-mono text-[11px] text-ink-3">
+                      {e.version}
+                      {e.unpacked ? ` · ${t("ext.unpacked")}` : ""}
+                    </span>
+                  </span>
+                  <Button onClick={() => void act({ type: "removeExtension", id: e.id }).then(report)}>{t("ext.remove")}</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2 py-3">
+            <Button onClick={() => void act({ type: "open", input: "https://chromewebstore.google.com/", where: "new" })}>{t("ext.find")}</Button>
+            <Button onClick={() => void act({ type: "loadUnpacked" }).then(report)}>{t("ext.loadUnpacked")}</Button>
+          </div>
+        </>
+      )}
+      {message && (
+        <p className="pb-3 text-[12.5px] text-ink-2" role="alert">
+          {message}
         </p>
       )}
     </Section>

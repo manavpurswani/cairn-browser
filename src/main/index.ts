@@ -109,6 +109,7 @@ void app.whenReady().then(() => {
     hooks.__cairnAct = (a: Action) => instance.act(a);
     hooks.__cairnState = () => instance.state();
     hooks.__cairnBrowsers = () => instance.browsers();
+    hooks.__cairnExtensions = instance.extensionTestHooks();
     hooks.__cairnNotice = (url: string) => {
       const id = instance.state().activeTabId;
       if (id) instance.syncNotice(id, url);

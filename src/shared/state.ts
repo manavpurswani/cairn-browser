@@ -1,4 +1,5 @@
 /** What the main process tells the UI, and what the UI can ask for. One source of truth: main. */
+import type { ExtensionInfo } from "./extensions";
 import type { Library, ScheduleSlot } from "./library";
 import type { PresetId, Setup, SetupChange, SetupProblem } from "./setup";
 import type { Lang } from "./i18n";
@@ -76,6 +77,10 @@ export interface Prefs {
   sync?: boolean;
   /** Sync through Google Drive too (Android, Windows, Linux): the account it's signed in to. */
   drive?: { email: string | null };
+  /** Chrome extensions are on (Settings → Extensions). */
+  extensions?: boolean;
+  /** Folders loaded with "Load unpacked" (for developers). */
+  unpackedExtensions?: string[];
 }
 
 export interface AppState {
@@ -118,6 +123,8 @@ export interface AppState {
   icloud: boolean;
   /** Google Drive sync: whether this build can sign in, and how the last sync went. */
   drive: { available: boolean; email: string | null; memoryOnly: boolean; busy: boolean; error: string | null; at: number | null };
+  /** Chrome extensions: whether they're on, what's installed, and the Web Store extension being added right now. */
+  extensions: { on: boolean; list: ExtensionInfo[]; busy: string | null };
 }
 
 export type Action =
@@ -152,6 +159,10 @@ export type Action =
   /** An account's cookies and site storage: list sites, or clear one ("" clears all). */
   | { type: "siteData"; account: string; op: "list" | "clear"; domain?: string }
   | { type: "sync"; on: boolean }
+  | { type: "extensions"; on: boolean }
+  | { type: "addExtension"; id: string }
+  | { type: "removeExtension"; id: string }
+  | { type: "loadUnpacked" }
   /** Google Drive sync on (signs in through the browser) or off (signs out). */
   | { type: "drive"; on: boolean }
   | { type: "deleteSpace"; id: string }

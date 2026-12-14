@@ -1,13 +1,14 @@
 import { AnimatePresence, m } from "framer-motion";
 import { POP, SPRING, SPRING_SOFT } from "../motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, ChevronRight, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, Puzzle, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { createElement, useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
 import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, SPACE_TINTS, TEXT_SIZES } from "../../../shared/library";
 import type { Account, ScheduleSlot, Space } from "../../../shared/library";
 import { panes } from "../../../shared/split";
+import { webStoreId } from "../../../shared/extensions";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
 
@@ -262,6 +263,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         </div>
       )}
       {sitePanel && /^https?:/.test(address) && <SitePanel url={address} onClose={() => setSitePanel(false)} />}
+      <ExtensionsBar url={address} />
 
       {favorites !== "off" && (library.favorites.length > 0 || drop?.zone === "favorites") && (
         <div
@@ -387,6 +389,54 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
 
 function DropLine({ show }: { show: boolean }) {
   return <div aria-hidden className={`mx-2 h-0.5 rounded-full ${show ? "bg-accent" : "bg-transparent"}`} />;
+}
+
+/**
+ * Extensions in the sidebar: their buttons (which open their popups), and on a Chrome Web Store
+ * page, the button that adds that extension to Cairn. Nothing shows when there's nothing to show.
+ */
+function ExtensionsBar({ url }: { url: string }) {
+  const { extensions, library } = useApp();
+  const t = useT();
+  const [error, setError] = useState<string | null>(null);
+  const storeId = webStoreId(url);
+  useEffect(() => setError(null), [storeId]);
+  const space = activeSpace(library);
+  const buttons = extensions.on && extensions.list.length > 0 && !space.private;
+  if (!buttons && !storeId) return null;
+  const added = storeId ? extensions.list.some((e) => e.id === storeId) : false;
+  const busy = storeId !== null && extensions.busy === storeId;
+  return (
+    <div className="no-drag mx-2 mb-2 shrink-0">
+      {storeId && (
+        <button
+          type="button"
+          disabled={added || busy}
+          onClick={() => {
+            if (!extensions.on) return void act({ type: "view", view: "settings" });
+            setError(null);
+            void act({ type: "addExtension", id: storeId }).then((r) => setError(r.ok ? null : (r.message ?? null)));
+          }}
+          className="press flex h-8 w-full items-center justify-center gap-1.5 rounded-c bg-accent px-3 text-[12.5px] font-semibold text-on-accent disabled:bg-hover disabled:text-ink-2"
+        >
+          {added ? <Check size={13} aria-hidden /> : <Puzzle size={13} aria-hidden />}
+          {added ? t("ext.installed") : busy ? t("ext.adding") : extensions.on ? t("ext.addThis") : t("ext.turnOn")}
+        </button>
+      )}
+      {error && (
+        <p className="mt-1 px-1 text-[11.5px] text-ink-2" role="alert">
+          {error}
+        </p>
+      )}
+      {buttons &&
+        createElement("browser-action-list", {
+          partition: accountOf(library, space).partition,
+          alignment: "bottom right",
+          "aria-label": t("ext.toolbar"),
+          class: `flex flex-wrap gap-0.5 ${storeId ? "mt-2" : ""}`,
+        })}
+    </div>
+  );
 }
 
 export function IconButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {

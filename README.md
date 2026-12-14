@@ -22,6 +22,7 @@ Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folde
 - **A timetable** that switches spaces on its own, and a **focus timer** that shuts the other spaces for 25 or 50 minutes.
 - **Citations**: copy the page as an APA or MLA reference.
 - **Link hints** (⌘J) to click links from the keyboard, and **shortcuts you can change** in Settings.
+- **Extensions (preview)** from the Chrome Web Store, turned on in Settings. Each one's buttons sit in the sidebar. Extensions that need parts of Chrome that Cairn doesn't have yet won't work.
 - **For developers**: JSON opens as a tree, and the command bar finds servers running on localhost.
 - **Text size per space**, a large layout with bigger tabs, and a high-contrast theme.
 - **Sync through iCloud Drive or Google Drive**, off until you turn it on. The iPhone and Android apps read your spaces from there.
@@ -69,6 +70,7 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 - It downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile.
 - **iCloud sync** is off by default. Turned on, it copies your Setup and spaces to a Cairn folder in your iCloud Drive; history, cookies and today's tabs stay on your Mac.
 - **Google Drive sync** is off by default too. Turned on, you sign in with Google in your browser, and Cairn keeps the same two files in a hidden folder in your Drive that only Cairn can see. It never sees your other files. Turning it off deletes Cairn's sign-in from your computer and tells Google to forget it.
+- **Extensions** are off by default. Turned on, adding one downloads it from the Chrome Web Store's servers (Cairn checks Google's signature before unpacking it), and every five hours Cairn asks those servers whether the extensions you added have updates. Those requests carry each extension's ID and version, and nothing about your browsing. What an extension itself sends is up to its maker.
 - When a space is signed in to Google, Cairn asks Google which address that is (the request Chrome makes for its profile menu), to show it next to the space.
 - Twice a day it asks GitHub for the latest Cairn release. On Windows and the Linux AppImage it downloads a newer one from GitHub and installs it when you restart; on the Mac and the .deb it tells you it's out. Turn this off with `behavior.checkUpdates` or in Settings.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
@@ -130,7 +132,7 @@ Web pages run sandboxed, context-isolated, in their own session, with no access 
 
 ## Not yet
 
-- **Passwords.** Use a password manager for now; browser extensions for them are being tested.
+- **Passwords.** Cairn doesn't save passwords itself. Use a password manager, through its extension (Settings → Extensions, a preview) or its own app.
 - **Passkeys**, until Cairn is signed. When Google asks for a passkey, choose "Try another way".
 - **Signed releases.** Until Cairn is signed with an Apple Developer ID, macOS asks for your keychain password after each update; type it and choose Always Allow. The Windows installer isn't signed either.
 

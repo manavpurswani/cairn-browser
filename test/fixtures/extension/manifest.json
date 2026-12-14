@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Cairn test extension",
+  "version": "1.0.0",
+  "description": "Used by scripts/extensions-probe.mjs in CI. Never shipped.",
+  "action": { "default_popup": "popup.html", "default_title": "Cairn test extension" },
+  "background": { "service_worker": "worker.js" },
+  "permissions": ["storage", "contextMenus", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_end" }]
+}

@@ -52,6 +52,9 @@ export function googleEmail(text: string): string | undefined {
 }
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
+import { displayName, Extensions } from "./extensions";
+import { isExtensionId } from "./crx";
+import { describePermissions } from "../shared/extensions";
 
 const SIDEBAR_W = 264;
 const COMPACT_EDGE = 8;
@@ -100,8 +103,8 @@ export class Cairn {
   /** The page shown in a preview card, above the overlay. */
   private peekView: WebContentsView | null = null;
   private readonly tabSession: Session;
-  /** Chrome extension APIs for tabs. Experimental: only with CAIRN_EXTENSIONS=1 until verified. */
-  private extensions: ElectronChromeExtensions | null = null;
+  /** Chrome extensions (Settings → Extensions); null until they're first turned on. */
+  private extensions: Extensions | null = null;
   private readonly adblock: AdBlock;
   private readonly history: History;
   private historyHits: HistoryHit[] = [];
@@ -170,6 +173,8 @@ export class Cairn {
       window: prefs?.window,
       ...(prefs?.sync === true ? { sync: true } : {}),
       ...(prefs?.drive && typeof prefs.drive === "object" ? { drive: { email: typeof prefs.drive.email === "string" ? prefs.drive.email : null } } : {}),
+      ...(prefs?.extensions === true ? { extensions: true } : {}),
+      ...(Array.isArray(prefs?.unpackedExtensions) ? { unpackedExtensions: prefs.unpackedExtensions.filter((x): x is string => typeof x === "string").slice(0, 50) } : {}),
     };
     const rawSetup = readJson(paths.setup);
     const read = readSetup(rawSetup ?? PRESETS.classic);
@@ -222,8 +227,7 @@ export class Cairn {
       else navigate();
     });
     this.checkIcons();
-    // Experimental: development builds only, so nothing outside Cairn can switch it on in a shipped copy.
-    if (!app.isPackaged && process.env.CAIRN_EXTENSIONS === "1") this.enableExtensions();
+    if (this.prefs.extensions) void this.startExtensions();
     this.loadSurface(this.win.webContents, "chrome");
 
     this.overlay = new WebContentsView({
@@ -565,31 +569,89 @@ export class Cairn {
 
   /* ---------- Extensions (experimental) ---------- */
 
-  private enableExtensions(): void {
-    const idOf = (wc: WebContents) => [...this.views].find(([, v]) => v.webContents.id === wc.id)?.[0];
-    this.extensions = new ElectronChromeExtensions({
-      session: this.tabSession,
-      createTab: async (details) => {
-        this.openUrl(details.url ?? "about:blank", "new", details.active !== false);
-        const id = activeSpace(this.library).today[0];
-        const view = id ? this.ensureView(id) : null;
-        if (!view) throw new Error("could not create tab");
-        return [view.webContents, this.win];
-      },
-      selectTab: (wc) => {
-        const id = idOf(wc);
-        if (id) this.activate(id);
-      },
-      removeTab: (wc) => {
-        const id = idOf(wc);
-        if (id) this.closeTab(id);
-      },
-    });
-    ElectronChromeExtensions.handleCRXProtocol(this.tabSession);
+  /** Turns extensions on: every account's logins get them, and the open tabs are known to them. */
+  private async startExtensions(): Promise<void> {
+    if (!this.extensions) {
+      this.extensions = new Extensions(
+        {
+          win: this.win,
+          openTab: (url, active) => {
+            const id = this.openTab(url, "new", active, /^chrome-extension:\/\//.test(url));
+            return id ? (this.ensureView(id)?.webContents ?? null) : null;
+          },
+          selectTab: (wc) => {
+            const id = this.tabIdOf(wc);
+            if (id) this.activate(id);
+          },
+          closeTab: (wc) => {
+            const id = this.tabIdOf(wc);
+            if (id) this.closeTab(id);
+          },
+          changed: () => this.emit(),
+        },
+        this.prefs.unpackedExtensions ?? [],
+      );
+      // The sidebar's extension buttons draw their icons from crx:// in the UI's own session.
+      ElectronChromeExtensions.handleCRXProtocol(session.defaultSession);
+    }
+    const sessions = [...this.configured].filter((s) => s.isPersistent());
+    await this.extensions.start(sessions, [...this.views.values()].map((v) => v.webContents), this.activeContents());
   }
 
-  get extensionSession(): Session | null {
-    return this.extensions ? this.tabSession : null;
+  private tabIdOf(wc: WebContents): string | undefined {
+    return [...this.views].find(([, v]) => v.webContents.id === wc.id)?.[0];
+  }
+
+  /** Adds an extension from the Chrome Web Store, after showing what it can do and asking. */
+  private async addExtension(id: string, ask = true): Promise<ActionResult> {
+    if (!this.extensions?.enabled) return { ok: false, message: this.t("ext.off") };
+    if (this.extensions.has(id)) return { ok: true };
+    this.extensionBusy = id;
+    this.emit();
+    try {
+      const pending = await this.extensions.download(id);
+      const name = displayName(pending.path, pending.manifest);
+      if (ask) {
+        const can = describePermissions(pending.manifest).map((p) => `• ${this.t(`ext.perm.${p}` as MessageKey)}`);
+        const r = await dialog.showMessageBox(this.win, {
+          type: "question",
+          buttons: [this.t("ext.add"), this.t("ext.cancel")],
+          defaultId: 0,
+          cancelId: 1,
+          message: this.t("ext.confirm", { name }),
+          detail: [can.length ? this.t("ext.itCan") : this.t("ext.itCanLittle"), ...can, "", this.t("ext.trust")].join("\n"),
+        });
+        if (r.response !== 0) {
+          await this.extensions.discard(pending);
+          return { ok: true };
+        }
+      }
+      await this.extensions.add(pending);
+      this.toast(this.t("ext.added", { name }));
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, message: this.t("ext.failed", { reason: e instanceof Error ? e.message : String(e) }) };
+    } finally {
+      this.extensionBusy = null;
+      this.emit();
+    }
+  }
+
+  /** The Web Store extension being downloaded right now, for the sidebar's button. */
+  private extensionBusy: string | null = null;
+
+  /** For CI's extension test only (index.ts exposes it in development builds with a throwaway profile). */
+  extensionTestHooks() {
+    return {
+      loadUnpacked: async (path: string) => (await this.extensions?.addUnpacked(path))?.id ?? null,
+      install: (id: string) => this.addExtension(id, false),
+      list: () => this.extensions?.list() ?? [],
+      menu: (url: string) => {
+        const wc = [...this.views.values()].map((v) => v.webContents).find((w) => w.getURL() === url);
+        const params = { x: 0, y: 0, linkURL: "", srcURL: "", pageURL: url, frameURL: "", selectionText: "", isEditable: false, mediaType: "none", editFlags: {} } as unknown as ContextMenuParams;
+        return wc ? (this.extensions?.menuItems(wc, params) ?? []).map((i) => i.label) : [];
+      },
+    };
   }
 
   /* ---------- Surfaces ---------- */
@@ -658,6 +720,7 @@ export class Cairn {
       ports: this.ports,
       icloud: icloudAvailable(),
       drive: { available: builtInClient() !== null, email: this.prefs.drive?.email ?? null, memoryOnly: this.driveMemoryOnly, ...this.driveState },
+      extensions: { on: this.extensions?.enabled === true, list: this.extensions?.enabled ? this.extensions.list() : [], busy: this.extensionBusy },
     };
   }
 
@@ -1060,7 +1123,7 @@ export class Cairn {
     this.partitions.set(view.webContents.id, partition);
     this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false, muted: false };
     this.wireTab(id, view.webContents);
-    this.extensions?.addTab(view.webContents, this.win);
+    this.extensions?.addTab(view.webContents);
     void view.webContents.loadURL(item.url).catch(() => undefined);
     this.trimLiveTabs();
     return view;
@@ -1189,6 +1252,8 @@ export class Cairn {
     });
     wc.on("will-frame-navigate", (e) => {
       if (e.isMainFrame) return;
+      // Extensions draw some of their UI in frames inside pages (a password manager's fill menu).
+      if (/^chrome-extension:\/\//i.test(e.url) && this.extensions?.enabled) return;
       if (!/^(https?|about|data|blob):/i.test(e.url)) e.preventDefault();
     });
     // Popups (sign-in windows) follow the same rules as tabs: app links ask first, new windows become tabs.
@@ -1263,6 +1328,8 @@ export class Cairn {
    */
   private guardScheme(e: { preventDefault: () => void }, url: string, wc: WebContents): void {
     if (/^(https?|about|data|blob|file):/i.test(url)) return;
+    // Extension pages open in tabs (their settings, a password manager's vault) when extensions are on.
+    if (/^chrome-extension:\/\//i.test(url) && this.extensions?.enabled) return;
     e.preventDefault();
     if (!mayOpenExternally(url) || this.askingForApp || this.askedForApp.has(wc)) return;
     const appName = app.getApplicationNameForProtocol(url);
@@ -1328,6 +1395,8 @@ export class Cairn {
       items.push({ label: this.t("nav.reload"), click: () => wc.reload() });
       items.push({ type: "separator" });
     }
+    const fromExtensions = this.extensions?.menuItems(wc, p) ?? [];
+    if (fromExtensions.length) items.push(...(fromExtensions as unknown as MenuItemConstructorOptions[]), { type: "separator" });
     items.push({ label: this.t("ctx.inspect"), click: () => wc.inspectElement(p.x, p.y) });
     Menu.buildFromTemplate(items).popup({ window: this.win });
   }
@@ -1367,7 +1436,12 @@ export class Cairn {
   }
 
   openUrl(input: string, where: "current" | "new", focus = true): void {
-    const url = resolveInput(input, this.setup.search);
+    this.openTab(input, where, focus);
+  }
+
+  /** Opens an address or search; returns the new tab's id. raw: an exact URL (an extension's page), never searched. */
+  private openTab(input: string, where: "current" | "new", focus = true, raw = false): string | undefined {
+    const url = raw ? input : resolveInput(input, this.setup.search);
     if (!url) return;
     const current = this.activeTabId ? this.tab(this.activeTabId) : null;
     if (where === "current" && current) {
@@ -1397,6 +1471,7 @@ export class Cairn {
       this.ensureView(item.id);
       this.saveLibrary();
     }
+    return item.id;
   }
 
   closeTab(id: string): void {
@@ -1715,6 +1790,7 @@ export class Cairn {
       this.configured.add(s);
       this.configureSession(s);
       this.adblock.addSession(s);
+      void this.extensions?.attach(s);
     }
     return s;
   }
@@ -1975,6 +2051,43 @@ export class Cairn {
       }
       case "drive":
         return this.setDrive(a.on);
+      case "extensions": {
+        if (a.on) {
+          this.prefs.extensions = true;
+          this.savePrefs();
+          await this.startExtensions();
+        } else {
+          delete this.prefs.extensions;
+          this.savePrefs();
+          this.extensions?.stop();
+        }
+        return { ok: true };
+      }
+      case "addExtension":
+        if (!isExtensionId(a.id)) return { ok: false };
+        return this.addExtension(a.id);
+      case "removeExtension": {
+        if (!this.extensions || typeof a.id !== "string") return { ok: false };
+        const unpacked = await this.extensions.remove(a.id);
+        if (unpacked.length) this.prefs.unpackedExtensions = unpacked;
+        else delete this.prefs.unpackedExtensions;
+        this.savePrefs();
+        return { ok: true };
+      }
+      case "loadUnpacked": {
+        if (!this.extensions?.enabled) return { ok: false, message: this.t("ext.off") };
+        const r = await dialog.showOpenDialog(this.win, { properties: ["openDirectory"], message: this.t("ext.pickFolder") });
+        const path = r.filePaths[0];
+        if (r.canceled || !path) return { ok: true };
+        try {
+          const { paths } = await this.extensions.addUnpacked(path);
+          this.prefs.unpackedExtensions = paths;
+          this.savePrefs();
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, message: this.t("ext.failed", { reason: e instanceof Error ? e.message : String(e) }) };
+        }
+      }
       case "sync": {
         if (a.on && !icloudAvailable()) return { ok: false, message: this.t("sync.noIcloud") };
         if (a.on) this.prefs.sync = true;

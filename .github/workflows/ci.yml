@@ -56,6 +56,36 @@ jobs:
           else
             node scripts/security-probe.mjs
           fi
+  desktop-extensions:
+    # Chrome extensions in the built desktop app (scripts/extensions-probe.mjs): Cairn's own test
+    # extension end to end (fails on any problem), then popular ones from the Chrome Web Store (a report).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run electron:fetch
+      - run: npm run build
+      - name: Let Chromium's sandbox start on Ubuntu (keeps the sandbox on)
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Probe
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y -qq openbox > /dev/null
+            xvfb-run -a sh -c 'openbox & sleep 1; node scripts/extensions-probe.mjs'
+          else
+            node scripts/extensions-probe.mjs
+          fi
   ios:
     # The iPhone app: the file reader's tests (against fixtures the Mac code writes), then a
     # simulator build with no signing.

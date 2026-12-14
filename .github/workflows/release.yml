@@ -135,6 +135,8 @@ jobs:
           grep -q "CAIRN_READY cairn://app/index.html" smoke.txt
       - name: Licence notices are in the build
         run: test -s dist/linux-unpacked/resources/licenses/THIRD_PARTY_NOTICES.txt
+      - name: Extensions' page script is in the build (its preload loads from the app archive)
+        run: npx asar list dist/linux-unpacked/resources/app.asar | grep -q "electron-chrome-extensions/dist/chrome-extension-api.preload.js"
       # Serves this very AppImage as a pretend version 99.0.0 on 127.0.0.1, and checks the packaged
       # app finds it, downloads it and verifies its SHA-512 (it never installs it).
       - name: Update test (the AppImage updates itself)
