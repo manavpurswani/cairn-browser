@@ -109,6 +109,12 @@ try {
     return labels.includes("Cairn test item") ? labels : null;
   }, 25);
   check("right-click menu gets the extension's item", items !== null);
+  if (!items) {
+    const labels = await main((_e, u) => globalThis.__cairnExtensions.menu(u), page);
+    const urls = await main(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.startsWith("http")));
+    const log = await main(() => globalThis.__swLog.filter((l) => l.includes("cairn-probe")));
+    console.log(`      menu labels: ${JSON.stringify(labels)}\n      tabs: ${JSON.stringify(urls)}\n      worker said: ${JSON.stringify(log)}`);
+  }
 
   // The toolbar button, in Cairn's sidebar: press it and its popup opens.
   const buttons = await waitFor(() => ui.evaluate(() => document.querySelector("browser-action-list")?.shadowRoot?.querySelectorAll(".action").length ?? 0), 50);
