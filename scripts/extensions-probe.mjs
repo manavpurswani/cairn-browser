@@ -56,7 +56,10 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 };
 
-const app = await electron.launch({ executablePath: electronPath, args: [join(ROOT, "out", "main", "index.js")], env: { ...process.env, CAIRN_USER_DATA: profile }, timeout: 60_000 });
+const app = await electron.launch({ executablePath: electronPath, args: [join(ROOT, "out", "main", "index.js")], env: { ...process.env, CAIRN_USER_DATA: profile, ELECTRON_ENABLE_LOGGING: "1" }, timeout: 60_000 });
+// Electron's own log (preload and service-worker errors), printed when a check needs explaining.
+const appLog = [];
+app.process().stderr?.on("data", (d) => appLog.push(...`${d}`.split("\n").filter((l) => /preload|service.?worker|crx|extension/i.test(l)).map((l) => l.slice(0, 300))));
 const main = (fn, arg) => app.evaluate(fn, arg);
 const findContents = (prefix) => main(({ webContents }, p) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(p) && !w.isLoading())?.id ?? null, prefix);
 const inContents = (id, code) => within(main(({ webContents }, [i, c]) => webContents.fromId(i)?.executeJavaScript(c, true), [id, code]), 10_000, "timed out");
@@ -78,6 +81,7 @@ try {
   // What extensions' background workers print, to explain a failure.
   await main(({ session }) => {
     globalThis.__swLog = [];
+    session.fromPartition("persist:cairn").on("preload-error", (_e, path, error) => globalThis.__swLog.push(`preload-error ${path}: ${error}`.slice(0, 400)));
     session.fromPartition("persist:cairn").serviceWorkers.on("console-message", (_e, d) => globalThis.__swLog.push(`${d.message}`.slice(0, 400)));
   });
   await main(() => globalThis.__cairnAct({ type: "view", view: "browser" }));
@@ -113,7 +117,8 @@ try {
     const labels = await main((_e, u) => globalThis.__cairnExtensions.menu(u), page);
     const urls = await main(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.startsWith("http")));
     const log = await main(() => globalThis.__swLog.slice(0, 40));
-    console.log(`      menu labels: ${JSON.stringify(labels)}\n      tabs: ${JSON.stringify(urls)}\n      worker said: ${JSON.stringify(log)}`);
+    const preloads = await main(({ session }) => session.fromPartition("persist:cairn").getPreloadScripts().map((p) => `${p.type} ${p.filePath}`));
+    console.log(`      menu labels: ${JSON.stringify(labels)}\n      tabs: ${JSON.stringify(urls)}\n      worker said: ${JSON.stringify(log)}\n      preloads: ${JSON.stringify(preloads)}\n      electron log: ${JSON.stringify(appLog.slice(-30))}`);
   }
 
   // The toolbar button, in Cairn's sidebar: press it and its popup opens.
