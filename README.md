@@ -22,7 +22,7 @@ Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folde
 - **A timetable** that switches spaces on its own, and a **focus timer** that shuts the other spaces for 25 or 50 minutes.
 - **Citations**: copy the page as an APA or MLA reference.
 - **Link hints** (⌘J) to click links from the keyboard, and **shortcuts you can change** in Settings.
-- **Extensions (preview)** from the Chrome Web Store, turned on in Settings. Each one's buttons sit in the sidebar. Extensions that need parts of Chrome that Cairn doesn't have yet won't work.
+- **Extensions (preview)** from the Chrome Web Store, turned on in Settings. Each one's buttons sit in the sidebar. Extensions that need parts of Chrome that Cairn doesn't have yet won't work, and on Linux an extension's background can't add right-click items or open windows yet.
 - **For developers**: JSON opens as a tree, and the command bar finds servers running on localhost.
 - **Text size per space**, a large layout with bigger tabs, and a high-contrast theme.
 - **Sync through iCloud Drive or Google Drive**, off until you turn it on. The iPhone and Android apps read your spaces from there.
