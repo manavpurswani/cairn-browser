@@ -78,7 +78,7 @@ try {
   // What extensions' background workers print, to explain a failure.
   await main(({ session }) => {
     globalThis.__swLog = [];
-    session.fromPartition("persist:cairn").serviceWorkers.on("console-message", (_e, d) => globalThis.__swLog.push(`${d.message}`.slice(0, 200)));
+    session.fromPartition("persist:cairn").serviceWorkers.on("console-message", (_e, d) => globalThis.__swLog.push(`${d.message}`.slice(0, 400)));
   });
   await main(() => globalThis.__cairnAct({ type: "view", view: "browser" }));
   await main(() => globalThis.__cairnAct({ type: "extensions", on: true }));
@@ -112,7 +112,7 @@ try {
   if (!items) {
     const labels = await main((_e, u) => globalThis.__cairnExtensions.menu(u), page);
     const urls = await main(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.startsWith("http")));
-    const log = await main(() => globalThis.__swLog.filter((l) => l.includes("cairn-probe")));
+    const log = await main(() => globalThis.__swLog.slice(0, 40));
     console.log(`      menu labels: ${JSON.stringify(labels)}\n      tabs: ${JSON.stringify(urls)}\n      worker said: ${JSON.stringify(log)}`);
   }
 
