@@ -165,8 +165,9 @@ try {
   check("the copy keeps the back history", copies?.every(Boolean) === true);
   await main(({ clipboard }) => clipboard.writeText("nothing yet"));
   await main((_e, id) => globalThis.__cairnAct({ type: "copyLink", id }), before);
-  const copied = await waitFor(() => main(({ clipboard }, u) => (clipboard.readText() === u ? u : null), second), 10);
-  check("the tab menu's Copy link copies the address", copied === second, await main(({ clipboard }) => clipboard.readText()));
+  await sleep(300);
+  const copied = await main(({ clipboard }) => clipboard.readText());
+  check("the tab menu's Copy link copies the address", copied === second, JSON.stringify(copied));
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
