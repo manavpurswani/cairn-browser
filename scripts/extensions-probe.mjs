@@ -4,6 +4,7 @@
  *
  * 1. Cairn's own test extension (test/fixtures/extension): page script, background worker, storage,
  *    the toolbar button and its popup, a right-click item, and none of it in the private space.
+ *    Also two tab basics that need the real app: Duplicate and the tab menu's Copy link.
  *    Any failure here fails the run.
  * 2. Popular extensions straight from the Chrome Web Store: whether each installs (signature checked),
  *    starts and draws its popup. A report; only an install failure of the first two fails the run.
@@ -147,6 +148,25 @@ try {
     check("popup sees the active tab", seen?.tab === page, seen?.tab);
     check("popup reads what the worker stored", seen?.last === page, seen?.last);
   }
+
+  // Not extensions, but they need the real app too: duplicating a tab keeps its back history,
+  // and the tab menu's "Copy link" really reaches the clipboard (it once failed silently).
+  const second = `${page}?second`;
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "current" }), second);
+  await waitFor(() => findContents(second));
+  const before = await main(() => globalThis.__cairnState().activeTabId);
+  await main(() => globalThis.__cairnAct({ type: "duplicate" }));
+  const copies = await waitFor(async () => {
+    const found = await main(({ webContents }, u) => webContents.getAllWebContents().filter((w) => w.getURL() === u && !w.isLoading()).map((w) => w.navigationHistory.canGoBack()), second);
+    return found.length >= 2 ? found : null;
+  }, 50);
+  const after = await main(() => globalThis.__cairnState().activeTabId);
+  check("duplicating a tab opens a copy and shows it", copies !== null && after !== before, `${copies?.length ?? 0} tab(s)`);
+  check("the copy keeps the back history", copies?.every(Boolean) === true);
+  await main(({ clipboard }) => clipboard.writeText("nothing yet"));
+  await main((_e, id) => globalThis.__cairnAct({ type: "copyLink", id }), before);
+  const copied = await waitFor(() => main(({ clipboard }, u) => (clipboard.readText() === u ? u : null), second), 10);
+  check("the tab menu's Copy link copies the address", copied === second, await main(({ clipboard }) => clipboard.readText()));
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));

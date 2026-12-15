@@ -1,6 +1,6 @@
 import { m } from "framer-motion";
 import { EASE_OUT, SLIDE, SPRING, SPRING_SOFT } from "../motion";
-import { Archive, ArrowRight, Check, ChevronDown, ChevronUp, Clock, EyeOff, Globe, KeyRound, MousePointerClick, Quote, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
+import { Archive, ArrowRight, Check, ChevronDown, ChevronUp, Clock, Copy, EyeOff, Globe, KeyRound, MousePointerClick, Quote, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { focusOn, isTab } from "../../../shared/library";
@@ -149,6 +149,7 @@ function CommandBar() {
       { key: "menu.newPrivate", icon: <EyeOff size={15} />, run: () => void act({ type: "privateSpace" }) },
       { key: "command.action.import", icon: <ArrowRight size={15} />, run: () => void act({ type: "view", view: "settings" }) },
       { key: "command.action.hints", icon: <MousePointerClick size={15} />, run: () => void act({ type: "linkHints" }) },
+      ...(state.activeTabId ? [{ key: "menu.duplicate" as MessageKey, icon: <Copy size={15} />, run: () => void act({ type: "duplicate" }) }] : []),
       { key: "command.action.citeApa", icon: <Quote size={15} />, run: () => void act({ type: "cite", style: "apa" }) },
       { key: "command.action.citeMla", icon: <Quote size={15} />, run: () => void act({ type: "cite", style: "mla" }) },
       ...(focusOn(state.library, new Date())

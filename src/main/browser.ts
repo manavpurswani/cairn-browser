@@ -1098,6 +1098,9 @@ export class Cairn {
     return isTab(item) ? item : null;
   }
 
+  /** History a duplicated tab starts with, used once when its page is first created. */
+  private readonly restoreHistory = new Map<string, { entries: Electron.NavigationEntry[]; index: number }>();
+
   private ensureView(id: string): WebContentsView | null {
     const existing = this.views.get(id);
     if (existing) return existing;
@@ -1124,7 +1127,10 @@ export class Cairn {
     this.live[id] = { url: item.url, title: item.title, favicon: item.favicon, loading: true, canGoBack: false, canGoForward: false, audible: false, muted: false };
     this.wireTab(id, view.webContents);
     this.extensions?.addTab(view.webContents);
-    void view.webContents.loadURL(item.url).catch(() => undefined);
+    const history = this.restoreHistory.get(id);
+    this.restoreHistory.delete(id);
+    if (history) void view.webContents.navigationHistory.restore(history).catch(() => view.webContents.loadURL(item.url).catch(() => undefined));
+    else void view.webContents.loadURL(item.url).catch(() => undefined);
     this.trimLiveTabs();
     return view;
   }
@@ -1620,6 +1626,27 @@ export class Cairn {
   }
 
   /** From the menu or its shortcut (no id), a toast says what happened, since the sidebar may be hidden. */
+  /** A copy of a tab, with its back and forward history, just below it in the same space. */
+  duplicateTab(tabId?: string): void {
+    const id = tabId ?? this.activeTabId;
+    const item = id ? this.tab(id) : null;
+    const where = id ? locate(this.library, id) : null;
+    if (!id || !item || !where) return;
+    const space = where.space ?? activeSpace(this.library);
+    const live = this.live[id];
+    const copy: TabItem = { id: newId("tab"), kind: "tab", url: live?.url || item.url, title: live?.title || item.title, favicon: live?.favicon ?? item.favicon, lastActive: new Date().toISOString() };
+    this.library.items[copy.id] = copy;
+    const at = where.zone === "today" ? space.today.indexOf(id) + 1 : 0;
+    space.today.splice(at, 0, copy.id);
+    const wc = this.views.get(id)?.webContents;
+    if (wc && !wc.isDestroyed()) {
+      const entries = wc.navigationHistory.getAllEntries();
+      const index = wc.navigationHistory.getActiveIndex();
+      if (entries.length > 1 && index >= 0) this.restoreHistory.set(copy.id, { entries, index });
+    }
+    this.activate(copy.id);
+  }
+
   togglePin(tabId?: string): void {
     const id = tabId ?? this.activeTabId;
     if (!id) return;
@@ -1756,7 +1783,8 @@ export class Cairn {
     const signedIn = await ses.cookies.get({ domain: ".google.com", name: "SID" }).catch(() => []);
     let email: string | undefined;
     if (signedIn.length) {
-      const res = await ses.fetch("https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard").catch(() => null);
+      // Main-process requests leave cookies out unless told otherwise; without them Google says "signed out".
+      const res = await ses.fetch("https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard", { credentials: "include" } as RequestInit).catch(() => null);
       const text = res?.ok ? await res.text().catch(() => "") : "";
       email = googleEmail(text);
       if (!email && text === "") return; // offline: keep what we knew
@@ -1937,6 +1965,19 @@ export class Cairn {
       case "close":
         this.closeTab(a.id);
         break;
+      case "duplicate":
+        if (this.overlayState?.kind === "command") this.hideOverlay();
+        this.duplicateTab(a.id);
+        break;
+      case "copyLink": {
+        // The sidebar can't write the clipboard itself (Cairn's UI is denied every permission).
+        const url = this.live[a.id]?.url || this.tab(a.id)?.url;
+        if (url) {
+          clipboard.writeText(url);
+          this.toast(this.t("toast.linkCopied"));
+        }
+        break;
+      }
       case "pin":
       case "unpin":
         this.togglePin(a.id);

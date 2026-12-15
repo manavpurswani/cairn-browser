@@ -134,6 +134,8 @@ export type Action =
   | { type: "installUpdate" }
   | { type: "activate"; id: string }
   | { type: "close"; id: string }
+  | { type: "duplicate"; id?: string }
+  | { type: "copyLink"; id: string }
   | { type: "pin"; id: string }
   | { type: "unpin"; id: string }
   | { type: "favorite"; id: string }

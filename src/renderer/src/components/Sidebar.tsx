@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from "framer-motion";
 import { POP, SPRING, SPRING_SOFT } from "../motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, Puzzle, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, Puzzle, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { createElement, useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -44,6 +44,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const space = activeSpace(library);
   const [drop, setDrop] = useState<Drop | null>(null);
   const [menu, setMenu] = useState<{ id: string; y: number } | null>(null);
+  const [accountMenu, setAccountMenu] = useState<{ id: string; y: number } | null>(null);
   const [editing, setEditing] = useState<Space | "new" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const prevSpace = useRef(space.id);
@@ -332,7 +333,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           </div>
           {space.private && <p className="px-2 pb-1 text-[11.5px] leading-snug text-ink-3">{t("space.privateHint")}</p>}
           <div className="px-1">
-            <AccountLine space={space} />
+            <AccountLine space={space} onMenu={(id, y) => setAccountMenu({ id, y })} />
           </div>
 
           <ul onDragOver={(e) => {
@@ -381,6 +382,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
 
       <AnimatePresence>
         {menu && <TabMenu key="menu" id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
+        {accountMenu && <AccountMenu key="account" id={accountMenu.id} y={accountMenu.y} onClose={() => setAccountMenu(null)} />}
         {editing && <SpaceEditor key="editor" space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       </AnimatePresence>
     </aside>
@@ -858,7 +860,8 @@ function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose:
       ) : (
         activeTabId && activeTabId !== id && <MenuItem onClick={run(() => void act({ type: "split", id }))}>{t("tab.split")}</MenuItem>
       )}
-      <MenuItem onClick={run(() => void navigator.clipboard.writeText(item.url))}>{t("tab.copyLink")}</MenuItem>
+      <MenuItem onClick={run(() => void act({ type: "duplicate", id }))}>{t("tab.duplicate")}</MenuItem>
+      <MenuItem onClick={run(() => void act({ type: "copyLink", id }))}>{t("tab.copyLink")}</MenuItem>
       <MenuItem onClick={run(() => void act({ type: "close", id }))}>{t("tab.close")}</MenuItem>
     </Popover>
   );
@@ -1010,19 +1013,26 @@ export function accountName(a: Account, t: ReturnType<typeof useT>): string {
 }
 
 /**
- * Under the space name: which account this space browses as, or a nudge to sign in to
- * Google there. Hidden while every space uses the one main account and it's unknown.
+ * Under the space name: which Google account this space browses as (click it to switch), or a
+ * nudge to sign in to Google there. Hidden while every space uses the one main account and it's unknown.
  */
-function AccountLine({ space }: { space: Space }) {
+function AccountLine({ space, onMenu }: { space: Space; onMenu: (accountId: string, y: number) => void }) {
   const { library } = useApp();
   const t = useT();
   if (space.private) return null;
   const account = accountOf(library, space);
   if (account.email) {
     return (
-      <p className="truncate px-1 pb-1 text-[11.5px] text-ink-3" title={t("account.usingTitle", { name: accountName(account, t) })}>
-        {account.email}
-      </p>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        onClick={(e) => onMenu(account.id, e.currentTarget.getBoundingClientRect().bottom + 4)}
+        title={t("account.usingTitle", { name: accountName(account, t) })}
+        className="no-drag group mb-1 flex max-w-full items-center gap-1.5 rounded-full px-1 py-0.5 text-[11.5px] text-ink-3 hover:bg-hover hover:text-ink-2"
+      >
+        <GoogleG /> <span className="truncate">{account.email}</span>
+        <ChevronDown size={11} aria-hidden className="shrink-0 opacity-0 group-hover:opacity-100" />
+      </button>
     );
   }
   if (library.accounts.length < 2) return null;
@@ -1030,6 +1040,25 @@ function AccountLine({ space }: { space: Space }) {
     <button type="button" onClick={() => void act({ type: "account", op: "signIn", id: account.id })} className="no-drag press mb-1 ml-1 inline-flex h-6 items-center gap-1.5 rounded-full bg-hover px-2 text-[11.5px] font-medium text-ink-2 hover:text-ink">
       <GoogleG /> {t("account.signInAs", { name: accountName(account, t) })}
     </button>
+  );
+}
+
+/** The signed-in account's menu: sign in as someone else, or see every account. */
+function AccountMenu({ id, y, onClose }: { id: string; y: number; onClose: () => void }) {
+  const { library } = useApp();
+  const t = useT();
+  const account = library.accounts.find((a) => a.id === id);
+  if (!account) return null;
+  const run = (fn: () => void) => () => {
+    fn();
+    onClose();
+  };
+  return (
+    <Popover y={y} onClose={onClose}>
+      <p className="truncate px-2.5 pb-1 pt-1.5 text-[11.5px] text-ink-3">{account.email}</p>
+      <MenuItem onClick={run(() => void act({ type: "account", op: "signIn", id }))}>{t("account.switchGoogle")}</MenuItem>
+      <MenuItem onClick={run(() => void act({ type: "view", view: "settings" }))}>{t("account.title")}</MenuItem>
+    </Popover>
   );
 }
 
