@@ -19,6 +19,8 @@ function check(delay: number): string {
     if (!chrome) return "no chrome";
     const missing = ["commands", "contextMenus", "windows", "webNavigation"].filter((k) => !chrome[k]);
     if (typeof chrome.tabs?.create !== "function") missing.push("tabs.create");
+    const browser = (globalThis as unknown as { browser?: { tabs?: { create?: unknown } } }).browser;
+    if (browser && typeof browser.tabs?.create !== "function") missing.push("browser.tabs.create");
     if (!missing.length) return "";
     const how = ["action", "commands", "contextMenus", "runtime", "storage", "tabs", "windows"].map((k) => {
       const d = Object.getOwnPropertyDescriptor(chrome, k);
