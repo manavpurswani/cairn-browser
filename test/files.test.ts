@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTURE_NAME, captureName, clipToPage, filesRequest, isImageName, readDownloadRecords } from "../src/shared/files";
+import { CAPTURE_NAME, captureName, clipToPage, filesRequest, isImageName, macScreenshotDir, readDownloadRecords, SCREENSHOT_NAME } from "../src/shared/files";
 
 describe("captures", () => {
   it("names a capture by when it was taken, and never reuses a name", () => {
@@ -57,5 +57,30 @@ describe("clipToPage", () => {
   });
   it("gives nothing for a box drawn over the sidebar only", () => {
     expect(clipToPage({ x: 10, y: 10, width: 200, height: 100 }, page)).toBeNull();
+  });
+});
+
+describe("system screenshots", () => {
+  it("finds the Mac's screenshot folder", () => {
+    expect(macScreenshotDir(null, "/Users/a")).toBe("/Users/a/Desktop");
+    expect(macScreenshotDir("The domain/default pair of (com.apple.screencapture, location) does not exist", "/Users/a")).toBe("/Users/a/Desktop");
+    expect(macScreenshotDir("~/Pictures/Shots\n", "/Users/a")).toBe("/Users/a/Pictures/Shots");
+    expect(macScreenshotDir("/Volumes/X/Shots/", "/Users/a")).toBe("/Volumes/X/Shots");
+    expect(macScreenshotDir("relative", "/Users/a")).toBe("/Users/a/Desktop");
+  });
+
+  it("knows a screenshot by its name", () => {
+    expect(SCREENSHOT_NAME.test("Screenshot 2026-12-16 at 10.02.11.png")).toBe(true);
+    expect(SCREENSHOT_NAME.test("Captura de pantalla 2026-12-16 a las 10.02.11.png")).toBe(true);
+    expect(SCREENSHOT_NAME.test("Screen Shot 2020-01-01 at 1.00.00 PM.png")).toBe(true);
+    expect(SCREENSHOT_NAME.test("holiday.png")).toBe(false);
+    expect(SCREENSHOT_NAME.test("Screenshot notes.txt")).toBe(false);
+  });
+
+  it("serves a screenshot only by its 16-hex id", () => {
+    expect(filesRequest("cairn://files/shot/0123456789abcdef")).toEqual({ kind: "shot", id: "0123456789abcdef" });
+    expect(filesRequest("cairn://files/shot/..%2F..%2Fetc")).toBeNull();
+    expect(filesRequest("cairn://files/shot/0123")).toBeNull();
+    expect(isImageName("a.tiff")).toBe(true);
   });
 });

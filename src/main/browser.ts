@@ -11,7 +11,10 @@ import { iconIsDark } from "./icon-tone";
 import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, safeStorage, screen, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage, Rectangle, Session, WebContents } from "electron";
 import { dirname, join } from "node:path";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import type { FSWatcher } from "node:fs";
+import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 import { execFile } from "node:child_process";
 import { backupArc, readArcMarkdown } from "./arc-files";
 import { detectBrowsers, importBrowser } from "./browsers";
@@ -23,7 +26,7 @@ import type { Setup, SetupProblem } from "../shared/setup";
 import { pickLang, translate } from "../shared/i18n";
 import type { Lang, MessageKey } from "../shared/i18n";
 import type { Action, ActionResult, AppState, CaptureInfo, DownloadInfo, LiveTab, Overlay, Prefs } from "../shared/state";
-import { CAPTURE_NAME, captureName, clipToPage, filesRequest, isImageName, readDownloadRecords } from "../shared/files";
+import { CAPTURE_NAME, captureName, clipToPage, filesRequest, isImageName, macScreenshotDir, readDownloadRecords, SCREENSHOT_NAME } from "../shared/files";
 import type { DownloadRecord } from "../shared/files";
 import { markDownloaded, uniqueName } from "./downloads";
 import type { ImportResult } from "../shared/arc";
@@ -117,9 +120,17 @@ export class Cairn {
   /** This session's downloads (with their DownloadItem) and earlier ones, read from downloads.json. */
   private downloads: (DownloadInfo & { path: string; item?: DownloadItem })[] = [];
   private readonly downloadsWriter: { write: (text: string) => void; flush: () => void };
-  /** Where captures (⇧⌘2) are kept: Cairn's own folder, so the Mac never asks for access to Desktop or Pictures. */
+  /** Where captures (the Library's Capture button) are kept: Cairn's own folder, so the Mac never asks for access to Desktop or Pictures. */
   private readonly capturesDir: string;
   private captures: CaptureInfo[] = [];
+  /** System screenshots (⌘⇧4) shown in the Library, when that's on. */
+  private shots: { id: string; path: string; name: string; at: number }[] = [];
+  private shotsDir: string | null = null;
+  private shotsDenied = false;
+  private shotsWatcher: FSWatcher | null = null;
+  private shotsTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Files already checked for the Mac's "is a screen capture" mark, and the answer. */
+  private readonly shotMarks = new Map<string, boolean>();
   /** Small pictures the sidebar shows for Library files, by path. */
   private readonly thumbs = new Map<string, Buffer>();
   private downloadSeq = 0;
@@ -192,7 +203,9 @@ export class Cairn {
       ...(prefs?.drive && typeof prefs.drive === "object" ? { drive: { email: typeof prefs.drive.email === "string" ? prefs.drive.email : null } } : {}),
       ...(prefs?.extensions === true ? { extensions: true } : {}),
       ...(Array.isArray(prefs?.unpackedExtensions) ? { unpackedExtensions: prefs.unpackedExtensions.filter((x): x is string => typeof x === "string").slice(0, 50) } : {}),
+      ...(prefs?.screenshots && typeof prefs.screenshots === "object" ? { screenshots: { copy: prefs.screenshots.copy !== false } } : {}),
     };
+    if (this.prefs.screenshots) void this.startShots();
     const rawSetup = readJson(paths.setup);
     const read = readSetup(rawSetup ?? PRESETS.classic);
     this.setup = read.setup;
@@ -734,7 +747,8 @@ export class Cairn {
       suggestions: this.suggestions,
       history: this.historyHits.map(({ url, title, lastVisit }) => ({ url, title, lastVisit })),
       downloads: this.downloads.map(({ id, name, received, total, state, at, image, missing }) => ({ id, name, received, total, state, at, image, ...(missing ? { missing } : {}) })),
-      captures: this.captures,
+      captures: [...this.captures, ...this.shots.map(({ id, name, at }) => ({ id, name, at, system: true }))].sort((a, b) => b.at - a.at).slice(0, 300),
+      screenshots: this.prefs.screenshots && this.shotsDir ? { dir: this.shotsDir, denied: this.shotsDenied, copy: this.prefs.screenshots.copy } : null,
       version: app.getVersion(),
       update: this.update && this.setup.behavior.checkUpdates && this.update.version !== this.dismissedUpdate ? this.update : null,
       ports: this.ports,
@@ -1780,7 +1794,7 @@ export class Cairn {
     try {
       return readdirSync(this.capturesDir)
         .filter((n) => CAPTURE_NAME.test(n))
-        .map((name) => ({ name, at: statSync(join(this.capturesDir, name)).mtimeMs }))
+        .map((name) => ({ id: name, name, at: statSync(join(this.capturesDir, name)).mtimeMs }))
         .sort((a, b) => b.at - a.at)
         .slice(0, 300);
     } catch {
@@ -1792,7 +1806,7 @@ export class Cairn {
     return CAPTURE_NAME.test(name) ? join(this.capturesDir, name) : null;
   }
 
-  /** ⇧⌘2: draw an area of the page (or press Enter for all of it). */
+  /** Capture: draw an area of the page (or press Enter for all of it). */
   startCapture(): void {
     if (!this.activeContents() || this.view !== "browser") return;
     this.hideOverlay();
@@ -1817,7 +1831,7 @@ export class Cairn {
     const png = image.toPNG();
     writeFileSync(join(this.capturesDir, name), png);
     await this.copyPng(png);
-    this.captures = [{ name, at: Date.now() }, ...this.captures].slice(0, 300);
+    this.captures = [{ id: name, name, at: Date.now() }, ...this.captures].slice(0, 300);
     this.toast(this.t("capture.done"));
     this.emit();
     return { ok: true, message: name };
@@ -1827,19 +1841,30 @@ export class Cairn {
     await clipboard.write([new ClipboardItem({ "image/png": new Blob([new Uint8Array(png)], { type: "image/png" }) })]).catch(() => undefined);
   }
 
-  private async captureFile(name: string, op: "open" | "copy" | "reveal" | "delete"): Promise<ActionResult> {
-    const path = this.capturePath(name);
+  /** A Library picture's file: a Cairn capture by its name, or a system screenshot by its id. */
+  private picturePath(id: string): string | null {
+    return this.capturePath(id) ?? this.shots.find((s) => s.id === id)?.path ?? null;
+  }
+
+  private async copyPicture(path: string): Promise<void> {
+    await this.copyPng(/\.png$/i.test(path) ? readFileSync(path) : nativeImage.createFromPath(path).toPNG());
+  }
+
+  private async captureFile(id: string, op: "open" | "copy" | "reveal" | "delete"): Promise<ActionResult> {
+    const path = this.picturePath(id);
     if (!path || !existsSync(path)) return { ok: false };
     if (op === "open") void shell.openPath(path);
     if (op === "reveal") shell.showItemInFolder(path);
     if (op === "copy") {
-      await this.copyPng(readFileSync(path));
+      await this.copyPicture(path);
       this.toast(this.t("capture.copied"));
     }
     if (op === "delete") {
-      rmSync(path, { force: true });
+      // To the Trash, never gone for good: a screenshot is the person's own file.
+      await shell.trashItem(path).catch(() => rmSync(path, { force: true }));
       this.thumbs.delete(path);
-      this.captures = this.captures.filter((c) => c.name !== name);
+      this.captures = this.captures.filter((c) => c.id !== id);
+      this.shots = this.shots.filter((s) => s.id !== id);
       this.emit();
     }
     return { ok: true };
@@ -1847,7 +1872,7 @@ export class Cairn {
 
   /** A Library file dragged out of the sidebar: hand it to the system's drag, as Finder would. */
   private dragFile(kind: "download" | "capture", id: string): void {
-    const path = kind === "capture" ? this.capturePath(id) : this.downloads.find((d) => String(d.id) === id && d.state === "completed")?.path;
+    const path = kind === "capture" ? this.picturePath(id) : this.downloads.find((d) => String(d.id) === id && d.state === "completed")?.path;
     if (!path || !existsSync(path)) return;
     let icon: NativeImage = isImageName(path) ? nativeImage.createFromPath(path) : nativeImage.createEmpty();
     if (!icon.isEmpty()) icon = icon.resize({ width: 64 });
@@ -1862,7 +1887,7 @@ export class Cairn {
    */
   async filesResponse(url: string): Promise<Response> {
     const req = filesRequest(url);
-    const path = !req ? null : req.kind === "capture" ? this.capturePath(req.name) : (this.downloads.find((d) => d.id === req.id && d.state === "completed")?.path ?? null);
+    const path = !req ? null : req.kind === "capture" ? this.capturePath(req.name) : req.kind === "shot" ? (this.shots.find((s) => s.id === req.id)?.path ?? null) : (this.downloads.find((d) => d.id === req.id && d.state === "completed")?.path ?? null);
     if (!path || !existsSync(path)) return new Response("Not found", { status: 404 });
     let png = this.thumbs.get(path);
     if (!png) {
@@ -1879,6 +1904,104 @@ export class Cairn {
       this.thumbs.set(path, png);
     }
     return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+  }
+
+  /* ---------- System screenshots in the Library ---------- */
+
+  /** Where this system saves screenshots. */
+  private shotsFolder(): Promise<string> {
+    if (process.platform === "darwin") {
+      return new Promise((resolve) => execFile("defaults", ["read", "com.apple.screencapture", "location"], (err, out) => resolve(macScreenshotDir(err ? null : String(out), homedir()))));
+    }
+    const pictures = app.getPath("pictures");
+    const shots = join(pictures, "Screenshots");
+    return Promise.resolve(existsSync(shots) || process.platform === "win32" ? shots : pictures);
+  }
+
+  /** The Mac marks every screenshot it takes; its name alone can't be trusted (it's localised, and can be renamed). */
+  private isScreenshot(path: string, name: string): Promise<boolean> {
+    if (SCREENSHOT_NAME.test(name)) return Promise.resolve(true);
+    // Windows keeps screenshots in a folder of their own: everything in it is one.
+    if (process.platform === "win32") return Promise.resolve(true);
+    if (process.platform !== "darwin") return Promise.resolve(false);
+    const known = this.shotMarks.get(path);
+    if (known !== undefined) return Promise.resolve(known);
+    return new Promise((resolve) =>
+      execFile("xattr", ["-p", "com.apple.metadata:kMDItemIsScreenCapture", path], (err) => {
+        this.shotMarks.set(path, !err);
+        resolve(!err);
+      }),
+    );
+  }
+
+  private stopShots(): void {
+    this.shotsWatcher?.close();
+    this.shotsWatcher = null;
+    if (this.shotsTimer) clearTimeout(this.shotsTimer);
+    this.shots = [];
+    this.shotsDir = null;
+    this.shotsDenied = false;
+  }
+
+  /** Reads the screenshot folder (the Mac asks the person, the first time) and watches it for new ones. */
+  private async startShots(): Promise<void> {
+    this.stopShots();
+    const dir = await this.shotsFolder();
+    if (!this.prefs.screenshots) return;
+    this.shotsDir = dir;
+    await this.scanShots(false);
+    try {
+      this.shotsWatcher = watch(dir, () => {
+        if (this.shotsTimer) clearTimeout(this.shotsTimer);
+        this.shotsTimer = setTimeout(() => void this.scanShots(true), 600);
+      });
+      this.shotsWatcher.on("error", () => undefined);
+    } catch {
+      // A folder that can't be watched still lists; new screenshots show up on the next start.
+    }
+    this.emit();
+  }
+
+  /** announce: a screenshot that just appeared is copied to the clipboard (when that's on). */
+  private async scanShots(announce: boolean): Promise<void> {
+    const dir = this.shotsDir;
+    if (!dir) return;
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+      this.shotsDenied = false;
+    } catch (e) {
+      this.shotsDenied = (e as NodeJS.ErrnoException).code === "EPERM" || (e as NodeJS.ErrnoException).code === "EACCES";
+      this.shots = [];
+      this.emit();
+      return;
+    }
+    const pictures = names
+      .filter((n) => !n.startsWith(".") && isImageName(n))
+      .map((name) => {
+        const path = join(dir, name);
+        try {
+          return { name, path, at: statSync(path).mtimeMs };
+        } catch {
+          return null;
+        }
+      })
+      .filter((x): x is { name: string; path: string; at: number } => x !== null)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 200);
+    const shots: typeof this.shots = [];
+    for (const p of pictures) {
+      if (shots.length >= 120) break;
+      if (await this.isScreenshot(p.path, p.name)) shots.push({ ...p, id: createHash("sha1").update(p.path).digest("hex").slice(0, 16) });
+    }
+    const before = new Set(this.shots.map((s) => s.path));
+    this.shots = shots;
+    const fresh = announce ? shots.find((s) => !before.has(s.path) && Date.now() - s.at < 60_000) : undefined;
+    if (fresh && this.prefs.screenshots?.copy) {
+      await this.copyPicture(fresh.path).catch(() => undefined);
+      this.toast(this.t("shots.copied"));
+    }
+    this.emit();
   }
 
   private edgeTimer: ReturnType<typeof setInterval> | null = null;
@@ -2681,7 +2804,20 @@ export class Cairn {
       case "captureArea":
         return this.captureArea(a.rect);
       case "captureFile":
-        return this.captureFile(a.name, a.op);
+        return this.captureFile(a.id, a.op);
+      case "screenshots":
+        if (a.on) this.prefs.screenshots = { copy: a.on.copy };
+        else delete this.prefs.screenshots;
+        this.savePrefs();
+        if (a.on) await this.startShots();
+        else {
+          this.stopShots();
+          this.emit();
+        }
+        break;
+      case "filesPrivacy":
+        if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders");
+        break;
       case "dragFile":
         this.dragFile(a.kind, a.id);
         break;

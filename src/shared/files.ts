@@ -13,7 +13,7 @@ export interface DownloadRecord {
   at: number;
 }
 
-const IMAGE = /\.(png|jpe?g|gif|webp|avif|heic|bmp|svg)$/i;
+const IMAGE = /\.(png|jpe?g|gif|webp|avif|heic|tiff?|bmp|svg)$/i;
 
 export function isImageName(name: string): boolean {
   return IMAGE.test(name);
@@ -48,7 +48,7 @@ export const CAPTURE_NAME = /^Cairn capture \d{4}-\d{2}-\d{2} at \d{2}\.\d{2}\.\
  * What the sidebar asks for at cairn://files/…: a capture's picture by its name, or a
  * download's thumbnail by its id. Anything else is null.
  */
-export function filesRequest(url: string): { kind: "capture"; name: string } | { kind: "download"; id: number } | null {
+export function filesRequest(url: string): { kind: "capture"; name: string } | { kind: "shot"; id: string } | { kind: "download"; id: number } | null {
   let u: URL;
   try {
     u = new URL(url);
@@ -64,6 +64,8 @@ export function filesRequest(url: string): { kind: "capture"; name: string } | {
   }
   const capture = /^\/capture\/([^/]+)$/.exec(path);
   if (capture && CAPTURE_NAME.test(capture[1])) return { kind: "capture", name: capture[1] };
+  const shot = /^\/shot\/([a-f0-9]{16})$/.exec(path);
+  if (shot) return { kind: "shot", id: shot[1] };
   const download = /^\/download\/(\d{1,9})$/.exec(path);
   if (download) return { kind: "download", id: Number(download[1]) };
   return null;
@@ -78,3 +80,21 @@ export function clipToPage(r: { x: number; y: number; width: number; height: num
   if (x2 - x1 < 4 || y2 - y1 < 4) return null;
   return { x: Math.round(x1 - page.x), y: Math.round(y1 - page.y), width: Math.round(x2 - x1), height: Math.round(y2 - y1) };
 }
+
+/**
+ * Where the Mac saves screenshots: `defaults read com.apple.screencapture location` (empty
+ * or an error when never changed) falls back to the Desktop. "~" means the home folder.
+ */
+export function macScreenshotDir(defaultsOutput: string | null, home: string): string {
+  const raw = (defaultsOutput ?? "").trim();
+  if (!raw || raw.includes("does not exist")) return `${home}/Desktop`;
+  if (raw === "~") return home;
+  if (raw.startsWith("~/")) return `${home}/${raw.slice(2)}`;
+  return raw.startsWith("/") ? raw.replace(/\/+$/, "") || "/" : `${home}/Desktop`;
+}
+
+/**
+ * A screenshot's name, as the Mac, Windows and Linux desktops write it, in the languages Cairn
+ * speaks and a few more. On a Mac the file's own "is a screen capture" mark is checked too.
+ */
+export const SCREENSHOT_NAME = /^(Screenshot|Screen Shot|Captura de pantalla|Captura de Tela|Bildschirmfoto|Capture d.écran|Schermafbeelding|Schermata|Skärmavbild)\b.*\.(png|jpe?g|heic|tiff?)$/i;

@@ -19,7 +19,7 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 
 - Spaces, pinned tabs, folders and favorites; today's tabs tidy themselves into an archive, fading a little as their time runs out.
 - Links open under the tab they came from, and three or more tabs from one site gather into a stack. Each space shows the Google account it's signed in as and when its scheduled time ends; spaces sit in a rail along the sidebar's edge and favorites in a dock with unread counts.
-- A Library in the rail holds your downloads (kept across restarts), captures and the archive; drag files out into other apps. ⇧⌘2 captures part of a page, copies it, and keeps it there.
+- A Library in the rail holds your downloads (kept across restarts), captures and the archive; drag files out into other apps. Turn on screenshots there and the ones you take with ⌘⇧4 (or your system's keys) show up too, copied the moment you take them. The Capture button keeps part of a page.
 - ⌘S hides the sidebar; it slides back when the pointer reaches that edge of the window.
 - History kept only on your computer, searchable from ⌘T.
 - Ads and trackers blocked (Ghostery's open-source engine and lists), with a per-site switch.

@@ -28,7 +28,7 @@ export function OverlayRoot() {
 }
 
 /**
- * ⇧⌘2: drag a box over the page to capture that part, or press Enter for the whole page. The
+ * The Library's Capture button: drag a box over the page to capture that part, or press Enter for the whole page. The
  * rest dims while you draw, and the box shows its size.
  */
 function CaptureFrame() {

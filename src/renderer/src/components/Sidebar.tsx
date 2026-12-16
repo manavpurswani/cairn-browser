@@ -11,7 +11,6 @@ import type { Entry } from "../../../shared/sidebar";
 import type { Account, ScheduleSlot, Space } from "../../../shared/library";
 import { panes } from "../../../shared/split";
 import { webStoreId } from "../../../shared/extensions";
-import { keyFor, showKey } from "../../../shared/shortcuts";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
 
@@ -942,7 +941,6 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
   ];
   const archive = state.library.archive.filter((a) => !query || `${a.title} ${a.url}`.toLowerCase().includes(query.toLowerCase())).slice(0, 150);
   const empty = (text: string) => <p className="px-2 pt-2 text-[12px] leading-snug text-ink-3">{text}</p>;
-  const captureKey = showKey(keyFor(state.setup.keys, "capture", state.platform === "darwin"), state.platform === "darwin");
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="flex items-center gap-1 px-2 pb-2">
@@ -951,7 +949,7 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
         </IconButton>
         <span className="flex-1 font-display text-[15px] font-semibold tracking-[-0.01em]">{t("library.title")}</span>
         {state.activeTabId && (
-          <button type="button" onClick={() => void act({ type: "capture" })} className="press flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-[12px] font-medium text-ink-2 hover:bg-hover hover:text-ink" title={`${t("keys.cmd.capture")} (${captureKey})`}>
+          <button type="button" onClick={() => void act({ type: "capture" })} className="press flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-[12px] font-medium text-ink-2 hover:bg-hover hover:text-ink" title={t("capture.hint")}>
             <Camera size={14} aria-hidden /> {t("library.capture")}
           </button>
         )}
@@ -1031,35 +1029,36 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
             </>
           ))}
 
+        {tab === "captures" && <ScreenshotsCard />}
         {tab === "captures" &&
           (state.captures.length === 0 ? (
-            empty(t("library.noCaptures", { key: captureKey }))
+            !state.screenshots && empty(t("library.noCaptures"))
           ) : (
             <ul className="grid grid-cols-2 gap-2">
               {state.captures.map((c) => (
-                <li key={c.name} className="group relative">
+                <li key={c.id} className="group relative">
                   <button
                     type="button"
                     draggable
                     title={t("library.dragHint")}
                     onDragStart={(e) => {
                       e.preventDefault();
-                      void act({ type: "dragFile", kind: "capture", id: c.name });
+                      void act({ type: "dragFile", kind: "capture", id: c.id });
                     }}
-                    onClick={() => void act({ type: "captureFile", name: c.name, op: "open" })}
+                    onClick={() => void act({ type: "captureFile", id: c.id, op: "open" })}
                     className="press block aspect-[4/3] w-full overflow-hidden rounded-[8px] bg-surface ring-1 ring-line"
                   >
-                    <CaptureThumb name={c.name} />
+                    <CaptureThumb src={c.system ? `cairn://files/shot/${c.id}` : `cairn://files/capture/${encodeURIComponent(c.name)}`} />
                   </button>
                   <span className="mt-1 block truncate px-0.5 text-[11px] text-ink-3">{ago(c.at)}</span>
                   <span className="invisible absolute top-1 right-1 flex gap-0.5 rounded-[7px] bg-surface/95 p-0.5 shadow-sm ring-1 ring-line group-hover:visible">
-                    <SmallAction label={t("library.copy")} onClick={() => void act({ type: "captureFile", name: c.name, op: "copy" })}>
+                    <SmallAction label={t("library.copy")} onClick={() => void act({ type: "captureFile", id: c.id, op: "copy" })}>
                       <Copy size={12} />
                     </SmallAction>
-                    <SmallAction label={t("downloads.reveal")} onClick={() => void act({ type: "captureFile", name: c.name, op: "reveal" })}>
+                    <SmallAction label={t("downloads.reveal")} onClick={() => void act({ type: "captureFile", id: c.id, op: "reveal" })}>
                       <FolderOpen size={12} />
                     </SmallAction>
-                    <SmallAction label={t("library.delete")} onClick={() => void act({ type: "captureFile", name: c.name, op: "delete" })}>
+                    <SmallAction label={t("library.delete")} onClick={() => void act({ type: "captureFile", id: c.id, op: "delete" })}>
                       <Trash2 size={12} />
                     </SmallAction>
                   </span>
@@ -1103,10 +1102,60 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
   );
 }
 
-function CaptureThumb({ name }: { name: string }) {
+function CaptureThumb({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <Camera size={18} aria-hidden className="m-auto h-full text-ink-3" />;
-  return <img src={`cairn://files/capture/${encodeURIComponent(name)}`} alt="" draggable={false} onError={() => setFailed(true)} className="size-full object-cover object-top" />;
+  return <img src={src} alt="" draggable={false} onError={() => setFailed(true)} className="size-full object-cover object-top" />;
+}
+
+/**
+ * Screenshots taken with the system keys (⌘⇧4 on a Mac) shown beside Cairn's own captures.
+ * Off until asked for: on a Mac, reading the folder they land in makes macOS ask once.
+ */
+function ScreenshotsCard() {
+  const state = useApp();
+  const t = useT();
+  const shots = state.screenshots;
+  const mac = state.platform === "darwin";
+  if (!shots) {
+    return (
+      <div className="mb-3 rounded-[10px] bg-surface p-3 ring-1 ring-line">
+        <p className="text-[13px] font-semibold">{t("shots.title")}</p>
+        <p className="mt-1 text-[12px] leading-snug text-ink-2">{t("shots.body")}</p>
+        {mac && <p className="mt-1 text-[12px] leading-snug text-ink-3">{t("shots.mac")}</p>}
+        <button type="button" onClick={() => void act({ type: "screenshots", on: { copy: true } })} className="press mt-2.5 h-7 rounded-[7px] bg-accent px-3 text-[12px] font-semibold text-on-accent">
+          {t("shots.on")}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="mb-2 px-0.5">
+      {shots.denied ? (
+        <div className="mb-2 rounded-[10px] bg-surface p-3 ring-1 ring-line">
+          <p className="text-[12px] leading-snug text-ink-2">{t("shots.denied")}</p>
+          {mac && (
+            <button type="button" onClick={() => void act({ type: "filesPrivacy" })} className="press mt-2 h-7 rounded-[7px] px-2 text-[12px] font-medium text-ink ring-1 ring-line hover:bg-hover">
+              {t("shots.allow")}
+            </button>
+          )}
+        </div>
+      ) : (
+        <p className="truncate text-[11.5px] text-ink-3" title={shots.dir}>
+          {t("shots.from", { dir: shots.dir.replace(/^\/Users\/[^/]+/, "~") })}
+        </p>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <label className="flex items-center gap-1.5 py-1 text-[12px] whitespace-nowrap text-ink-2">
+          <input type="checkbox" checked={shots.copy} onChange={(e) => void act({ type: "screenshots", on: { copy: e.target.checked } })} className="accent-[var(--accent)]" />
+          {t("shots.copy")}
+        </label>
+        <button type="button" onClick={() => void act({ type: "screenshots", on: null })} className="h-6 rounded-[6px] px-1.5 text-[11.5px] text-ink-3 hover:bg-hover hover:text-ink">
+          {t("shots.off")}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function SmallAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {

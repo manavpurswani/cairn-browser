@@ -226,7 +226,7 @@ try {
   }
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
 
-  // ⇧⌘2 with Enter: the whole page, saved to the Library's own folder.
+  // The Library's Capture button, then Enter: the whole page, saved to the Library's own folder.
   const capsBefore = await main(() => globalThis.__cairnState().captures.length);
   const shot = await main(() => globalThis.__cairnAct({ type: "captureArea", rect: null }));
   const capsAfter = await main(() => globalThis.__cairnState().captures.length);

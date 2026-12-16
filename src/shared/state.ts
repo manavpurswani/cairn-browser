@@ -32,10 +32,14 @@ export interface DownloadInfo {
   missing?: boolean;
 }
 
-/** A screenshot taken in Cairn (⇧⌘2), kept in the Library. */
+/** A picture in the Library's Captures: taken with Cairn's Capture button, or a system screenshot. */
 export interface CaptureInfo {
+  /** What the sidebar asks for it by: a Cairn capture's file name, or a screenshot's id. */
+  id: string;
   name: string;
   at: number;
+  /** A screenshot from the system's own keys, in its own folder (deleting moves it to the Trash). */
+  system?: boolean;
 }
 
 export type Overlay =
@@ -95,6 +99,12 @@ export interface Prefs {
   extensions?: boolean;
   /** Folders loaded with "Load unpacked" (for developers). */
   unpackedExtensions?: string[];
+  /**
+   * The screenshots you take with the system's own keys (⌘⇧4 on a Mac) show in the Library,
+   * and new ones are copied to the clipboard when `copy` is on. Off until turned on: the Mac
+   * asks once to let Cairn see the folder they're saved in.
+   */
+  screenshots?: { copy: boolean };
 }
 
 export interface AppState {
@@ -125,8 +135,10 @@ export interface AppState {
   suggestions: string[];
   /** This session's downloads, newest first. */
   downloads: DownloadInfo[];
-  /** Screenshots taken in Cairn, newest first. */
+  /** Captures and (when turned on) system screenshots, newest first. */
   captures: CaptureInfo[];
+  /** System screenshots, when shown in the Library: the folder read, and whether the system refused it. */
+  screenshots: { dir: string; denied: boolean; copy: boolean } | null;
   /** History matches for the command bar's current query. */
   history: { url: string; title: string; lastVisit: number }[];
   version: string;
@@ -192,7 +204,11 @@ export type Action =
   | { type: "capture" }
   /** rect: the area drawn, in window coordinates; null for the whole page. */
   | { type: "captureArea"; rect: Rect | null }
-  | { type: "captureFile"; name: string; op: "open" | "copy" | "reveal" | "delete" }
+  | { type: "captureFile"; id: string; op: "open" | "copy" | "reveal" | "delete" }
+  /** Show system screenshots in the Library (on: null turns it off), and copy new ones. */
+  | { type: "screenshots"; on: { copy: boolean } | null }
+  /** Open the system's privacy settings where Cairn can be let into a folder. */
+  | { type: "filesPrivacy" }
   /** Drag a Library file out of Cairn, into Finder or another app. */
   | { type: "dragFile"; kind: "download" | "capture"; id: string }
   | { type: "find"; query: string; forward?: boolean }
