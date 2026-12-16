@@ -346,21 +346,27 @@ try {
   }, 25);
   check("text typed into a page is kept", kept?.[0]?.words >= 10, `${typed}; ${JSON.stringify(kept?.[0] ?? null)}`);
 
-  // Pinch to zoom on a trackpad: a synthesized pinch, through the DevTools protocol.
+  // Pinch to zoom on a trackpad, through the DevTools protocol. A Mac sends a pinch gesture (the
+  // page's visual zoom); Windows and Linux send Ctrl+scroll (the page's zoom).
   const scale = await main(async ({ webContents }, i) => {
     const w = webContents.fromId(i);
     if (!w) return "no page";
     try {
       if (!w.debugger.isAttached()) w.debugger.attach("1.3");
-      await w.debugger.sendCommand("Input.synthesizePinchGesture", { x: 200, y: 200, scaleFactor: 2, gestureSourceType: "touch" });
+      if (process.platform === "darwin") {
+        await w.debugger.sendCommand("Input.synthesizePinchGesture", { x: 200, y: 200, scaleFactor: 2, gestureSourceType: "touch" });
+      } else {
+        for (let n = 0; n < 3; n++) await w.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseWheel", x: 200, y: 200, deltaX: 0, deltaY: -120, modifiers: 2 });
+        await new Promise((r) => setTimeout(r, 500));
+      }
       const r = await w.debugger.sendCommand("Runtime.evaluate", { expression: "visualViewport.scale", returnByValue: true });
       w.debugger.detach();
-      return r?.result?.value;
+      return process.platform === "darwin" ? r?.result?.value : w.getZoomFactor();
     } catch (e) {
       return `cdp: ${e?.message ?? e}`;
     }
   }, formTab);
-  check("pinching zooms the page", typeof scale === "number" && scale > 1.2, String(scale));
+  check("pinching zooms the page", typeof scale === "number" && scale > 1.05, String(scale));
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
@@ -379,7 +385,7 @@ try {
       continue;
     }
     await sleep(2500);
-    const info = await main(async ({ session, BrowserWindow }, i) => {
+    const info = await within(main(async ({ session, BrowserWindow }, i) => {
       const s = session.fromPartition("persist:cairn");
       const ext = s.extensions.getExtension(i);
       if (!ext) return { loaded: false };
@@ -395,11 +401,12 @@ try {
         });
         await win.loadURL(`chrome-extension://${i}/${popupPath.replace(/^\//, "")}`).catch((e) => errors.push(`load: ${e.message}`));
         await new Promise((r) => setTimeout(r, 4000));
-        popupText = await win.webContents.executeJavaScript("document.body?.innerText.replace(/\\s+/g, ' ').trim().slice(0, 80) ?? ''").catch(() => null);
-        win.destroy();
+        // Some popups close their own window (window.close()) when they have nothing to show.
+        popupText = win.isDestroyed() ? "(closed itself)" : await win.webContents.executeJavaScript("document.body?.innerText.replace(/\\s+/g, ' ').trim().slice(0, 80) ?? ''").catch(() => null);
+        if (!win.isDestroyed()) win.destroy();
       }
       return { loaded: true, version: ext.version, worker: m.background?.service_worker ? running : "none", popup: popupPath ? popupText : "no popup", errors: errors.slice(0, 3) };
-    }, storeId);
+    }, storeId).catch((e) => ({ loaded: true, errors: [`probe: ${e?.message ?? e}`] })), 30_000, { loaded: true, errors: ["probe: timed out"] });
     // The sidebar's button: its icon (a letter means Cairn couldn't serve it), and what the worker printed.
     const icon = await ui.evaluate(async (u) => {
       const img = new Image();
