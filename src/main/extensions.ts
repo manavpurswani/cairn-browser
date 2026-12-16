@@ -188,6 +188,8 @@ export class Extensions {
       router.handle("alarms.clear", (e, name) => alarms.clear(e.extension.id, name), opts);
       router.handle("alarms.clearAll", (e) => alarms.clearAll(e.extension.id), opts);
       this.alarms.set(s, alarms);
+      // Cairn's preload saying the library's APIs didn't make it into an extension (src/preload/extension-report.ts).
+      router.handle("cairn.report", (e, text) => void console.warn(`Cairn: extension ${e.extension.id} ${String(text).slice(0, 1000)}`));
       router.handle("runtime.cairnInstalled", (e) => {
         const details = this.introductions.get(e.extension.id);
         this.introductions.delete(e.extension.id);

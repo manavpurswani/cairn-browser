@@ -70,7 +70,9 @@ const check = (name, ok, detail = "") => {
 const app = await electron.launch({ executablePath: electronPath, args: [join(ROOT, "out", "main", "index.js")], env: { ...process.env, CAIRN_USER_DATA: profile, ELECTRON_ENABLE_LOGGING: "1" }, timeout: 60_000 });
 // Electron's own log (preload and service-worker errors), printed when a check needs explaining.
 const appLog = [];
-app.process().stderr?.on("data", (d) => appLog.push(...`${d}`.split("\n").filter((l) => /preload|service.?worker|crx|extension/i.test(l)).map((l) => l.slice(0, 300))));
+app.process().stderr?.on("data", (d) => appLog.push(...`${d}`.split("\n").filter((l) => /preload|service.?worker|crx|extension/i.test(l)).map((l) => l.slice(0, l.includes("Cairn: extension") ? 1200 : 300))));
+/** What Cairn's preload said about an extension's APIs (src/preload/extension-report.ts). */
+const preloadSaid = (id) => appLog.filter((l) => l.includes(`Cairn: extension ${id}`)).slice(0, 3);
 const main = (fn, arg) => app.evaluate(fn, arg);
 const findContents = (prefix) => main(({ webContents }, p) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(p) && !w.isLoading())?.id ?? null, prefix);
 const inContents = (id, code) => within(main(({ webContents }, [i, c]) => webContents.fromId(i)?.executeJavaScript(c, true), [id, code]), 10_000, "timed out");
@@ -115,7 +117,8 @@ try {
   check("page script reaches the background worker", marks?.worker === "worker answered", marks?.worker);
   check("the worker can set alarms (chrome.alarms)", marks?.alarms === "cairn-probe", JSON.stringify(marks?.alarms ?? null));
   // What the library's preload gave the worker (it logs chrome's keys as it starts).
-  console.log(`      ${(await main(() => globalThis.__swLog.filter((l) => l.includes("chrome has") || l.includes("cairn-preload")))).join(" | ") || "worker logged no API list"}`);
+  console.log(`      ${(await main(() => globalThis.__swLog.filter((l) => l.includes("chrome has")))).join(" | ") || "worker logged no API list"}`);
+  for (const l of appLog.filter((x) => x.includes("Cairn: extension")).slice(0, 4)) console.log(`      ${l}`);
   if (marks?.worker !== "worker answered") {
     const seen = await inContents(tab, `JSON.stringify(document.documentElement.dataset)`);
     const log = await main(() => globalThis.__swLog.filter((l) => l.includes("cairn-probe")));
@@ -400,7 +403,7 @@ try {
       const s = session.fromPartition("persist:cairn");
       const ext = s.extensions.getExtension(i);
       if (!ext) return { loaded: false };
-      const injection = globalThis.__swLog.filter((l) => l.includes(i) && /injectExtensionAPIs|preload-error|cairn-preload/.test(l)).slice(0, 3);
+      const injection = globalThis.__swLog.filter((l) => l.includes(i) && /injectExtensionAPIs|preload-error/.test(l)).slice(0, 3);
       const m = ext.manifest;
       const running = Object.values(s.serviceWorkers.getAllRunning()).some((w) => w.scope?.startsWith(`chrome-extension://${i}/`));
       const popupPath = m.action?.default_popup;
@@ -470,6 +473,7 @@ try {
       check("LanguageTool's popup opens from its button", popup.length > 0, JSON.stringify(popup));
     }
     console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · ${info.kind} worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}${info.injection?.length ? ` · preload: ${info.injection.join(" | ")}` : ""}`);
+    for (const l of preloadSaid(storeId)) console.log(`      ${l}`);
   }
 } catch (e) {
   failures.push(`probe crashed: ${e instanceof Error ? e.message : e}`);

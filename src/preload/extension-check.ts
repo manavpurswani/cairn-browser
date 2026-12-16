@@ -1,28 +1,30 @@
 /**
- * After electron-chrome-extensions has run: if its APIs are missing, say which, and how Electron
- * defined the ones it would have replaced, in the extension's own console (see extension-report.ts).
+ * After electron-chrome-extensions has run: if its APIs are missing, says which, and how Electron
+ * defined the ones it would have replaced, in Cairn's log (see extension-report.ts).
  */
 import { contextBridge } from "electron";
+import { report } from "./extension-report";
 
 /** Runs in the extension's own world. */
-function check(): void {
+function check(): string {
   const chrome = (globalThis as unknown as { chrome?: Record<string, { create?: unknown } | undefined> }).chrome;
-  if (!chrome) return;
+  if (!chrome) return "no chrome";
   const missing = ["commands", "contextMenus", "windows", "webNavigation"].filter((k) => !chrome[k]);
   if (typeof chrome.tabs?.create !== "function") missing.push("tabs.create");
-  if (!missing.length) return;
-  const how = ["action", "commands", "contextMenus", "cookies", "downloads", "extension", "notifications", "permissions", "privacy", "runtime", "storage", "tabs", "topSites", "webNavigation", "webRequest", "windows"].map((k) => {
+  if (!missing.length) return "";
+  const how = ["action", "commands", "contextMenus", "runtime", "storage", "tabs", "windows"].map((k) => {
     const d = Object.getOwnPropertyDescriptor(chrome, k);
     return d ? `${k}:${d.get ? "get" : "value"}${d.configurable ? "" : "!conf"}${d.writable === false ? "!w" : ""}` : `${k}:-`;
   });
-  console.warn(`cairn-preload: missing ${missing.join(" ")}; frozen ${Object.isFrozen(chrome)}; ${how.join(" ")}`);
+  return `missing ${missing.join(" ")}; frozen ${Object.isFrozen(chrome)}; electron ${typeof (globalThis as { electron?: unknown }).electron}; ${how.join(" ")}`;
 }
 
 const kind = (process as unknown as { type?: string }).type;
 if (kind === "service-worker" || (typeof location !== "undefined" && location.href.startsWith("chrome-extension://"))) {
   try {
-    contextBridge.executeInMainWorld({ func: check });
-  } catch {
-    // Diagnostics only.
+    const found = contextBridge.executeInMainWorld({ func: check }) as unknown;
+    if (found) report(String(found));
+  } catch (e) {
+    report(`check failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
