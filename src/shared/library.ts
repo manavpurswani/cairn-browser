@@ -394,13 +394,19 @@ export function archiveTabs(lib: Library, now: Date, spaceId?: string): string[]
   const archived: string[] = [];
   for (const space of lib.spaces) {
     if (spaceId && space.id !== spaceId) continue;
+    const kept: string[] = [];
     for (const id of space.today) {
       const item = lib.items[id];
+      // Snoozed tabs (out of sight) and ones with a reminder stay until they're back.
+      if (isTab(item) && !space.private && (item.snoozeUntil || item.remindAt || item.remindSpace)) {
+        kept.push(id);
+        continue;
+      }
       if (isTab(item) && !space.private) lib.archive.unshift({ url: item.url, title: item.title, spaceName: space.name, archivedAt: now.toISOString() });
       delete lib.items[id];
       archived.push(id);
     }
-    space.today = [];
+    space.today = kept;
   }
   lib.archive = lib.archive.slice(0, 2000);
   return archived;

@@ -257,3 +257,17 @@ describe("notes as a printable page", () => {
     expect(html).toContain("default-src 'none'");
   });
 });
+
+describe("Clear", () => {
+  it("leaves snoozed tabs and tabs with a reminder in Today", async () => {
+    const { archiveTabs, emptyLibrary } = await import("../src/shared/library");
+    const lib = emptyLibrary();
+    const s = lib.spaces[0];
+    s.today = ["a", "b", "c"];
+    const tab = (id: string, extra = {}) => ({ id, kind: "tab" as const, url: `https://${id}.example`, title: id, lastActive: "2026-01-01T00:00:00Z", ...extra });
+    lib.items = { a: tab("a"), b: tab("b", { snoozeUntil: 1_900_000_000_000 }), c: tab("c", { remindAt: 1_900_000_000_000 }) };
+    expect(archiveTabs(lib, new Date(), s.id)).toEqual(["a"]);
+    expect(s.today).toEqual(["b", "c"]);
+    expect(lib.archive.map((x) => x.title)).toEqual(["a"]);
+  });
+});
