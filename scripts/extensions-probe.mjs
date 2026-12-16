@@ -14,7 +14,7 @@
 import { _electron as electron } from "playwright-core";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -225,6 +225,12 @@ try {
     console.log(`      ${JSON.stringify({ ...why, before: peekTab, after: pinnedTab, clicked })}`);
   }
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+
+  // ⇧⌘2 with Enter: the whole page, saved to the Library's own folder.
+  const capsBefore = await main(() => globalThis.__cairnState().captures.length);
+  const shot = await main(() => globalThis.__cairnAct({ type: "captureArea", rect: null }));
+  const capsAfter = await main(() => globalThis.__cairnState().captures.length);
+  check("a capture is saved to the Library", shot?.ok === true && capsAfter === capsBefore + 1 && existsSync(join(profile, "Captures", shot.message ?? "-")), shot?.message ?? JSON.stringify(shot));
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));

@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from "framer-motion";
 import { EASE_OUT, POP, SPRING, SPRING_SOFT } from "../motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Clock, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, Puzzle, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronDown, ChevronRight, Clock, Columns2, Copy, EyeOff, File as FileIcon, Folder, FolderOpen, FolderPlus, Globe, Library as LibraryIcon, Lock, Plus, Puzzle, RotateCw, Settings2, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { createElement, useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -11,6 +11,7 @@ import type { Entry } from "../../../shared/sidebar";
 import type { Account, ScheduleSlot, Space } from "../../../shared/library";
 import { panes } from "../../../shared/split";
 import { webStoreId } from "../../../shared/extensions";
+import { keyFor, showKey } from "../../../shared/shortcuts";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
 
@@ -82,6 +83,8 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   /** Tabs whose children are folded away, and stacks that are opened out. */
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [openStacks, setOpenStacks] = useState<Set<string>>(new Set());
+  /** The Library in place of the space's tabs, or null for the tabs. */
+  const [library_, setLibrary] = useState<LibraryTab | null>(null);
   const flip = (set: (f: (s: Set<string>) => Set<string>) => void, key: string) =>
     set((s) => {
       const next = new Set(s);
@@ -373,7 +376,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         if (!floating) void act({ type: "dragTab", id: null });
       }}
     >
-      <SpaceRail right={right} onNew={() => setEditing("new")} now={now} />
+      <SpaceRail right={right} onNew={() => setEditing("new")} now={now} libraryOpen={library_ !== null} onLibrary={() => setLibrary((l) => (l ? null : "downloads"))} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className={`drag flex h-11 shrink-0 items-center justify-end gap-0.5 pr-2 ${macPad && !right ? "pl-[36px]" : macPad ? "pl-[84px]" : "pl-2"}`}>
@@ -423,6 +426,9 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           </div>
         )}
 
+        {library_ ? (
+          <LibraryPanel tab={library_} onTab={setLibrary} onClose={() => setLibrary(null)} />
+        ) : (
         <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2" onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}>
           <AnimatePresence initial={false} mode="popLayout" custom={enter}>
           <m.div
@@ -474,6 +480,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           </m.div>
           </AnimatePresence>
         </div>
+        )}
 
         <FocusBar />
         {favorites === "grid" && (library.favorites.length > 0 || drop?.zone === "favorites") && (
@@ -779,7 +786,7 @@ const SPACE_SLIDE = {
  * marked on the edge. The space whose scheduled time is on now wears a small clock. Below them,
  * a new space, downloads and settings.
  */
-function SpaceRail({ right, onNew, now }: { right: boolean; onNew: () => void; now: number }) {
+function SpaceRail({ right, onNew, now, libraryOpen, onLibrary }: { right: boolean; onNew: () => void; now: number; libraryOpen: boolean; onLibrary: () => void }) {
   const { library, setup, switchCause } = useApp();
   const chipMoves = switchCause !== undefined && Date.now() - switchCause.at < 800;
   const t = useT();
@@ -858,7 +865,7 @@ function SpaceRail({ right, onNew, now }: { right: boolean; onNew: () => void; n
         </IconButton>
       </div>
       <div className="no-drag flex flex-col items-center gap-0.5 pt-2">
-        <DownloadsButton />
+        <LibraryButton open={libraryOpen} onClick={onLibrary} />
         <IconButton label={t("sidebar.settings")} onClick={() => void act({ type: "view", view: "settings" })}>
           <Settings2 size={15} />
         </IconButton>
@@ -867,80 +874,254 @@ function SpaceRail({ right, onNew, now }: { right: boolean; onNew: () => void; n
   );
 }
 
+type LibraryTab = "downloads" | "captures" | "archive";
+
+/** The rail's Library button: a ring around it while files are coming in. */
+function LibraryButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+  const { downloads } = useApp();
+  const t = useT();
+  const active = downloads.filter((d) => d.state === "progressing");
+  const known = active.filter((d) => d.total > 0);
+  const progress = known.length ? known.reduce((s, d) => s + d.received, 0) / known.reduce((s, d) => s + d.total, 0) : 0;
+  return (
+    <button
+      type="button"
+      aria-label={t("library.title")}
+      aria-pressed={open}
+      title={t("library.title")}
+      onClick={onClick}
+      className={`press relative grid size-7 shrink-0 place-items-center rounded-[7px] hover:bg-hover hover:text-ink ${open ? "bg-active text-ink" : "text-ink-2"}`}
+    >
+      <LibraryIcon size={15} />
+      {active.length > 0 && (
+        <svg className="pointer-events-none absolute inset-0 -rotate-90" viewBox="0 0 28 28" aria-hidden>
+          <circle cx="14" cy="14" r="12" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" pathLength={1} strokeDasharray={`${Math.max(0.04, progress)} 1`} />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+/** "3 min ago", "yesterday": how long since. */
+function useAgo(): (at: number) => string {
+  const { prefs } = useApp();
+  const rtf = new Intl.RelativeTimeFormat(prefs.lang === "es" ? "es-419" : "en", { numeric: "auto" });
+  return (at: number) => {
+    const s = Math.round((at - Date.now()) / 1000);
+    const a = Math.abs(s);
+    if (a < 60) return rtf.format(0, "second");
+    if (a < 3600) return rtf.format(Math.round(s / 60), "minute");
+    if (a < 86_400) return rtf.format(Math.round(s / 3600), "hour");
+    return rtf.format(Math.round(s / 86_400), "day");
+  };
+}
+
+/** A file's picture from cairn://files, or a plain page when it has none. */
+function FileThumb({ src, image }: { src: string; image: boolean }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-[7px] ${image ? "bg-hover" : ""}`}>
+      {failed ? <FileIcon size={17} className="text-ink-3" aria-hidden /> : <img src={src} alt="" draggable={false} onError={() => setFailed(true)} className={image ? "size-8 object-cover" : "size-7 object-contain"} />}
+    </span>
+  );
+}
+
+/**
+ * The Library: what you've downloaded (kept across restarts), the captures you've taken, and
+ * the tabs the archive tidied away. Files drag straight out into other apps.
+ */
+function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: LibraryTab) => void; onClose: () => void }) {
+  const state = useApp();
+  const t = useT();
+  const ago = useAgo();
+  const [query, setQuery] = useState("");
+  const tabs: { id: LibraryTab; label: string }[] = [
+    { id: "downloads", label: t("library.downloads") },
+    { id: "captures", label: t("library.captures") },
+    { id: "archive", label: t("library.archive") },
+  ];
+  const archive = state.library.archive.filter((a) => !query || `${a.title} ${a.url}`.toLowerCase().includes(query.toLowerCase())).slice(0, 150);
+  const empty = (text: string) => <p className="px-2 pt-2 text-[12px] leading-snug text-ink-3">{text}</p>;
+  const captureKey = showKey(keyFor(state.setup.keys, "capture", state.platform === "darwin"), state.platform === "darwin");
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <div className="flex items-center gap-1 px-2 pb-2">
+        <IconButton label={t("library.close")} onClick={onClose}>
+          <ArrowLeft size={15} />
+        </IconButton>
+        <span className="flex-1 font-display text-[15px] font-semibold tracking-[-0.01em]">{t("library.title")}</span>
+        {state.activeTabId && (
+          <button type="button" onClick={() => void act({ type: "capture" })} className="press flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-[12px] font-medium text-ink-2 hover:bg-hover hover:text-ink" title={`${t("keys.cmd.capture")} (${captureKey})`}>
+            <Camera size={14} aria-hidden /> {t("library.capture")}
+          </button>
+        )}
+      </div>
+      <div className="mx-2 mb-2 flex shrink-0 gap-0.5 rounded-[9px] bg-hover p-0.5" role="tablist" aria-label={t("library.title")}>
+        {tabs.map((x) => (
+          <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} onClick={() => onTab(x.id)} className={`press relative h-7 flex-1 rounded-[7px] text-[12px] ${tab === x.id ? "font-semibold text-ink" : "text-ink-2 hover:text-ink"}`}>
+            {tab === x.id && <m.span layoutId="library-tab" transition={SPRING} aria-hidden className="absolute inset-0 rounded-[7px] bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08)]" />}
+            <span className="relative">{x.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        {tab === "downloads" &&
+          (state.downloads.length === 0 ? (
+            empty(t("library.noDownloads"))
+          ) : (
+            <>
+              <ul>
+                {state.downloads.map((d) => {
+                  const done = d.state === "completed" && !d.missing;
+                  const share = d.total > 0 ? Math.min(1, d.received / d.total) : 0;
+                  return (
+                    <li
+                      key={d.id}
+                      draggable={done}
+                      title={done ? t("library.dragHint") : undefined}
+                      onDragStart={(e) => {
+                        e.preventDefault();
+                        void act({ type: "dragFile", kind: "download", id: String(d.id) });
+                      }}
+                      className="group flex items-center gap-2.5 rounded-c px-1.5 py-1.5 hover:bg-hover"
+                    >
+                      <FileThumb src={`cairn://files/download/${d.id}`} image={d.image} />
+                      <button type="button" disabled={!done} onClick={() => void act({ type: "download", id: d.id, op: "open" })} className="min-w-0 flex-1 text-left disabled:cursor-default">
+                        <span className={`block truncate text-[13px] ${d.missing ? "text-ink-3 line-through" : ""}`}>{d.name}</span>
+                        <span className="block truncate text-[11.5px] text-ink-3 tabular-nums">
+                          {d.state === "progressing"
+                            ? d.total > 0
+                              ? `${formatBytes(d.received)} / ${formatBytes(d.total)}`
+                              : formatBytes(d.received)
+                            : d.missing
+                              ? t("library.missing")
+                              : d.state === "completed"
+                                ? `${formatBytes(d.received)} · ${ago(d.at)}`
+                                : d.state === "cancelled"
+                                  ? t("downloads.cancelled")
+                                  : t("downloads.failed")}
+                        </span>
+                        {d.state === "progressing" && (
+                          <span className="mt-1 block h-[3px] overflow-hidden rounded-full bg-hover">
+                            <span className="block h-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${Math.max(0.03, share)})` }} />
+                          </span>
+                        )}
+                      </button>
+                      {d.state === "progressing" ? (
+                        <IconButton label={t("downloads.cancel")} onClick={() => void act({ type: "download", id: d.id, op: "cancel" })}>
+                          <X size={14} />
+                        </IconButton>
+                      ) : (
+                        done && (
+                          <span className="invisible group-hover:visible">
+                            <IconButton label={t("downloads.reveal")} onClick={() => void act({ type: "download", id: d.id, op: "reveal" })}>
+                              <FolderOpen size={14} />
+                            </IconButton>
+                          </span>
+                        )
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <button type="button" onClick={() => void act({ type: "clearDownloads" })} className="mt-1 h-7 rounded-[7px] px-2 text-[12px] text-ink-3 hover:bg-hover hover:text-ink">
+                {t("downloads.clear")}
+              </button>
+            </>
+          ))}
+
+        {tab === "captures" &&
+          (state.captures.length === 0 ? (
+            empty(t("library.noCaptures", { key: captureKey }))
+          ) : (
+            <ul className="grid grid-cols-2 gap-2">
+              {state.captures.map((c) => (
+                <li key={c.name} className="group relative">
+                  <button
+                    type="button"
+                    draggable
+                    title={t("library.dragHint")}
+                    onDragStart={(e) => {
+                      e.preventDefault();
+                      void act({ type: "dragFile", kind: "capture", id: c.name });
+                    }}
+                    onClick={() => void act({ type: "captureFile", name: c.name, op: "open" })}
+                    className="press block aspect-[4/3] w-full overflow-hidden rounded-[8px] bg-surface ring-1 ring-line"
+                  >
+                    <CaptureThumb name={c.name} />
+                  </button>
+                  <span className="mt-1 block truncate px-0.5 text-[11px] text-ink-3">{ago(c.at)}</span>
+                  <span className="invisible absolute top-1 right-1 flex gap-0.5 rounded-[7px] bg-surface/95 p-0.5 shadow-sm ring-1 ring-line group-hover:visible">
+                    <SmallAction label={t("library.copy")} onClick={() => void act({ type: "captureFile", name: c.name, op: "copy" })}>
+                      <Copy size={12} />
+                    </SmallAction>
+                    <SmallAction label={t("downloads.reveal")} onClick={() => void act({ type: "captureFile", name: c.name, op: "reveal" })}>
+                      <FolderOpen size={12} />
+                    </SmallAction>
+                    <SmallAction label={t("library.delete")} onClick={() => void act({ type: "captureFile", name: c.name, op: "delete" })}>
+                      <Trash2 size={12} />
+                    </SmallAction>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ))}
+
+        {tab === "archive" &&
+          (state.library.archive.length === 0 ? (
+            empty(t("library.noArchive"))
+          ) : (
+            <>
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t("library.search")}
+                aria-label={t("library.search")}
+                className="mb-1.5 h-8 w-full rounded-[8px] bg-surface px-2.5 text-[12.5px] ring-1 ring-line outline-none focus:ring-2 focus:ring-accent"
+              />
+              <ul>
+                {archive.map((a, i) => (
+                  <li key={`${a.url}-${a.archivedAt}-${i}`}>
+                    <button type="button" onClick={() => void act({ type: "open", input: a.url, where: "new" })} className="flex w-full items-center gap-2.5 rounded-c px-1.5 py-1.5 text-left hover:bg-hover">
+                      <Favicon url={a.url} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px]">{a.title || hostOf(a.url)}</span>
+                        <span className="block truncate text-[11.5px] text-ink-3">
+                          {a.spaceName} · {ago(Date.parse(a.archivedAt))}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+function CaptureThumb({ name }: { name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <Camera size={18} aria-hidden className="m-auto h-full text-ink-3" />;
+  return <img src={`cairn://files/capture/${encodeURIComponent(name)}`} alt="" draggable={false} onError={() => setFailed(true)} className="size-full object-cover object-top" />;
+}
+
+function SmallAction({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="press grid size-6 place-items-center rounded-[5px] text-ink-2 hover:bg-hover hover:text-ink">
+      {children}
+    </button>
+  );
+}
+
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 ** 2) return `${(n / 1024).toFixed(0)} KB`;
   if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
   return `${(n / 1024 ** 3).toFixed(2)} GB`;
-}
-
-/** Shows once anything has been downloaded: a ring while files are coming in, a list on click. */
-function DownloadsButton() {
-  const { downloads } = useApp();
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  if (!downloads.length) return null;
-  const active = downloads.filter((d) => d.state === "progressing");
-  const known = active.filter((d) => d.total > 0);
-  const progress = known.length ? known.reduce((s, d) => s + d.received, 0) / known.reduce((s, d) => s + d.total, 0) : 0;
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={t("downloads.title")}
-        aria-expanded={open}
-        title={t("downloads.title")}
-        onClick={() => setOpen((v) => !v)}
-        className="press relative grid size-7 shrink-0 place-items-center rounded-[7px] text-ink-2 hover:bg-hover hover:text-ink"
-      >
-        <ArrowDownToLine size={15} />
-        {active.length > 0 && (
-          <svg className="pointer-events-none absolute inset-0 -rotate-90" viewBox="0 0 28 28" aria-hidden>
-            <circle cx="14" cy="14" r="12" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" pathLength={1} strokeDasharray={`${Math.max(0.04, progress)} 1`} />
-          </svg>
-        )}
-      </button>
-      <AnimatePresence>
-      {open && (
-        <Popover key="downloads" onClose={() => setOpen(false)} anchor="bottom">
-          <p className="px-2.5 pt-1.5 pb-1 text-[12px] font-semibold text-ink-3">{t("downloads.title")}</p>
-          <ul className="max-h-72 overflow-y-auto">
-            {downloads.map((d) => (
-              <li key={d.id} className="flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 hover:bg-hover">
-                <button type="button" disabled={d.state !== "completed"} onClick={() => void act({ type: "download", id: d.id, op: "open" })} className="min-w-0 flex-1 text-left disabled:cursor-default" title={d.state === "completed" ? t("downloads.open") : undefined}>
-                  <span className="block truncate text-[13px]">{d.name}</span>
-                  <span className="block text-[11.5px] text-ink-3 tabular-nums">
-                    {d.state === "progressing"
-                      ? d.total > 0
-                        ? `${formatBytes(d.received)} / ${formatBytes(d.total)}`
-                        : formatBytes(d.received)
-                      : d.state === "completed"
-                        ? formatBytes(d.received)
-                        : d.state === "cancelled"
-                          ? t("downloads.cancelled")
-                          : t("downloads.failed")}
-                  </span>
-                </button>
-                {d.state === "progressing" ? (
-                  <IconButton label={t("downloads.cancel")} onClick={() => void act({ type: "download", id: d.id, op: "cancel" })}>
-                    <X size={14} />
-                  </IconButton>
-                ) : (
-                  d.state === "completed" && (
-                    <IconButton label={t("downloads.reveal")} onClick={() => void act({ type: "download", id: d.id, op: "reveal" })}>
-                      <FolderOpenIcon />
-                    </IconButton>
-                  )
-                )}
-              </li>
-            ))}
-          </ul>
-          <MenuItem onClick={() => void act({ type: "clearDownloads" })}>{t("downloads.clear")}</MenuItem>
-        </Popover>
-      )}
-      </AnimatePresence>
-    </>
-  );
 }
 
 const PERMISSION_LABELS: Record<string, MessageKey> = {
@@ -1010,10 +1191,6 @@ function SitePanel({ url, onClose }: { url: string; onClose: () => void }) {
       </button>
     </Popover>
   );
-}
-
-function FolderOpenIcon() {
-  return <Folder size={14} />;
 }
 
 function Popover({ y, onClose, children, anchor = "point" }: { y?: number; onClose: () => void; children: ReactNode; anchor?: "point" | "bottom" }) {

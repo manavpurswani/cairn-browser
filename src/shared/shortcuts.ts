@@ -11,6 +11,7 @@ export const SHORTCUTS = [
   { id: "closeTab", key: "CmdOrCtrl+W" },
   { id: "pin", key: "CmdOrCtrl+D" },
   { id: "duplicate", key: "CmdOrCtrl+Shift+D" },
+  { id: "capture", key: "CmdOrCtrl+Shift+2" },
   { id: "nextTab", key: "Ctrl+Tab", mac: "Cmd+Alt+Down" },
   { id: "prevTab", key: "Ctrl+Shift+Tab", mac: "Cmd+Alt+Up" },
   { id: "nextSpace", key: "Ctrl+Right" },

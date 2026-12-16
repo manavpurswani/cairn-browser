@@ -23,7 +23,59 @@ export function OverlayRoot() {
   if (overlay.kind === "drop") return <DropZones />;
   if (overlay.kind === "toast") return <Toast text={overlay.text} />;
   if (overlay.kind === "slide") return <Slide image={overlay.image} dir={overlay.dir} go={overlay.go} />;
+  if (overlay.kind === "capture") return <CaptureFrame />;
   return <FloatingSidebar right={setup.layout.sidebar === "right"} />;
+}
+
+/**
+ * ⇧⌘2: drag a box over the page to capture that part, or press Enter for the whole page. The
+ * rest dims while you draw, and the box shows its size.
+ */
+function CaptureFrame() {
+  const t = useT();
+  const [from, setFrom] = useState<{ x: number; y: number } | null>(null);
+  const [box, setBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") void act({ type: "closeOverlay" });
+      if (e.key === "Enter") void act({ type: "captureArea", rect: null });
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  const toBox = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
+  return (
+    <div
+      className="fixed inset-0 cursor-crosshair select-none"
+      onMouseDown={(e) => {
+        setFrom({ x: e.clientX, y: e.clientY });
+        setBox(null);
+      }}
+      onMouseMove={(e) => from && setBox(toBox(from, { x: e.clientX, y: e.clientY }))}
+      onMouseUp={() => {
+        setFrom(null);
+        if (box && box.width >= 4 && box.height >= 4) void act({ type: "captureArea", rect: box });
+        else setBox(null);
+      }}
+    >
+      {!box && <div className="absolute inset-0 bg-black/25" />}
+      {box && (
+        <div className="absolute ring-2 ring-white" style={{ left: box.x, top: box.y, width: box.width, height: box.height, boxShadow: "0 0 0 9999px rgb(0 0 0 / 0.38)" }}>
+          <span className="absolute right-0 -bottom-6 rounded-[5px] bg-black/70 px-1.5 py-0.5 text-[11px] text-white tabular-nums">
+            {Math.round(box.width)} × {Math.round(box.height)}
+          </span>
+        </div>
+      )}
+      <m.div
+        initial={{ y: -6, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.16, ease: EASE_OUT }}
+        className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-surface px-3.5 py-1.5 text-[12.5px] whitespace-nowrap text-ink shadow-lg ring-1 ring-line"
+      >
+        {t("capture.hint")} <span className="text-ink-3">· {t("capture.cancel")}</span>
+      </m.div>
+    </div>
+  );
 }
 
 /** The hidden sidebar (⌘S), slid in from its edge while the pointer is there, and out when it leaves. */

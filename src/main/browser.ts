@@ -8,10 +8,10 @@
  * session, so a page can't reach the browser's internals.
  */
 import { iconIsDark } from "./icon-tone";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, safeStorage, screen, session, shell, WebContentsView } from "electron";
-import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, safeStorage, screen, session, shell, WebContentsView } from "electron";
+import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage, Rectangle, Session, WebContents } from "electron";
 import { dirname, join } from "node:path";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { backupArc, readArcMarkdown } from "./arc-files";
 import { detectBrowsers, importBrowser } from "./browsers";
@@ -22,7 +22,9 @@ import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetu
 import type { Setup, SetupProblem } from "../shared/setup";
 import { pickLang, translate } from "../shared/i18n";
 import type { Lang, MessageKey } from "../shared/i18n";
-import type { Action, ActionResult, AppState, DownloadInfo, LiveTab, Overlay, Prefs } from "../shared/state";
+import type { Action, ActionResult, AppState, CaptureInfo, DownloadInfo, LiveTab, Overlay, Prefs } from "../shared/state";
+import { CAPTURE_NAME, captureName, clipToPage, filesRequest, isImageName, readDownloadRecords } from "../shared/files";
+import type { DownloadRecord } from "../shared/files";
 import { markDownloaded, uniqueName } from "./downloads";
 import type { ImportResult } from "../shared/arc";
 import { isPasskeyStep } from "../shared/passkey";
@@ -112,7 +114,14 @@ export class Cairn {
   private readonly adblock: AdBlock;
   private readonly history: History;
   private historyHits: HistoryHit[] = [];
-  private downloads: (DownloadInfo & { path: string; item: DownloadItem })[] = [];
+  /** This session's downloads (with their DownloadItem) and earlier ones, read from downloads.json. */
+  private downloads: (DownloadInfo & { path: string; item?: DownloadItem })[] = [];
+  private readonly downloadsWriter: { write: (text: string) => void; flush: () => void };
+  /** Where captures (⇧⌘2) are kept: Cairn's own folder, so the Mac never asks for access to Desktop or Pictures. */
+  private readonly capturesDir: string;
+  private captures: CaptureInfo[] = [];
+  /** Small pictures the sidebar shows for Library files, by path. */
+  private readonly thumbs = new Map<string, Buffer>();
   private downloadSeq = 0;
   private readonly views = new Map<string, WebContentsView>();
   private readonly configured = new Set<Session>();
@@ -169,6 +178,10 @@ export class Cairn {
   private driveState: { busy: boolean; error: string | null; at: number | null } = { busy: false, error: null, at: null };
 
   constructor(private readonly paths: Paths, private readonly onMenuChange: () => void) {
+    const dataDir = dirname(paths.prefs);
+    this.downloadsWriter = debouncedWriter(join(dataDir, "downloads.json"));
+    this.capturesDir = join(dataDir, "Captures");
+    this.loadFiles(join(dataDir, "downloads.json"));
     const prefs = readJson(paths.prefs) as Partial<Prefs> | undefined;
     this.prefs = {
       lang: prefs?.lang === "es" || prefs?.lang === "en" ? prefs.lang : pickLang(app.getPreferredSystemLanguages()),
@@ -720,7 +733,8 @@ export class Cairn {
       find: this.findState,
       suggestions: this.suggestions,
       history: this.historyHits.map(({ url, title, lastVisit }) => ({ url, title, lastVisit })),
-      downloads: this.downloads.map(({ id, name, received, total, state }) => ({ id, name, received, total, state })),
+      downloads: this.downloads.map(({ id, name, received, total, state, at, image, missing }) => ({ id, name, received, total, state, at, image, ...(missing ? { missing } : {}) })),
+      captures: this.captures,
       version: app.getVersion(),
       update: this.update && this.setup.behavior.checkUpdates && this.update.version !== this.dismissedUpdate ? this.update : null,
       ports: this.ports,
@@ -1746,6 +1760,127 @@ export class Cairn {
     this.showOverlay({ kind: "find" });
   }
 
+  /* ---------- Library files: downloads and captures ---------- */
+
+  private loadFiles(recordsPath: string): void {
+    const records = readDownloadRecords(readJson(recordsPath));
+    this.downloads = records.map((r) => ({ ...r, received: r.total, image: isImageName(r.name), ...(existsSync(r.path) ? {} : { missing: true }) }));
+    this.downloadSeq = records.reduce((m, r) => Math.max(m, r.id), 0);
+    this.captures = this.readCaptures();
+  }
+
+  private saveDownloads(): void {
+    const done: DownloadRecord[] = this.downloads
+      .filter((d): d is typeof d & { state: DownloadRecord["state"] } => d.state !== "progressing")
+      .map(({ id, name, path, total, state, at }) => ({ id, name, path, total, state, at }));
+    this.downloadsWriter.write(JSON.stringify(done, null, 1));
+  }
+
+  private readCaptures(): CaptureInfo[] {
+    try {
+      return readdirSync(this.capturesDir)
+        .filter((n) => CAPTURE_NAME.test(n))
+        .map((name) => ({ name, at: statSync(join(this.capturesDir, name)).mtimeMs }))
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 300);
+    } catch {
+      return [];
+    }
+  }
+
+  private capturePath(name: string): string | null {
+    return CAPTURE_NAME.test(name) ? join(this.capturesDir, name) : null;
+  }
+
+  /** ⇧⌘2: draw an area of the page (or press Enter for all of it). */
+  startCapture(): void {
+    if (!this.activeContents() || this.view !== "browser") return;
+    this.hideOverlay();
+    this.showOverlay({ kind: "capture" });
+  }
+
+  private async captureArea(rect: { x: number; y: number; width: number; height: number } | null): Promise<ActionResult> {
+    this.hideOverlay();
+    const id = this.activeTabId;
+    const wc = this.activeContents();
+    const page = id ? this.paneLayout().get(id) : undefined;
+    if (!wc || !page) return { ok: false };
+    const clip = rect ? clipToPage(rect, page) : null;
+    if (rect && !clip) return { ok: false };
+    const image = await wc.capturePage(clip ?? undefined).catch(() => null);
+    if (!image || image.isEmpty()) {
+      this.toast(this.t("capture.failed"));
+      return { ok: false };
+    }
+    mkdirSync(this.capturesDir, { recursive: true });
+    const name = captureName(new Date(), (n) => existsSync(join(this.capturesDir, n)));
+    const png = image.toPNG();
+    writeFileSync(join(this.capturesDir, name), png);
+    await this.copyPng(png);
+    this.captures = [{ name, at: Date.now() }, ...this.captures].slice(0, 300);
+    this.toast(this.t("capture.done"));
+    this.emit();
+    return { ok: true, message: name };
+  }
+
+  private async copyPng(png: Buffer): Promise<void> {
+    await clipboard.write([new ClipboardItem({ "image/png": new Blob([new Uint8Array(png)], { type: "image/png" }) })]).catch(() => undefined);
+  }
+
+  private async captureFile(name: string, op: "open" | "copy" | "reveal" | "delete"): Promise<ActionResult> {
+    const path = this.capturePath(name);
+    if (!path || !existsSync(path)) return { ok: false };
+    if (op === "open") void shell.openPath(path);
+    if (op === "reveal") shell.showItemInFolder(path);
+    if (op === "copy") {
+      await this.copyPng(readFileSync(path));
+      this.toast(this.t("capture.copied"));
+    }
+    if (op === "delete") {
+      rmSync(path, { force: true });
+      this.thumbs.delete(path);
+      this.captures = this.captures.filter((c) => c.name !== name);
+      this.emit();
+    }
+    return { ok: true };
+  }
+
+  /** A Library file dragged out of the sidebar: hand it to the system's drag, as Finder would. */
+  private dragFile(kind: "download" | "capture", id: string): void {
+    const path = kind === "capture" ? this.capturePath(id) : this.downloads.find((d) => String(d.id) === id && d.state === "completed")?.path;
+    if (!path || !existsSync(path)) return;
+    let icon: NativeImage = isImageName(path) ? nativeImage.createFromPath(path) : nativeImage.createEmpty();
+    if (!icon.isEmpty()) icon = icon.resize({ width: 64 });
+    // The drag needs some picture; a plain square when the file has none of its own.
+    if (icon.isEmpty()) icon = nativeImage.createFromBitmap(Buffer.alloc(32 * 32 * 4, 160), { width: 32, height: 32 });
+    this.win.webContents.startDrag({ file: path, icon });
+  }
+
+  /**
+   * cairn://files/…, asked for only by Cairn's own UI (pages run in other sessions, where this
+   * scheme doesn't exist): a capture's picture, or a download's thumbnail or file icon.
+   */
+  async filesResponse(url: string): Promise<Response> {
+    const req = filesRequest(url);
+    const path = !req ? null : req.kind === "capture" ? this.capturePath(req.name) : (this.downloads.find((d) => d.id === req.id && d.state === "completed")?.path ?? null);
+    if (!path || !existsSync(path)) return new Response("Not found", { status: 404 });
+    let png = this.thumbs.get(path);
+    if (!png) {
+      let image: NativeImage;
+      if (isImageName(path)) {
+        image = await nativeImage.createThumbnailFromPath(path, { width: 360, height: 360 }).catch(() => nativeImage.createFromPath(path));
+        if (!image.isEmpty() && image.getSize().width > 360) image = image.resize({ width: 360 });
+      } else {
+        image = await app.getFileIcon(path, { size: "large" }).catch(() => nativeImage.createEmpty());
+      }
+      if (image.isEmpty()) return new Response("Not found", { status: 404 });
+      png = image.toPNG();
+      if (this.thumbs.size > 200) this.thumbs.clear();
+      this.thumbs.set(path, png);
+    }
+    return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "no-store" } });
+  }
+
   private edgeTimer: ReturnType<typeof setInterval> | null = null;
 
   /**
@@ -1934,9 +2069,9 @@ export class Cairn {
     s.on("will-download", (_e, item) => {
       const dir = app.getPath("downloads");
       const name = uniqueName(item.getFilename(), (n) => existsSync(join(dir, n)));
-      const entry = { id: ++this.downloadSeq, name, path: join(dir, name), received: 0, total: item.getTotalBytes(), state: "progressing" as DownloadInfo["state"], item };
+      const entry: DownloadInfo & { path: string; item?: DownloadItem } = { id: ++this.downloadSeq, name, path: join(dir, name), received: 0, total: item.getTotalBytes(), state: "progressing", at: Date.now(), image: isImageName(name), item };
       item.setSavePath(entry.path);
-      this.downloads = [entry, ...this.downloads].slice(0, 30);
+      this.downloads = [entry, ...this.downloads].slice(0, 100);
       item.on("updated", (_ev, state) => {
         entry.received = item.getReceivedBytes();
         entry.total = item.getTotalBytes();
@@ -1946,6 +2081,9 @@ export class Cairn {
       item.once("done", (_ev, state) => {
         entry.received = item.getReceivedBytes();
         entry.state = state;
+        entry.at = Date.now();
+        entry.item = undefined;
+        this.saveDownloads();
         this.emit();
         if (state !== "completed") return;
         markDownloaded(entry.path, item.getURL(), (cmd, args, done) => execFile(cmd, args, (err) => done(err)), (path, text) => writeFileSync(path, text));
@@ -2440,7 +2578,7 @@ export class Cairn {
       case "download": {
         const d = this.downloads.find((x) => x.id === a.id);
         if (!d) break;
-        if (a.op === "cancel" && d.state === "progressing") d.item.cancel();
+        if (a.op === "cancel" && d.state === "progressing") d.item?.cancel();
         if (a.op === "reveal") shell.showItemInFolder(d.path);
         if (a.op === "open" && d.state === "completed") void shell.openPath(d.path);
         break;
@@ -2534,7 +2672,18 @@ export class Cairn {
         break;
       case "clearDownloads":
         this.downloads = this.downloads.filter((d) => d.state === "progressing");
+        this.saveDownloads();
         this.emit();
+        break;
+      case "capture":
+        this.startCapture();
+        break;
+      case "captureArea":
+        return this.captureArea(a.rect);
+      case "captureFile":
+        return this.captureFile(a.name, a.op);
+      case "dragFile":
+        this.dragFile(a.kind, a.id);
         break;
       case "arcPasswords":
         if (a.op === "copy") clipboard.writeText("arc://password-manager/settings");

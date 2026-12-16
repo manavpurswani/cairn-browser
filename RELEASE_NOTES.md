@@ -19,10 +19,11 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 
 - Spaces, pinned tabs, folders and favorites; today's tabs tidy themselves into an archive, fading a little as their time runs out.
 - Links open under the tab they came from, and three or more tabs from one site gather into a stack. Each space shows the Google account it's signed in as and when its scheduled time ends; spaces sit in a rail along the sidebar's edge and favorites in a dock with unread counts.
+- A Library in the rail holds your downloads (kept across restarts), captures and the archive; drag files out into other apps. ⇧⌘2 captures part of a page, copies it, and keeps it there.
 - ⌘S hides the sidebar; it slides back when the pointer reaches that edge of the window.
 - History kept only on your computer, searchable from ⌘T.
 - Ads and trackers blocked (Ghostery's open-source engine and lists), with a per-site switch.
-- Split view, link previews from other apps, separate logins per space, a private space (⇧⌘N), reader mode (⌥⌘R), picture-in-picture, a downloads list and site settings.
+- Split view, link previews from other apps, separate logins per space, a private space (⇧⌘N), reader mode (⌥⌘R), picture-in-picture and site settings.
 - Netflix, Spotify and most protected video play, using the Widevine module Google provides to browsers. Cairn downloads it the first time you open it.
 - Send a site to a space and its links open there. Links from other apps open in a card where you pick the space, and so do a pinned tab's links to other sites (Peek).
 - Spaces can follow a timetable, and a focus timer shuts the other spaces for 25 or 50 minutes.

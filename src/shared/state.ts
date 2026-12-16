@@ -24,11 +24,25 @@ export interface DownloadInfo {
   received: number;
   total: number;
   state: "progressing" | "completed" | "cancelled" | "interrupted";
+  /** When it started, or finished once it has, ms since 1970. */
+  at: number;
+  /** A picture, so the Library shows it as one. */
+  image: boolean;
+  /** Moved or deleted since: the Library can't open it. */
+  missing?: boolean;
+}
+
+/** A screenshot taken in Cairn (⇧⌘2), kept in the Library. */
+export interface CaptureInfo {
+  name: string;
+  at: number;
 }
 
 export type Overlay =
   | { kind: "command"; mode: "new" | "edit"; query: string }
   | { kind: "sidebar" }
+  /** Drawing the area of the page to capture. */
+  | { kind: "capture" }
   | { kind: "find" }
   | { kind: "permission"; id: number; origin: string; permission: string }
   /** A link from another app, previewed in a floating card before it becomes a tab. */
@@ -111,6 +125,8 @@ export interface AppState {
   suggestions: string[];
   /** This session's downloads, newest first. */
   downloads: DownloadInfo[];
+  /** Screenshots taken in Cairn, newest first. */
+  captures: CaptureInfo[];
   /** History matches for the command bar's current query. */
   history: { url: string; title: string; lastVisit: number }[];
   version: string;
@@ -173,6 +189,12 @@ export type Action =
   | { type: "query"; query: string }
   | { type: "closeOverlay" }
   | { type: "peekSidebar" }
+  | { type: "capture" }
+  /** rect: the area drawn, in window coordinates; null for the whole page. */
+  | { type: "captureArea"; rect: Rect | null }
+  | { type: "captureFile"; name: string; op: "open" | "copy" | "reveal" | "delete" }
+  /** Drag a Library file out of Cairn, into Finder or another app. */
+  | { type: "dragFile"; kind: "download" | "capture"; id: string }
   | { type: "find"; query: string; forward?: boolean }
   | { type: "permission"; id: number; allow: boolean }
   | { type: "view"; view: AppState["view"] }
