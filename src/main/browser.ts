@@ -1304,6 +1304,11 @@ export class Cairn {
   }
 
   private wireTab(id: string, wc: WebContents): void {
+    // Pinch on a trackpad zooms into the page, as in Chrome and Safari (Electron leaves it off).
+    // Set again on each page, since a new document can start back at the default.
+    const pinch = () => void wc.setVisualZoomLevelLimits(1, 4).catch(() => undefined);
+    pinch();
+    wc.on("did-finish-load", pinch);
     const update = (patch: Partial<LiveTab>) => {
       const live = this.live[id];
       if (!live) return;
