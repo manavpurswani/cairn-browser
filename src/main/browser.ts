@@ -67,7 +67,6 @@ const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%
 
 /** The signed-in address in Google's ListAccounts answer (the same request Chrome makes for its profile menu). */
 import type { HistoryHit } from "./history";
-import { ElectronChromeExtensions } from "electron-chrome-extensions";
 import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
 import { describePermissions } from "../shared/extensions";
@@ -719,8 +718,6 @@ export class Cairn {
         },
         this.prefs.unpackedExtensions ?? [],
       );
-      // The sidebar's extension buttons draw their icons from crx:// in the UI's own session.
-      ElectronChromeExtensions.handleCRXProtocol(session.defaultSession);
     }
     const sessions = [...this.configured].filter((s) => s.isPersistent());
     await this.extensions.start(sessions, [...this.views.values()].map((v) => v.webContents), this.activeContents());

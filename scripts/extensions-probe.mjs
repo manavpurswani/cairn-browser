@@ -115,7 +115,7 @@ try {
   check("page script reaches the background worker", marks?.worker === "worker answered", marks?.worker);
   check("the worker can set alarms (chrome.alarms)", marks?.alarms === "cairn-probe", JSON.stringify(marks?.alarms ?? null));
   // What the library's preload gave the worker (it logs chrome's keys as it starts).
-  console.log(`      ${(await main(() => globalThis.__swLog.filter((l) => l.includes("chrome has")))).join(" | ") || "worker logged no API list"}`);
+  console.log(`      ${(await main(() => globalThis.__swLog.filter((l) => l.includes("chrome has") || l.includes("cairn-preload")))).join(" | ") || "worker logged no API list"}`);
   if (marks?.worker !== "worker answered") {
     const seen = await inContents(tab, `JSON.stringify(document.documentElement.dataset)`);
     const log = await main(() => globalThis.__swLog.filter((l) => l.includes("cairn-probe")));
@@ -400,7 +400,7 @@ try {
       const s = session.fromPartition("persist:cairn");
       const ext = s.extensions.getExtension(i);
       if (!ext) return { loaded: false };
-      const injection = globalThis.__swLog.filter((l) => l.includes(i) && /injectExtensionAPIs|preload-error/.test(l)).slice(0, 2);
+      const injection = globalThis.__swLog.filter((l) => l.includes(i) && /injectExtensionAPIs|preload-error|cairn-preload/.test(l)).slice(0, 3);
       const m = ext.manifest;
       const running = Object.values(s.serviceWorkers.getAllRunning()).some((w) => w.scope?.startsWith(`chrome-extension://${i}/`));
       const popupPath = m.action?.default_popup;

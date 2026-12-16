@@ -1,4 +1,5 @@
-import { app, components, ipcMain, net, protocol } from "electron";
+import { app, components, ipcMain, net, protocol, session } from "electron";
+import { ElectronChromeExtensions } from "electron-chrome-extensions";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Cairn } from "./browser";
@@ -38,7 +39,7 @@ if (testProfile) {
 
 // Cairn's own UI is served from cairn://app/. Local pages are kept from reading other local files by src/shared/file-guard.ts.
 // crx:// carries extensions' toolbar icons into that UI (electron-chrome-extensions); it has to count as
-// secure too, or the secure cairn:// page blocks the icons as mixed content and shows a letter instead.
+// secure too, or the secure cairn:// page blocks the icons as mixed content.
 protocol.registerSchemesAsPrivileged([
   { scheme: "cairn", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: "crx", privileges: { secure: true, supportFetchAPI: true } },
@@ -80,6 +81,10 @@ app.on("web-contents-created", (_e, wc) => {
 void app.whenReady().then(() => {
   // The dock and menu bar say Cairn; the About window gives the full name.
   app.setAboutPanelOptions({ applicationName: "Cairn Browser", applicationVersion: app.getVersion(), website: "https://cairnbrowser.com" });
+  // Handled before the UI loads, even with extensions off: a page can only ever load the schemes that
+  // were handled when it loaded, so a handler added when extensions start left every icon a letter.
+  // It finds the extensions when asked, and answers 404 while they're off.
+  ElectronChromeExtensions.handleCRXProtocol(session.defaultSession);
   protocol.handle("cairn", (request) => {
     // Library thumbnails (downloads, captures) for the sidebar; only Cairn's own UI has this scheme.
     if (request.url.startsWith("cairn://files/")) return cairn ? cairn.filesResponse(request.url) : new Response("Not found", { status: 404 });
