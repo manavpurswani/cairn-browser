@@ -188,7 +188,16 @@ try {
   await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), peekId);
   await sleep(500);
   const pinnedTab = await waitFor(() => findContents(peekFrom));
-  const clicked = await inContents(pinnedTab, `window.open(${JSON.stringify(elsewhere(2))}) !== null`);
+  // A real click on a target=_blank link: Chromium's popup blocker lets a scripted window.open through only once.
+  await inContents(pinnedTab, `(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(elsewhere(2))}; a.target = "_blank"; a.textContent = "elsewhere"; a.style.cssText = "position:fixed;inset:0;display:block;z-index:9"; document.body.append(a); return true; })()`);
+  const clicked = await main(({ webContents }, i) => {
+    const w = webContents.fromId(i);
+    if (!w) return "no page";
+    w.focus();
+    w.sendInputEvent({ type: "mouseDown", x: 40, y: 40, button: "left", clickCount: 1 });
+    w.sendInputEvent({ type: "mouseUp", x: 40, y: 40, button: "left", clickCount: 1 });
+    return "sent";
+  }, pinnedTab);
   const peeked = await waitFor(async () => {
     const o = await main(() => globalThis.__cairnState().overlay);
     return o?.kind === "peek" ? o : null;
