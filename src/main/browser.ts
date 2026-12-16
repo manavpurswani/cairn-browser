@@ -1310,7 +1310,10 @@ export class Cairn {
     pinch();
     wc.on("did-finish-load", pinch);
     // Windows and Linux trackpads send a pinch as Ctrl+scroll, which Electron only reports: page zoom, as in Chrome.
-    if (process.platform !== "darwin") wc.on("zoom-changed", (_e, dir) => wc === this.activeContents() && this.zoom(dir === "in" ? 1 : -1));
+    wc.on("zoom-changed", (_e, dir) => {
+      (globalThis as { __cairnZoom?: string[] }).__cairnZoom?.push(`${dir} ${wc === this.activeContents() ? "active" : "background"}`);
+      if (process.platform !== "darwin" && wc === this.activeContents()) this.zoom(dir === "in" ? 1 : -1);
+    });
     const update = (patch: Partial<LiveTab>) => {
       const live = this.live[id];
       if (!live) return;

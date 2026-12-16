@@ -117,6 +117,7 @@ void app.whenReady().then(() => {
     hooks.__cairnState = () => instance.state();
     hooks.__cairnOpens = [];
     hooks.__cairnNotified = [];
+    hooks.__cairnZoom = [];
     hooks.__cairnBrowsers = () => instance.browsers();
     hooks.__cairnExtensions = instance.extensionTestHooks();
     hooks.__cairnNotice = (url: string) => {

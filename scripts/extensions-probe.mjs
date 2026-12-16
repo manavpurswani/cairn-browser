@@ -370,7 +370,7 @@ try {
       return `cdp: ${e?.message ?? e}`;
     }
   }, formTab);
-  check("pinching zooms the page", typeof scale === "number" && scale > 1.05, String(scale));
+  check("pinching zooms the page", typeof scale === "number" && scale > 1.05, `${scale}; zoom events: ${JSON.stringify(await main(() => globalThis.__cairnZoom))}`);
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
@@ -378,6 +378,13 @@ try {
   check("private space has no extensions", privateCount === 0, `${privateCount}`);
 
   /* ---------- 2. The Chrome Web Store ---------- */
+  // Back to a normal space: the private one's toolbar is empty.
+  await main(() => {
+    const sp = globalThis.__cairnState().library.spaces.find((x) => !x.private);
+    return globalThis.__cairnAct({ type: "switchSpace", id: sp.id });
+  });
+  await main(() => globalThis.__cairnAct({ type: "open", input: "about:blank", where: "new" }));
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "current" }), page);
   console.log("\nChrome Web Store extensions:");
   for (const [name, storeId] of STORE) {
     const started = Date.now();
@@ -411,17 +418,28 @@ try {
       }
       return { loaded: true, version: ext.version, worker: m.background?.service_worker ? running : "none", popup: popupPath ? popupText : "no popup", errors: errors.slice(0, 3) };
     }, storeId).catch((e) => ({ loaded: true, errors: [`probe: ${e?.message ?? e}`] })), 30_000, { loaded: true, errors: ["probe: timed out"] });
-    // The sidebar's button: its icon (a letter means Cairn couldn't serve it), and what the worker printed.
-    const icon = await ui.evaluate(async (u) => {
-      const img = new Image();
-      img.src = u;
-      return img.decode().then(
-        () => "ok",
-        () => "MISSING",
-      );
-    }, `crx://extension-icon/${storeId}/32/2?tabId=-1&partition=${encodeURIComponent("persist:cairn")}`);
+    // The sidebar's button, as you see it: its icon, or a letter when Cairn couldn't serve one. When
+    // it's a letter, what the icon address answers (from the main process) says whose fault it is.
+    const iconUrl = `crx://extension-icon/${storeId}/32/2?tabId=-1&partition=${encodeURIComponent("persist:cairn")}`;
+    const button = await ui.evaluate(async (i) => {
+      for (let n = 0; n < 20; n++) {
+        const el = document.querySelector("browser-action-list")?.shadowRoot?.getElementById(i);
+        if (el && (el.classList.contains("no-icon") || el.style.backgroundImage)) return el.classList.contains("no-icon") ? `LETTER ${el.dataset.letter ?? ""}` : "icon";
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return document.querySelector("browser-action-list")?.shadowRoot?.getElementById(i) ? "no image yet" : "NO BUTTON";
+    }, storeId);
+    const served = button === "icon" ? "" : await main(async ({ session }, u) => session.defaultSession.fetch(u).then((r) => `${r.status} ${r.headers.get("content-type") ?? ""}`, (e) => `fetch failed: ${e.message}`), iconUrl);
     const workerLog = await main((_e, i) => (globalThis.__swLog ?? []).filter((l) => l.includes(i)).slice(-4), storeId);
-    console.log(`  ${name}: icon ${icon}${workerLog.length ? ` · worker said: ${workerLog.join(" | ")}` : ""}`);
+    console.log(`  ${name}: button ${button}${served ? ` (icon address answers ${served})` : ""}${workerLog.length ? ` · worker said: ${workerLog.join(" | ")}` : ""}`);
+    if (storeId === "oldceeleldhonbafppcapldpdifcinji") {
+      check("LanguageTool's button shows its icon", button === "icon", button);
+      // Press it, as you would: its popup should open and stay open.
+      await ui.evaluate((i) => document.querySelector("browser-action-list")?.shadowRoot?.getElementById(i)?.click(), storeId);
+      await sleep(2500);
+      const popup = await main(({ webContents }, i) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith(`chrome-extension://${i}/popup`)).map((w) => (w.isDestroyed() ? "destroyed" : w.getURL().split("/").pop())), storeId);
+      check("LanguageTool's popup opens from its button", popup.length > 0, JSON.stringify(popup));
+    }
     console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}`);
   }
 } catch (e) {
