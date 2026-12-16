@@ -106,12 +106,19 @@ data class Account(val id: String, val name: String, val partition: String, val 
         }
 }
 
+/** A page sent from a computer with "Send to phone" (kept a week, twenty at most). [at] is ms since 1970. */
+data class SentTab(val url: String, val title: String, val at: Double) {
+    val key: String get() = "$url $at"
+}
+
 data class Library(
     val spaces: List<Space>,
     val favorites: List<String> = emptyList(),
     val items: Map<String, Item> = emptyMap(),
     /** Main first, always there. */
     val accounts: List<Account> = listOf(mainAccount()),
+    /** Sent to the phone from a computer, newest first. */
+    val sent: List<SentTab> = emptyList(),
 ) {
     /** The account a space browses as (the main one when its own is gone). */
     fun accountOf(space: Space?): Account =
@@ -220,7 +227,22 @@ data class Library(
             for ((id, item) in items.toList()) {
                 if (item is Item.Dir) items[id] = Item.Dir(item.folder.copy(children = item.folder.children.filter { it in items }))
             }
-            return Library(spaces, known(raw["favorites"]), items, accounts)
+            return Library(spaces, known(raw["favorites"]), items, accounts, readSent(raw["sent"]))
+        }
+
+        /** readSent on the desktop: web pages only, a week at most, the twenty newest. */
+        fun readSent(raw: JsonElement?, now: Double = System.currentTimeMillis().toDouble()): List<SentTab> {
+            val cutoff = now - 7 * 86_400_000.0
+            val seen = HashSet<String>()
+            val out = mutableListOf<SentTab>()
+            for (t in raw.arr ?: return emptyList()) {
+                val url = t["url"].str ?: continue
+                val at = t["at"].num ?: continue
+                if (!Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(url) || at < cutoff) continue
+                val tab = SentTab(url.jsPrefix(4000), (t["title"].str ?: "").jsPrefix(300), at)
+                if (seen.add(tab.key)) out += tab
+            }
+            return out.sortedByDescending { it.at }.take(20)
         }
 
         private fun readAccounts(raw: JsonElement?): List<Account> {

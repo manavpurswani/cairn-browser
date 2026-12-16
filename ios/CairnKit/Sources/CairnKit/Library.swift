@@ -117,18 +117,50 @@ public let mainPartition = "persist:cairn"
 public let spaceTints = ["#d4573b", "#2f6fdf", "#3aa676", "#c28a1e", "#8a5cf6", "#d0457f", "#2a9bb0", "#6b6f78"]
 public let textSizes: [Double] = [0.9, 1, 1.1, 1.25, 1.5]
 
+/// A page sent from a computer with "Send to phone" (kept a week, twenty at most).
+public struct SentTab: Equatable, Sendable, Identifiable {
+    public var url: String
+    public var title: String
+    /// ms since 1970.
+    public var at: Double
+    public var id: String { "\(url) \(at)" }
+
+    public init(url: String, title: String, at: Double) {
+        self.url = url
+        self.title = title
+        self.at = at
+    }
+}
+
 public struct Library: Equatable, Sendable {
     public var spaces: [Space]
     public var favorites: [String]
     public var items: [String: Item]
     /// Main first, always there.
     public var accounts: [Account]
+    /// Sent to the phone from a computer, newest first.
+    public var sent: [SentTab]
 
-    public init(spaces: [Space], favorites: [String] = [], items: [String: Item] = [:], accounts: [Account] = [Library.mainAccount()]) {
+    public init(spaces: [Space], favorites: [String] = [], items: [String: Item] = [:], accounts: [Account] = [Library.mainAccount()], sent: [SentTab] = []) {
         self.spaces = spaces
         self.favorites = favorites
         self.items = items
         self.accounts = accounts
+        self.sent = sent
+    }
+
+    /// readSent on the Mac: web pages only, a week at most, twenty newest.
+    public static func readSent(_ raw: JSON?, now: Double = Date().timeIntervalSince1970 * 1000) -> [SentTab] {
+        let cutoff = now - 7 * 86_400_000
+        var seen: Set<String> = []
+        var out: [SentTab] = []
+        for t in raw?.array ?? [] {
+            guard let url = t["url"]?.string, url.matches("^https?://", caseInsensitive: true),
+                  let at = t["at"]?.number, at >= cutoff else { continue }
+            let tab = SentTab(url: url.jsPrefix(4000), title: (t["title"]?.string ?? "").jsPrefix(300), at: at)
+            if seen.insert(tab.id).inserted { out.append(tab) }
+        }
+        return Array(out.sorted { $0.at > $1.at }.prefix(20))
     }
 
     public static func mainAccount() -> Account {
@@ -226,7 +258,7 @@ public struct Library: Equatable, Sendable {
                 items[id] = .folder(f)
             }
         }
-        return Library(spaces: spaces, favorites: known(raw["favorites"]), items: items, accounts: accounts)
+        return Library(spaces: spaces, favorites: known(raw["favorites"]), items: items, accounts: accounts, sent: readSent(raw["sent"]))
     }
 
     private static func readAccounts(_ raw: JSON?) -> [Account] {

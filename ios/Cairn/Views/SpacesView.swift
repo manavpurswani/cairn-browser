@@ -87,6 +87,18 @@ struct SpaceHome: View {
                     Favorites(ids: store.library.favorites, tint: tint)
                 }
 
+                if !store.library.sent.isEmpty {
+                    SpaceSection(title: "Sent from your computer") {
+                        Card {
+                            ForEach(store.library.sent) { sent in
+                                Row(title: sent.title.isEmpty ? (URL(string: sent.url)?.host() ?? sent.url) : sent.title, subtitle: URL(string: sent.url)?.host(), favicon: nil, tint: tint, depth: 0) {
+                                    store.addTab(sent.url, in: space.id)
+                                } trailing: { EmptyView() }
+                            }
+                        }
+                    }
+                }
+
                 SpaceSection(title: "Pinned") {
                     if space.pinned.isEmpty {
                         Empty(text: store.source == .mac

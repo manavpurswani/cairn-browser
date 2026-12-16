@@ -171,7 +171,7 @@ private fun SpaceContents(cairn: Cairn, tint: Color) {
     val favorites = lib.tabs(lib.favorites)
     val phone = cairn.tabs(space.id)
     val private = cairn.privateTabs(space.id)
-    val nothing = favorites.isEmpty() && space.pinned.isEmpty() && phone.isEmpty() && private.isEmpty()
+    val nothing = favorites.isEmpty() && lib.sent.isEmpty() && space.pinned.isEmpty() && phone.isEmpty() && private.isEmpty()
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
         if (favorites.isNotEmpty()) item("favorites") {
@@ -185,6 +185,13 @@ private fun SpaceContents(cairn: Cairn, tint: Color) {
                         Text(t.label, color = p.ink, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
                     }
                 }
+            }
+        }
+        if (lib.sent.isNotEmpty()) {
+            item("sent-head") { SectionHead(stringResource(R.string.sent_from_computer)) }
+            items(lib.sent, key = { "sent ${it.key}" }) { t ->
+                PageRow(t.title, t.url, tint, Modifier.background(p.surface, p.corner(12)).clickable { cairn.addTab(t.url, space.id) }) {}
+                Spacer(Modifier.height(6.dp))
             }
         }
         if (space.pinned.isNotEmpty()) {

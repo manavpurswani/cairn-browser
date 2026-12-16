@@ -17,6 +17,7 @@
     <string name="close_private">Cerrar pestañas privadas</string>
     <string name="try_again">Reintentar</string>
     <string name="pinned">Fijadas</string>
+    <string name="sent_from_computer">Enviadas desde tu ordenador</string>
     <string name="close_all">Cerrar todas</string>
     <string name="close_tab">Cerrar pestaña</string>
     <string name="empty_space">Escribe una dirección o una búsqueda abajo. Las pestañas fijadas de tu ordenador también aparecen aquí.</string>

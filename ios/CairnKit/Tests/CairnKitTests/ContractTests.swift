@@ -67,6 +67,20 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(got.accounts.map(\.email), want.accounts.map(\.email))
     }
 
+    /// readSent on the Mac (src/shared/library.ts): web pages only, a week at most, newest first.
+    func testSentTabsReadLikeTheMac() throws {
+        let now = 1_800_000_000_000.0
+        let raw = try XCTUnwrap(JSON.parse(Data("""
+        [{"url":"javascript:alert(1)","title":"x","at":\(now)},
+         {"url":"https://old.example","title":"","at":\(now - 8 * 86_400_000)},
+         {"url":"https://a.example","title":"A","at":\(now - 1000)},
+         {"url":"https://b.example","title":"B","at":\(now)},
+         {"url":"https://b.example","title":"B","at":\(now)},
+         "nope"]
+        """.utf8)))
+        XCTAssertEqual(Library.readSent(raw, now: now).map(\.url), ["https://b.example", "https://a.example"])
+    }
+
     func testUnusableLibrariesAreRefused() {
         for text in ["", "null", "[]", #"{"version":2,"spaces":[{"id":"a"}],"items":{}}"#, #"{"version":1,"spaces":[],"items":{}}"#, #"{"version":1,"spaces":[{"name":"no id"}],"items":{}}"#, #"{"version":1,"spaces":[{"id":"a"}]}"#] {
             XCTAssertNil(Library.read(Data(text.utf8)), text)

@@ -19,6 +19,7 @@
     <string name="close_private">Close private tabs</string>
     <string name="try_again">Try again</string>
     <string name="pinned">Pinned</string>
+    <string name="sent_from_computer">Sent from your computer</string>
     <string name="close_all">Close all</string>
     <string name="close_tab">Close tab</string>
     <string name="empty_space">Type an address or a search below. Pinned tabs from your computer show here too.</string>

@@ -84,6 +84,20 @@ class ContractTest {
         assertEquals(wa.map { it["email"].str }, got.accounts.map { it.email })
     }
 
+    /** readSent on the desktop (src/shared/library.ts): web pages only, a week at most, newest first. */
+    @Test fun sentTabsReadLikeTheDesktop() {
+        val now = 1_800_000_000_000.0
+        val raw = parseJson(
+            """[{"url":"javascript:alert(1)","title":"x","at":$now},
+               {"url":"https://old.example","title":"","at":${now - 8 * 86_400_000}},
+               {"url":"https://a.example","title":"A","at":${now - 1000}},
+               {"url":"https://b.example","title":"B","at":$now},
+               {"url":"https://b.example","title":"B","at":$now},
+               "nope"]""",
+        )
+        assertEquals(listOf("https://b.example", "https://a.example"), Library.readSent(raw, now).map { it.url })
+    }
+
     @Test fun unusableLibrariesAreRefused() {
         for (t in listOf("", "null", "[]", """{"version":2,"spaces":[{"id":"a"}],"items":{}}""", """{"version":1,"spaces":[],"items":{}}""", """{"version":1,"spaces":[{"name":"no id"}],"items":{}}""", """{"version":1,"spaces":[{"id":"a"}]}""")) {
             assertNull(Library.read(t), t)
