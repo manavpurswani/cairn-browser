@@ -1,11 +1,13 @@
 import { AnimatePresence, m } from "framer-motion";
-import { POP, SPRING, SPRING_SOFT } from "../motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, Puzzle, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { EASE_OUT, POP, SPRING, SPRING_SOFT } from "../motion";
+import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Clock, Columns2, EyeOff, Folder, FolderPlus, Globe, Lock, Plus, Puzzle, RotateCw, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { createElement, useEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
-import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, SPACE_TINTS, TEXT_SIZES } from "../../../shared/library";
+import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, scheduledSpace, SPACE_TINTS, TEXT_SIZES } from "../../../shared/library";
+import { archiveIn, descendants, fading, slotEnd, stackTabs, tabTree, unreadCount } from "../../../shared/sidebar";
+import type { Entry } from "../../../shared/sidebar";
 import type { Account, ScheduleSlot, Space } from "../../../shared/library";
 import { panes } from "../../../shared/split";
 import { webStoreId } from "../../../shared/extensions";
@@ -37,16 +39,56 @@ function useLists() {
   };
 }
 
+/** The rail of spaces (44px) plus the list (244px): 288px, as SIDEBAR_W in the main process. */
+const SIDEBAR_WIDTH = "w-[288px]";
+
+/** Re-renders every so often, for things that change with the clock (a tab fading, a slot ending). */
+function useNow(every = 60_000): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), every);
+    return () => clearInterval(timer);
+  }, [every]);
+  return now;
+}
+
+/** "40 min", "3 h": how long until something happens. */
+function inTime(ms: number, t: ReturnType<typeof useT>): string {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  return min < 60 ? t("time.min", { n: min }) : t("time.h", { n: Math.round(min / 60) });
+}
+
+/** A site's unread count, from its title: small, in the space's colour. */
+function Unread({ n }: { n: number }) {
+  const t = useT();
+  return (
+    <span title={t("tab.unread", { n })} className="shrink-0 rounded-full bg-tint-ground px-1.5 text-[10.5px] leading-[17px] font-semibold text-tint-ink tabular-nums">
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
+
 export function Sidebar({ floating = false }: { floating?: boolean }) {
   const state = useApp();
   const t = useT();
   const { library, setup } = state;
   const space = activeSpace(library);
+  const now = useNow();
   const [drop, setDrop] = useState<Drop | null>(null);
   const [menu, setMenu] = useState<{ id: string; y: number } | null>(null);
   const [accountMenu, setAccountMenu] = useState<{ id: string; y: number } | null>(null);
   const [editing, setEditing] = useState<Space | "new" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** Tabs whose children are folded away, and stacks that are opened out. */
+  const [folded, setFolded] = useState<Set<string>>(new Set());
+  const [openStacks, setOpenStacks] = useState<Set<string>>(new Set());
+  const flip = (set: (f: (s: Set<string>) => Set<string>) => void, key: string) =>
+    set((s) => {
+      const next = new Set(s);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const prevSpace = useRef(space.id);
   const direction = useRef(1);
   const lists = useLists();
@@ -67,6 +109,18 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const cause = state.switchCause;
   const moving = cause?.space === space.id && Date.now() - cause.at < 800;
   const enter = { dir: moving ? direction.current : 0 };
+
+  const tree = tabTree(library, space);
+  const tabUrl = (id: string) => {
+    const item = library.items[id];
+    return state.live[id]?.url || (isTab(item) ? item.url : "");
+  };
+  const tabTitle = (id: string) => {
+    const item = library.items[id];
+    return isTab(item) ? item.rename || state.live[id]?.title || item.title || hostOf(item.url) : "";
+  };
+  const todayEntries = stackTabs(tree.top, library.items, tabTitle, tabUrl, (id) => tree.children.has(id));
+  const hours = setup.behavior.archiveAfterHours;
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -95,6 +149,18 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     },
     onDrop,
   });
+
+  /** The tabs opened from `id`, under it, one step further in. */
+  const kidsOf = (id: string, depth: number): ReactNode => {
+    const kids = tree.children.get(id);
+    if (!kids || folded.has(id)) return null;
+    return (
+      <m.ul initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16, ease: EASE_OUT }} className="relative">
+        <span aria-hidden className="absolute top-1 bottom-1 w-px bg-line" style={{ left: 16 + depth * 14 }} />
+        {kids.map((k) => row(k, "today", space.today.indexOf(k), depth + 1))}
+      </m.ul>
+    );
+  };
 
   const row = (id: string, zone: Zone, index: number, depth: number, folderId?: string): ReactNode => {
     const item = library.items[id];
@@ -132,7 +198,13 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     const live = state.live[id];
     const active = state.activeTabId === id;
     const partner = !active && panes(state.split).includes(id);
-    const title = item.rename || live?.title || item.title || hostOf(item.url);
+    const title = tabTitle(id);
+    const kids = tree.children.get(id);
+    const hidden = kids && folded.has(id) ? descendants(tree.children, id).length : 0;
+    const unread = unreadCount(live?.title ?? item.title);
+    // A today tab nearing the archive fades a little, and says when on hover.
+    const left = zone === "today" && !active ? archiveIn(item.lastActive, hours, now) : null;
+    const fades = fading(left, hours);
     return (
       <li key={id}>
         <DropLine show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
@@ -141,6 +213,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           tabIndex={0}
           aria-current={active ? "page" : undefined}
           draggable
+          title={fades && left !== null ? t("tab.archivesIn", { time: inTime(left, t) }) : undefined}
           onDragStart={(e) => startTabDrag(e, id)}
           {...dropProps(zone, index, folderId)}
           onClick={() => void act({ type: "activate", id })}
@@ -151,15 +224,37 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             e.preventDefault();
             setMenu({ id, y: e.clientY });
           }}
-          className={`row group flex cursor-default items-center gap-2 rounded-c pr-1 ${active ? "bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : partner ? "bg-hover" : "hover:bg-hover"} ${zone !== "today" && !live ? "text-ink-2" : ""}`}
+          className={`row group relative flex cursor-default items-center gap-2 rounded-c pr-1 ${active ? "bg-tint-ground" : partner ? "bg-hover" : "hover:bg-hover"} ${zone !== "today" && !live ? "text-ink-2" : ""} ${fades ? "opacity-55 hover:opacity-100" : ""}`}
           style={{ paddingLeft: 8 + depth * 14 }}
         >
-          <Favicon src={live?.favicon ?? item.favicon} url={item.url} />
+          {active && <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full" style={{ background: "var(--tint)" }} />}
+          {kids ? (
+            <button
+              type="button"
+              aria-expanded={!folded.has(id)}
+              aria-label={folded.has(id) ? t("tab.expand", { n: hidden }) : t("tab.collapse")}
+              title={folded.has(id) ? t("tab.expand", { n: hidden }) : t("tab.collapse")}
+              onClick={(e) => {
+                e.stopPropagation();
+                flip(setFolded, id);
+              }}
+              className="relative grid size-4 shrink-0 place-items-center"
+            >
+              <span className="transition-opacity group-hover:opacity-0">
+                <Favicon src={live?.favicon ?? item.favicon} url={item.url} />
+              </span>
+              <ChevronRight size={13} aria-hidden className={`absolute text-ink-2 opacity-0 group-hover:opacity-100 ${folded.has(id) ? "" : "rotate-90"}`} />
+            </button>
+          ) : (
+            <Favicon src={live?.favicon ?? item.favicon} url={item.url} />
+          )}
           {renaming === id ? (
             <RenameInput value={item.rename || item.title} onDone={(name) => { setRenaming(null); if (name !== null) void act({ type: "rename", id, name }); }} />
           ) : (
             <span className="flex-1 truncate">{title}</span>
           )}
+          {hidden > 0 && <span className="shrink-0 rounded-full bg-hover px-1.5 text-[10.5px] leading-[17px] text-ink-2 tabular-nums">+{hidden}</span>}
+          {unread !== null && <Unread n={unread} />}
           {(live?.audible || live?.muted) && (
             <button
               type="button"
@@ -200,23 +295,76 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             <X size={13} />
           </button>
         </div>
+        {kidsOf(id, depth)}
+      </li>
+    );
+  };
+
+  /** Three or more tabs from one site, gathered into one row that opens out. */
+  const stackRow = (entry: Extract<Entry, { kind: "stack" }>): ReactNode => {
+    const holdsActive = state.activeTabId !== null && entry.ids.includes(state.activeTabId);
+    const open = openStacks.has(entry.key) || holdsActive;
+    const first = library.items[entry.ids[0]];
+    const unread = entry.ids.reduce((sum, id) => sum + (unreadCount(state.live[id]?.title ?? (isTab(library.items[id]) ? (library.items[id] as { title: string }).title : "")) ?? 0), 0);
+    const label = t(open ? "stack.close" : "stack.open", { n: entry.ids.length, site: entry.label });
+    return (
+      <li key={entry.key}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={label}
+          title={label}
+          disabled={holdsActive}
+          onClick={() => flip(setOpenStacks, entry.key)}
+          className="row press group flex w-full items-center gap-2 rounded-c pr-2 pl-2 text-left hover:bg-hover disabled:cursor-default"
+        >
+          {/* Two cards behind the icon: a pile, not a folder. */}
+          <span className="relative grid size-4 shrink-0 place-items-center">
+            <span aria-hidden className="absolute size-4 translate-x-[3px] -translate-y-[3px] rounded-[4px] bg-ink/10" />
+            <span aria-hidden className="absolute size-4 translate-x-[1.5px] -translate-y-[1.5px] rounded-[4px] bg-ink/15" />
+            <span className="relative">{isTab(first) && <Favicon src={state.live[first.id]?.favicon ?? first.favicon} url={first.url} />}</span>
+          </span>
+          <span className="flex-1 truncate font-medium">{entry.label}</span>
+          {unread > 0 && <Unread n={unread} />}
+          <span className="shrink-0 text-[11px] text-ink-3 tabular-nums">{entry.ids.length}</span>
+          {!holdsActive && <ChevronRight size={13} aria-hidden className={`shrink-0 text-ink-3 ${open ? "rotate-90" : ""}`} />}
+        </button>
+        {open && (
+          <m.ul initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16, ease: EASE_OUT }} className="relative">
+            <span aria-hidden className="absolute top-1 bottom-1 left-4 w-px bg-line" />
+            {entry.ids.map((id) => row(id, "today", space.today.indexOf(id), 1))}
+          </m.ul>
+        )}
       </li>
     );
   };
 
   const favorites = setup.layout.favorites;
-  const macPad = state.platform === "darwin" && (setup.layout.sidebar === "left" || floating);
+  const right = setup.layout.sidebar === "right";
+  // The Mac's window buttons sit over the top-left corner: the rail starts below them, and the
+  // top bar leaves room for what's left of them past the rail.
+  const macPad = state.platform === "darwin" && (!right || floating);
   const activeLive = state.activeTabId ? state.live[state.activeTabId] : undefined;
   const activeItem = state.activeTabId ? library.items[state.activeTabId] : undefined;
   const address = activeLive?.url ?? (isTab(activeItem) ? activeItem.url : "");
   const [sitePanel, setSitePanel] = useState(false);
   const aside = useRef<HTMLElement>(null);
-  useSpaceSwipe(aside, setup.layout.spaceSwitcher === "names");
+  useSpaceSwipe(aside, false);
+  const todayCount = space.today.length;
+
+  const favoriteDrop = {
+    onDragOver: (e: DragEvent) => {
+      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+      e.preventDefault();
+      if (drop?.zone !== "favorites") setDrop({ zone: "favorites", index: library.favorites.length });
+    },
+    onDrop,
+  };
 
   return (
     <aside
       ref={aside}
-      className={`relative flex h-full w-[264px] shrink-0 flex-col bg-chrome ${floating ? "rounded-r-[14px] shadow-2xl ring-1 ring-line" : ""}`}
+      className={`relative flex h-full ${SIDEBAR_WIDTH} shrink-0 bg-chrome ${right ? "flex-row-reverse" : ""} ${floating ? `${right ? "rounded-l-[14px]" : "rounded-r-[14px]"} shadow-2xl ring-1 ring-line` : right ? "border-l border-line" : "border-r border-line"}`}
       onDragLeave={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
       }}
@@ -225,160 +373,114 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         if (!floating) void act({ type: "dragTab", id: null });
       }}
     >
-      <div className={`drag flex h-11 shrink-0 items-center justify-end gap-0.5 pr-2 ${macPad ? "pl-[84px]" : "pl-2"}`}>
-        <IconButton label={t("nav.back")} disabled={!activeLive?.canGoBack} onClick={() => void act({ type: "nav", op: "back" })}>
-          <ArrowLeft size={15} />
-        </IconButton>
-        <IconButton label={t("nav.forward")} disabled={!activeLive?.canGoForward} onClick={() => void act({ type: "nav", op: "forward" })}>
-          <ArrowRight size={15} />
-        </IconButton>
-        {activeLive && /^https?:/.test(activeLive.url) && (
-          <IconButton label={t("reader.toggle")} onClick={() => void act({ type: "reader" })}>
-            <BookOpen size={14} className={state.reader === state.activeTabId ? "text-accent" : ""} />
+      <SpaceRail right={right} onNew={() => setEditing("new")} now={now} />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className={`drag flex h-11 shrink-0 items-center justify-end gap-0.5 pr-2 ${macPad && !right ? "pl-[36px]" : macPad ? "pl-[84px]" : "pl-2"}`}>
+          <IconButton label={t("nav.back")} disabled={!activeLive?.canGoBack} onClick={() => void act({ type: "nav", op: "back" })}>
+            <ArrowLeft size={15} />
           </IconButton>
-        )}
-        {panes(state.split).length > 1 && (
-          <IconButton label={t("split.exit")} onClick={() => void act({ type: "unsplit" })}>
-            <Columns2 size={14} className="text-accent" />
+          <IconButton label={t("nav.forward")} disabled={!activeLive?.canGoForward} onClick={() => void act({ type: "nav", op: "forward" })}>
+            <ArrowRight size={15} />
           </IconButton>
-        )}
-        <IconButton label={activeLive?.loading ? t("nav.stop") : t("nav.reload")} disabled={!activeLive} onClick={() => void act({ type: "nav", op: activeLive?.loading ? "stop" : "reload" })}>
-          {activeLive?.loading ? <X size={15} /> : <RotateCw size={14} />}
-        </IconButton>
-      </div>
-
-      {setup.layout.address === "sidebar" && (
-        <div className="no-drag mx-2 mb-2 flex h-9 shrink-0 items-center rounded-c bg-hover text-ink-2">
-          {/^https?:/.test(address) && (
-            <button type="button" aria-label={t("site.title")} title={t("site.title")} onClick={() => setSitePanel(true)} className="press grid h-9 w-8 shrink-0 place-items-center rounded-c pl-1 hover:text-ink">
-              {address.startsWith("https:") ? <Lock size={12} aria-hidden /> : <Globe size={12} aria-hidden />}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void act({ type: "command", mode: address ? "edit" : "new" })}
-            className={`press flex h-9 min-w-0 flex-1 items-center text-left hover:text-ink ${/^https?:/.test(address) ? "pr-3" : "px-3"}`}
-          >
-            <span className="truncate">{address ? hostOf(address) : t("sidebar.address")}</span>
-          </button>
-        </div>
-      )}
-      {sitePanel && /^https?:/.test(address) && <SitePanel url={address} onClose={() => setSitePanel(false)} />}
-      <ExtensionsBar url={address} />
-
-      {favorites !== "off" && (library.favorites.length > 0 || drop?.zone === "favorites") && (
-        <div
-          className={`mx-2 mb-1 shrink-0 ${favorites === "grid" ? "grid grid-cols-4 gap-1.5" : ""}`}
-          onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
-            e.preventDefault();
-            if (drop?.zone !== "favorites") setDrop({ zone: "favorites", index: library.favorites.length });
-          }}
-          onDrop={onDrop}
-        >
-          {favorites === "grid"
-            ? library.favorites.map((id, i) => {
-                const item = library.items[id];
-                if (!isTab(item)) return null;
-                const live = state.live[id];
-                const active = state.activeTabId === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    draggable
-                    title={item.rename || live?.title || item.title}
-                    onDragStart={(e) => startTabDrag(e, id)}
-                    onDragOver={(e) => {
-                      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setDrop({ zone: "favorites", index: i });
-                    }}
-                    onDrop={onDrop}
-                    onClick={() => void act({ type: "activate", id })}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setMenu({ id, y: e.clientY });
-                    }}
-                    className={`press grid h-11 place-items-center rounded-c ${active ? "bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "bg-hover hover:bg-active"} ${drop?.zone === "favorites" && drop.index === i ? "ring-2 ring-accent" : ""}`}
-                  >
-                    <Favicon src={live?.favicon ?? item.favicon} url={item.url} size={18} />
-                  </button>
-                );
-              })
-            : <ul>{library.favorites.map((id, i) => row(id, "favorites", i, 0))}</ul>}
-        </div>
-      )}
-
-      <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2" onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}>
-        <AnimatePresence initial={false} mode="popLayout" custom={enter}>
-        <m.div
-          key={space.id}
-          custom={enter}
-          variants={SPACE_SLIDE}
-          initial="enter"
-          animate="center"
-          exit="leave"
-          className="w-full"
-        >
-          <div className="row mt-1 flex items-center gap-1.5 px-2">
-            <button type="button" onClick={() => setEditing(space)} className="no-drag flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] text-left font-semibold text-ink-2 hover:text-ink" aria-label={t("space.edit")}>
-              {space.private ? <EyeOff size={14} aria-hidden className="shrink-0" /> : space.icon && <span aria-hidden>{space.icon}</span>}
-              <span className="truncate">{space.name}</span>
-            </button>
-            <IconButton label={t("sidebar.newFolder")} onClick={() => void act({ type: "newFolder" }).then((r) => r.message && setRenaming(r.message))}>
-              <FolderPlus size={14} />
+          {activeLive && /^https?:/.test(activeLive.url) && (
+            <IconButton label={t("reader.toggle")} onClick={() => void act({ type: "reader" })}>
+              <BookOpen size={14} className={state.reader === state.activeTabId ? "text-accent" : ""} />
             </IconButton>
-          </div>
-          {space.private && <p className="px-2 pb-1 text-[11.5px] leading-snug text-ink-3">{t("space.privateHint")}</p>}
-          <div className="px-1">
-            <AccountLine space={space} onMenu={(id, y) => setAccountMenu({ id, y })} />
-          </div>
+          )}
+          {panes(state.split).length > 1 && (
+            <IconButton label={t("split.exit")} onClick={() => void act({ type: "unsplit" })}>
+              <Columns2 size={14} className="text-accent" />
+            </IconButton>
+          )}
+          <IconButton label={activeLive?.loading ? t("nav.stop") : t("nav.reload")} disabled={!activeLive} onClick={() => void act({ type: "nav", op: activeLive?.loading ? "stop" : "reload" })}>
+            {activeLive?.loading ? <X size={15} /> : <RotateCw size={14} />}
+          </IconButton>
+        </div>
 
-          <ul onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.pinned.length) return;
-            e.preventDefault();
-            setDrop({ zone: "pinned", index: 0 });
-          }} onDrop={onDrop} className="min-h-2">
-            {space.pinned.map((id, i) => row(id, "pinned", i, 0))}
-            <li><DropLine show={drop?.zone === "pinned" && drop.index === space.pinned.length && !drop.folderId} /></li>
-          </ul>
-
-          <div className="mx-2 my-2 flex items-center gap-2">
-            <div className="h-px flex-1 bg-line" />
-            <span className="text-[11px] font-medium text-ink-3">{t("sidebar.today")}</span>
-            <div className="h-px flex-1 bg-line" />
-            {space.today.length > 0 && (
-              <button type="button" onClick={() => void act({ type: "clearToday" })} className="rounded-[6px] px-1.5 text-[11px] text-ink-3 hover:bg-hover hover:text-ink">
-                {t("sidebar.clear")}
+        {setup.layout.address === "sidebar" && (
+          <div className="no-drag mx-2 mb-2 flex h-9 shrink-0 items-center rounded-c bg-surface text-ink-2 ring-1 ring-line">
+            {/^https?:/.test(address) && (
+              <button type="button" aria-label={t("site.title")} title={t("site.title")} onClick={() => setSitePanel(true)} className="press grid h-9 w-8 shrink-0 place-items-center rounded-c pl-1 hover:text-ink">
+                {address.startsWith("https:") ? <Lock size={12} aria-hidden /> : <Globe size={12} aria-hidden />}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => void act({ type: "command", mode: address ? "edit" : "new" })}
+              className={`press flex h-9 min-w-0 flex-1 items-center text-left hover:text-ink ${/^https?:/.test(address) ? "pr-3" : "px-3"}`}
+            >
+              <span className="truncate">{address ? hostOf(address) : t("sidebar.address")}</span>
+            </button>
           </div>
+        )}
+        {sitePanel && /^https?:/.test(address) && <SitePanel url={address} onClose={() => setSitePanel(false)} />}
+        <ExtensionsBar url={address} />
 
-          <button type="button" onClick={() => void act({ type: "newTab" })} className="row press flex w-full items-center gap-2 rounded-c px-2 text-ink-2 hover:bg-hover hover:text-ink">
-            <Plus size={15} aria-hidden />
-            {t("sidebar.newTab")}
-          </button>
-          <ul onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.today.length) return;
-            e.preventDefault();
-            setDrop({ zone: "today", index: 0 });
-          }} onDrop={onDrop} className="min-h-8">
-            {space.today.map((id, i) => row(id, "today", i, 0))}
-            <li><DropLine show={drop?.zone === "today" && drop.index === space.today.length} /></li>
-          </ul>
-          {space.today.length === 0 && (
-            <p className="px-2 pt-1 text-[12px] leading-snug text-ink-3">
-              {setup.behavior.archiveAfterHours > 0 ? t("sidebar.emptyToday", { hours: setup.behavior.archiveAfterHours }) : t("sidebar.emptyTodayNever")}
-            </p>
-          )}
-        </m.div>
-        </AnimatePresence>
+        {favorites === "list" && (library.favorites.length > 0 || drop?.zone === "favorites") && (
+          <div className="mx-2 mb-1 shrink-0" {...favoriteDrop}>
+            <ul>{library.favorites.map((id, i) => row(id, "favorites", i, 0))}</ul>
+          </div>
+        )}
+
+        <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-2" onDragOver={(e) => e.dataTransfer.types.includes(DRAG_TYPE) && e.preventDefault()}>
+          <AnimatePresence initial={false} mode="popLayout" custom={enter}>
+          <m.div
+            key={space.id}
+            custom={enter}
+            variants={SPACE_SLIDE}
+            initial="enter"
+            animate="center"
+            exit="leave"
+            className="w-full"
+          >
+            <SpaceHeader space={space} now={now} onEdit={() => setEditing(space)} onAccountMenu={(id, y) => setAccountMenu({ id, y })} onNewFolder={() => void act({ type: "newFolder" }).then((r) => r.message && setRenaming(r.message))} />
+
+            <ul onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.pinned.length) return;
+              e.preventDefault();
+              setDrop({ zone: "pinned", index: 0 });
+            }} onDrop={onDrop} className="min-h-2">
+              {space.pinned.map((id, i) => row(id, "pinned", i, 0))}
+              <li><DropLine show={drop?.zone === "pinned" && drop.index === space.pinned.length && !drop.folderId} /></li>
+            </ul>
+
+            <div className="mt-3 mb-0.5 flex h-7 items-center gap-1.5 pl-2">
+              <span className="text-[11.5px] font-semibold text-ink-3">{t("sidebar.today")}</span>
+              {todayCount > 0 && <span className="text-[11px] text-ink-3 tabular-nums">{todayCount}</span>}
+              <span className="flex-1" />
+              {todayCount > 0 && (
+                <button type="button" onClick={() => void act({ type: "clearToday" })} className="h-6 rounded-[6px] px-1.5 text-[11px] text-ink-3 hover:bg-hover hover:text-ink">
+                  {t("sidebar.clear")}
+                </button>
+              )}
+              <IconButton label={t("sidebar.newTab")} onClick={() => void act({ type: "newTab" })}>
+                <Plus size={15} />
+              </IconButton>
+            </div>
+            <ul onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(DRAG_TYPE) || space.today.length) return;
+              e.preventDefault();
+              setDrop({ zone: "today", index: 0 });
+            }} onDrop={onDrop} className="min-h-8">
+              {todayEntries.map((entry) => (entry.kind === "stack" ? stackRow(entry) : row(entry.id, "today", space.today.indexOf(entry.id), 0)))}
+              <li><DropLine show={drop?.zone === "today" && drop.index === space.today.length} /></li>
+            </ul>
+            {todayCount === 0 && (
+              <p className="px-2 pt-1 text-[12px] leading-snug text-ink-3">
+                {hours > 0 ? t("sidebar.emptyToday", { hours }) : t("sidebar.emptyTodayNever")}
+              </p>
+            )}
+          </m.div>
+          </AnimatePresence>
+        </div>
+
+        <FocusBar />
+        {favorites === "grid" && (library.favorites.length > 0 || drop?.zone === "favorites") && (
+          <FavoritesDock drop={drop} setDrop={setDrop} onDrop={onDrop} startDrag={startTabDrag} onMenu={(id, y) => setMenu({ id, y })} containerDrop={favoriteDrop} />
+        )}
+        <UpdateNotice />
       </div>
-
-      <UpdateNotice />
-      <SpaceSwitcher onNew={() => setEditing("new")} />
 
       <AnimatePresence>
         {menu && <TabMenu key="menu" id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
@@ -386,6 +488,112 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         {editing && <SpaceEditor key="editor" space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       </AnimatePresence>
     </aside>
+  );
+}
+
+/**
+ * The top of a space's list: its name, and under it the Google account it browses as and, while
+ * one of its scheduled times is on, when that ends. What makes a space more than a list of tabs.
+ */
+function SpaceHeader({ space, now, onEdit, onAccountMenu, onNewFolder }: { space: Space; now: number; onEdit: () => void; onAccountMenu: (id: string, y: number) => void; onNewFolder: () => void }) {
+  const t = useT();
+  const { prefs } = useApp();
+  const end = space.private ? null : slotEnd(space, new Date(now));
+  const endText = end ? new Date(2000, 0, 1, Number(end.slice(0, 2)), Number(end.slice(3, 5))).toLocaleTimeString(prefs.lang === "es" ? "es-419" : "en", { hour: "numeric", minute: "2-digit" }) : "";
+  return (
+    <div className="mb-1 px-1 pt-0.5">
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={onEdit} className="no-drag flex min-w-0 flex-1 items-center gap-2 rounded-[7px] px-1 py-0.5 text-left hover:bg-hover" aria-label={t("space.edit")}>
+          <SpaceMark space={space} size={20} />
+          <span className="truncate font-display text-[15px] font-semibold tracking-[-0.01em]">{space.name}</span>
+        </button>
+        <IconButton label={t("sidebar.newFolder")} onClick={onNewFolder}>
+          <FolderPlus size={14} />
+        </IconButton>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-[30px] text-[11.5px] text-ink-3">
+        <AccountLine space={space} onMenu={onAccountMenu} />
+        {end && (
+          <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+            <Clock size={11} aria-hidden /> {t("sidebar.until", { time: endText })}
+          </span>
+        )}
+      </div>
+      {space.private && <p className="pt-1 pl-[30px] text-[11.5px] leading-snug text-ink-3">{t("space.privateHint")}</p>}
+    </div>
+  );
+}
+
+/** A space's square: its emoji or initial on its colour. */
+function SpaceMark({ space, size, active = true }: { space: Space; size: number; active?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className="grid shrink-0 place-items-center rounded-[7px] font-semibold"
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.round(size * 0.55),
+        background: `color-mix(in srgb, ${space.tint} ${active ? 30 : 18}%, transparent)`,
+        color: `color-mix(in srgb, ${space.tint} 70%, var(--ink))`,
+      }}
+    >
+      {space.private ? <EyeOff size={Math.round(size * 0.55)} /> : space.icon || space.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/**
+ * Favorites as a dock along the bottom: the sites you live in, with the unread counts they put
+ * in their titles, always in the same place whatever space you're in.
+ */
+function FavoritesDock({ drop, setDrop, onDrop, startDrag, onMenu, containerDrop }: { drop: Drop | null; setDrop: (d: Drop) => void; onDrop: (e: DragEvent) => void; startDrag: (e: DragEvent, id: string) => void; onMenu: (id: string, y: number) => void; containerDrop: { onDragOver: (e: DragEvent) => void; onDrop: (e: DragEvent) => void } }) {
+  const state = useApp();
+  const t = useT();
+  const { library } = state;
+  return (
+    <div className="mx-2 mb-2 flex shrink-0 flex-wrap gap-1 border-t border-line pt-2" {...containerDrop} role="toolbar" aria-label={t("opt.layout.favorites")}>
+      {library.favorites.map((id, i) => {
+        const item = library.items[id];
+        if (!isTab(item)) return null;
+        const live = state.live[id];
+        const active = state.activeTabId === id;
+        const unread = unreadCount(live?.title ?? item.title);
+        const name = item.rename || live?.title || item.title;
+        return (
+          <button
+            key={id}
+            type="button"
+            draggable
+            title={name}
+            aria-label={unread ? `${name}, ${t("tab.unread", { n: unread })}` : name}
+            aria-current={active ? "page" : undefined}
+            onDragStart={(e) => startDrag(e, id)}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              setDrop({ zone: "favorites", index: i });
+            }}
+            onDrop={onDrop}
+            onClick={() => void act({ type: "activate", id })}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              onMenu(id, e.clientY - 220);
+            }}
+            className={`press relative grid size-9 place-items-center rounded-[9px] ${active ? "bg-tint-ground" : "hover:bg-hover"} ${drop?.zone === "favorites" && drop.index === i ? "ring-2 ring-accent" : ""}`}
+          >
+            <Favicon src={live?.favicon ?? item.favicon} url={item.url} size={18} />
+            {active && <span aria-hidden className="absolute bottom-0.5 h-[3px] w-3 rounded-full" style={{ background: "var(--tint)" }} />}
+            {unread !== null && (
+              <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-[16px] rounded-full bg-tint-ink px-1 text-center text-[9.5px] leading-[15px] font-semibold text-surface tabular-nums ring-2 ring-[var(--chrome)]">
+                {unread > 99 ? "99+" : unread}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -566,20 +774,24 @@ const SPACE_SLIDE = {
   leave: ({ dir }: { dir: number }) => ({ x: dir * -64, opacity: 0, transition: dir ? { ...SPRING_SOFT, opacity: { duration: 0.08 } } : { duration: 0 } }),
 };
 
-function SpaceSwitcher({ onNew }: { onNew: () => void }) {
+/**
+ * Spaces down the sidebar's outer edge: one square each, in its colour, the space you're in
+ * marked on the edge. The space whose scheduled time is on now wears a small clock. Below them,
+ * a new space, downloads and settings.
+ */
+function SpaceRail({ right, onNew, now }: { right: boolean; onNew: () => void; now: number }) {
   const { library, setup, switchCause } = useApp();
   const chipMoves = switchCause !== undefined && Date.now() - switchCause.at < 800;
   const t = useT();
   const names = setup.layout.spaceSwitcher === "names";
-  const focus = focusOn(library, new Date());
+  const focus = focusOn(library, new Date(now));
+  const scheduled = scheduledSpace(library, new Date(now));
   const [over, setOver] = useState<string | null>(null);
   const move = (id: string, to: number) =>
     void act({ type: "moveSpace", id, to }).then(() => document.querySelector<HTMLElement>(`[data-space="${id}"]`)?.focus());
   return (
-    <>
-    <FocusBar />
-    <div className="flex h-11 shrink-0 items-center gap-1 border-t border-line px-2">
-      <div className={`flex min-w-0 flex-1 items-center gap-1 ${names ? "overflow-x-auto [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_82%,transparent)] [&::-webkit-scrollbar]:hidden" : "flex-wrap"}`} role="tablist" aria-label="Spaces">
+    <nav aria-label={t("sidebar.spaces")} className={`drag flex w-11 shrink-0 flex-col items-center bg-chrome-deep pt-11 pb-2 ${right ? "border-l" : "border-r"} border-line`}>
+      <div className="no-drag flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-orientation="vertical" aria-label={t("sidebar.spaces")}>
         {library.spaces.map((s, i) => {
           const active = s.id === library.activeSpaceId;
           return (
@@ -590,8 +802,8 @@ function SpaceSwitcher({ onNew }: { onNew: () => void }) {
               role="tab"
               aria-selected={active}
               aria-disabled={focus !== null && focus.id !== s.id}
-              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
-              title={`${s.name}\n${t("space.reorder")}`}
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+              title={`${s.name}${scheduled?.id === s.id ? ` · ${t("space.scheduledNow")}` : ""}\n${t("space.reorder")}`}
               draggable
               onDragStart={(e) => {
                 e.dataTransfer.setData(SPACE_DRAG, s.id);
@@ -613,43 +825,45 @@ function SpaceSwitcher({ onNew }: { onNew: () => void }) {
                 move(id, i);
               }}
               onKeyDown={(e) => {
-                if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+                if (!e.altKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
                 e.preventDefault();
-                move(s.id, i + (e.key === "ArrowLeft" ? -1 : 1));
+                move(s.id, i + (e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 1));
               }}
               onClick={() => void act({ type: "switchSpace", id: s.id })}
-              className={`press relative isolate flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] text-[12px] ${names ? "pl-1 pr-2.5" : "w-8"} ${active ? "font-semibold text-ink" : "text-ink-2 hover:bg-hover"} ${focus && focus.id !== s.id ? "opacity-35" : ""} ${over === s.id ? "ring-2 ring-accent" : ""}`}
+              className={`press relative flex w-full flex-col items-center gap-0.5 ${focus && focus.id !== s.id ? "opacity-35" : ""}`}
             >
               {active && (
                 <m.span
                   aria-hidden
-                  layoutId="space-chip"
+                  layoutId="space-mark"
                   transition={chipMoves ? SPRING : { duration: 0 }}
-                  className="absolute inset-0 -z-10 rounded-[8px] bg-active shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
+                  className={`absolute top-1.5 h-5 w-[3px] rounded-full ${right ? "right-0" : "left-0"}`}
+                  style={{ background: s.tint }}
                 />
               )}
-              <span
-                aria-hidden
-                className={`relative grid size-[22px] shrink-0 place-items-center rounded-[6px] text-[12px] font-semibold ${active ? "" : "opacity-75"}`}
-                style={{ background: `color-mix(in srgb, ${s.tint} ${active ? 34 : 22}%, transparent)`, color: `color-mix(in srgb, ${s.tint} 70%, var(--ink))` }}
-              >
-                {s.private ? "·" : s.icon || s.name.slice(0, 1).toUpperCase()}
+              <span className={`relative grid size-8 place-items-center rounded-[9px] ${active ? "" : "hover:bg-hover"} ${over === s.id ? "ring-2 ring-accent" : ""}`}>
+                <SpaceMark space={s} size={active ? 28 : 24} active={active} />
+                {scheduled?.id === s.id && (
+                  <span aria-hidden className="absolute -right-0.5 -bottom-0.5 grid size-3.5 place-items-center rounded-full bg-chrome-deep text-ink-2">
+                    <Clock size={9} strokeWidth={2.5} />
+                  </span>
+                )}
               </span>
-              {names && <span className="relative max-w-24 truncate">{s.name}</span>}
-              {!names && <span className="sr-only">{s.name}</span>}
+              {names ? <span className={`max-w-10 truncate text-[10px] leading-tight ${active ? "font-semibold text-ink" : "text-ink-3"}`}>{s.name}</span> : <span className="sr-only">{s.name}</span>}
             </button>
           );
         })}
+        <IconButton label={t("sidebar.newSpace")} onClick={onNew}>
+          <Plus size={15} />
+        </IconButton>
       </div>
-      <DownloadsButton />
-      <IconButton label={t("sidebar.newSpace")} onClick={onNew}>
-        <Plus size={15} />
-      </IconButton>
-      <IconButton label={t("sidebar.settings")} onClick={() => void act({ type: "view", view: "settings" })}>
-        <Settings2 size={15} />
-      </IconButton>
-    </div>
-    </>
+      <div className="no-drag flex flex-col items-center gap-0.5 pt-2">
+        <DownloadsButton />
+        <IconButton label={t("sidebar.settings")} onClick={() => void act({ type: "view", view: "settings" })}>
+          <Settings2 size={15} />
+        </IconButton>
+      </div>
+    </nav>
   );
 }
 
@@ -1028,7 +1242,7 @@ function AccountLine({ space, onMenu }: { space: Space; onMenu: (accountId: stri
         aria-haspopup="menu"
         onClick={(e) => onMenu(account.id, e.currentTarget.getBoundingClientRect().bottom + 4)}
         title={t("account.usingTitle", { name: accountName(account, t) })}
-        className="no-drag group mb-1 flex max-w-full items-center gap-1.5 rounded-full px-1 py-0.5 text-[11.5px] text-ink-3 hover:bg-hover hover:text-ink-2"
+        className="no-drag group flex min-w-0 items-center gap-1.5 rounded-full py-0.5 pr-1 text-[11.5px] text-ink-3 hover:text-ink-2"
       >
         <GoogleG /> <span className="truncate">{account.email}</span>
         <ChevronDown size={11} aria-hidden className="shrink-0 opacity-0 group-hover:opacity-100" />
@@ -1037,7 +1251,7 @@ function AccountLine({ space, onMenu }: { space: Space; onMenu: (accountId: stri
   }
   if (library.accounts.length < 2) return null;
   return (
-    <button type="button" onClick={() => void act({ type: "account", op: "signIn", id: account.id })} className="no-drag press mb-1 ml-1 inline-flex h-6 items-center gap-1.5 rounded-full bg-hover px-2 text-[11.5px] font-medium text-ink-2 hover:text-ink">
+    <button type="button" onClick={() => void act({ type: "account", op: "signIn", id: account.id })} className="no-drag press -ml-1 inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-hover px-2 text-[11.5px] font-medium text-ink-2 hover:text-ink">
       <GoogleG /> {t("account.signInAs", { name: accountName(account, t) })}
     </button>
   );

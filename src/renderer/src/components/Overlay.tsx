@@ -23,15 +23,23 @@ export function OverlayRoot() {
   if (overlay.kind === "drop") return <DropZones />;
   if (overlay.kind === "toast") return <Toast text={overlay.text} />;
   if (overlay.kind === "slide") return <Slide image={overlay.image} dir={overlay.dir} go={overlay.go} />;
-  const right = setup.layout.sidebar === "right";
+  return <FloatingSidebar right={setup.layout.sidebar === "right"} />;
+}
+
+/** The hidden sidebar (⌘S), slid in from its edge while the pointer is there, and out when it leaves. */
+function FloatingSidebar({ right }: { right: boolean }) {
+  const [leaving, setLeaving] = useState(false);
+  const away = { x: right ? 32 : -32, opacity: 0 };
   return (
     <div className="fixed inset-0" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
       <m.div
         className={`absolute top-0 bottom-0 ${right ? "right-0" : "left-0"}`}
-        initial={{ x: right ? 32 : -32, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={SPRING}
-        onMouseLeave={() => void act({ type: "closeOverlay" })}
+        initial={away}
+        animate={leaving ? away : { x: 0, opacity: 1 }}
+        transition={leaving ? { duration: 0.15, ease: EASE_OUT } : SPRING}
+        onMouseEnter={() => setLeaving(false)}
+        onMouseLeave={() => setLeaving(true)}
+        onAnimationComplete={() => leaving && void act({ type: "closeOverlay" })}
       >
         <Sidebar floating />
       </m.div>

@@ -17,7 +17,9 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 
 ### What's in it
 
-- Spaces, pinned tabs, folders and favorites; today's tabs tidy themselves into an archive.
+- Spaces, pinned tabs, folders and favorites; today's tabs tidy themselves into an archive, fading a little as their time runs out.
+- Links open under the tab they came from, and three or more tabs from one site gather into a stack. Each space shows the Google account it's signed in as and when its scheduled time ends; spaces sit in a rail along the sidebar's edge and favorites in a dock with unread counts.
+- ⌘S hides the sidebar; it slides back when the pointer reaches that edge of the window.
 - History kept only on your computer, searchable from ⌘T.
 - Ads and trackers blocked (Ghostery's open-source engine and lists), with a per-site switch.
 - Split view, link previews from other apps, separate logins per space, a private space (⇧⌘N), reader mode (⌥⌘R), picture-in-picture, a downloads list and site settings.
@@ -28,7 +30,7 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 - Extensions from the Chrome Web Store, as a preview you turn on in Settings. Cairn checks Google's signature on each one before installing it. Many popular ones work, such as Dark Reader, Bitwarden, Proton Pass and Grammarly; some, like 1Password and LastPass, don't yet. On Linux, extensions can't add right-click items yet.
 - JSON opens as a tree; type "localhost" in ⌘T to find your dev servers.
 - Text size per space, a large layout, a high-contrast theme, and optional sync through iCloud Drive or Google Drive.
-- Reorder spaces by dragging their icons. Swipe two fingers on the sidebar to switch spaces, or on a page to go back and forward.
+- Reorder spaces by dragging them in the rail. Swipe two fingers on the sidebar to switch spaces, or on a page to go back and forward.
 - Updates: on Windows and the Linux AppImage, Cairn downloads a new version in the background and installs it when you restart. On the Mac and the .deb, the sidebar says when one is out and links to it. You can turn this off in Settings.
 
 ### Switching browsers

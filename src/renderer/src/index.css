@@ -2,9 +2,10 @@
 @import "@fontsource-variable/bricolage-grotesque";
 
 /*
- * Cairn's palette: warm stone grounds and near-black ink, with each space's
- * tint mixed into the chrome. The accent (from the Setup) is the one colour
- * that means "act here".
+ * Cairn's palette: warm stone grounds and near-black ink. The chrome stays
+ * plain stone; a space's colour shows only where it means something (its mark
+ * in the rail, the tab you're on). The accent (from the Setup) is the one
+ * colour that means "act here".
  */
 :root {
   --stone: #efedea;
@@ -15,8 +16,8 @@
   --r: 10px;
   --row: 32px;
   --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --chrome: color-mix(in oklab, var(--tint) 11%, var(--stone));
-  --chrome-deep: color-mix(in oklab, var(--tint) 19%, var(--stone));
+  --chrome: var(--stone);
+  --chrome-deep: color-mix(in oklab, var(--ink) 4%, var(--stone));
   --surface: var(--stone-2);
   --ink-2: color-mix(in oklab, var(--ink) 66%, var(--chrome));
   --ink-3: color-mix(in oklab, var(--ink) 44%, var(--chrome));
@@ -34,8 +35,8 @@
   --stone: #181716;
   --stone-2: #22201e;
   --ink: #edebe8;
-  --chrome: color-mix(in oklab, var(--tint) 8%, var(--stone));
-  --chrome-deep: color-mix(in oklab, var(--tint) 14%, var(--stone));
+  --chrome: var(--stone);
+  --chrome-deep: color-mix(in oklab, black 22%, var(--stone));
   --active: color-mix(in oklab, white 11%, transparent);
   --hover: color-mix(in oklab, white 6%, transparent);
   --line: color-mix(in oklab, white 10%, transparent);

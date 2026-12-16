@@ -183,6 +183,11 @@ try {
     const s = globalThis.__cairnState();
     return Object.values(s.library.items).find((i) => i.kind === "tab" && i.url?.startsWith(u))?.id ?? null;
   }, peekFrom);
+  const childParent = await main((_e, u) => {
+    const s = globalThis.__cairnState();
+    return Object.values(s.library.items).find((i) => i.kind === "tab" && i.url?.startsWith(u))?.parent ?? null;
+  }, elsewhere(1));
+  check("a link's tab sits under the tab it came from", childParent !== null && childParent === peekId, String(childParent));
   await main((_e, i) => globalThis.__cairnAct({ type: "pin", id: i }), peekId);
   // Back to that tab: the first link moved you to the new one, and a page in the background can't open windows.
   await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), peekId);

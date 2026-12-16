@@ -20,12 +20,11 @@ export function App() {
 
 /** The window behind the pages: sidebar, and the frame the active page sits in. */
 function Chrome() {
-  const { view, setup, activeTabId, platform, live, paneRects } = useApp();
+  const { view, setup, activeTabId, live, paneRects } = useApp();
   const activePane = paneRects.find((p) => p.id === activeTabId);
   if (view === "onboarding") return <Onboarding />;
   const right = setup.layout.sidebar === "right";
   const compact = setup.layout.compact;
-  const topStrip = platform === "darwin" && right && !compact;
   return (
     <div className={`relative flex h-full ${right ? "flex-row-reverse" : ""}`}>
       {compact ? (
@@ -33,12 +32,10 @@ function Chrome() {
       ) : (
         <Sidebar />
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {topStrip && <div className="drag h-8 shrink-0" />}
-        <main className={`relative min-h-0 flex-1 overflow-hidden rounded-c bg-surface shadow-[0_1px_3px_rgb(0_0_0/0.08)] ring-1 ring-line ${topStrip ? "mt-0" : "mt-2"} mb-2 ${compact ? "mx-2" : right ? "ml-2" : "mr-2"}`}>
-          {view === "settings" ? <Settings /> : !activeTabId ? <StartPage /> : live[activeTabId]?.crashed ? <Crashed /> : <div className="h-full bg-surface" />}
-        </main>
-      </div>
+      {/* The page fills the rest of the window, flush against the sidebar's edge. */}
+      <main className={`relative min-h-0 min-w-0 flex-1 overflow-hidden bg-surface ${compact ? (right ? "mr-2" : "ml-2") : ""}`}>
+        {view === "settings" ? <Settings /> : !activeTabId ? <StartPage /> : live[activeTabId]?.crashed ? <Crashed /> : <div className="h-full bg-surface" />}
+      </main>
       {/* Split view: a ring in the gap around the pane you're working in. */}
       {activePane && (
         <div

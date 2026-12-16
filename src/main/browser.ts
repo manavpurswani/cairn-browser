@@ -8,7 +8,7 @@
  * session, so a page can't reach the browser's internals.
  */
 import { iconIsDark } from "./icon-tone";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, safeStorage, session, shell, WebContentsView } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, net, safeStorage, screen, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, Rectangle, Session, WebContents } from "electron";
 import { dirname, join } from "node:path";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -55,8 +55,11 @@ import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
 import { describePermissions } from "../shared/extensions";
 
-const SIDEBAR_W = 264;
+/** The sidebar: its space rail (44) and its list (244). Keep in step with Sidebar.tsx. */
+const SIDEBAR_W = 288;
 const COMPACT_EDGE = 8;
+/** With the sidebar hidden, the pointer this close to its edge (in px) brings it back. */
+const REVEAL_EDGE = 6;
 const GAP = 8;
 const RADIUS: Record<Setup["theme"]["radius"], number> = { square: 4, soft: 10, round: 16 };
 const MAX_LIVE_TABS = 16;
@@ -101,6 +104,8 @@ export class Cairn {
   private reader: { tabId: string; view: WebContentsView } | null = null;
   /** The page shown in a preview card, above the overlay. */
   private peekView: WebContentsView | null = null;
+  /** The tab a Peek card's link came from: kept as a tab, it sits under that one. */
+  private peekParent: string | undefined;
   private readonly tabSession: Session;
   /** Chrome extensions (Settings → Extensions); null until they're first turned on. */
   private extensions: Extensions | null = null;
@@ -241,6 +246,8 @@ export class Cairn {
     this.win.on("enter-full-screen", () => this.layout());
     this.win.on("leave-full-screen", () => this.layout());
     this.win.on("close", () => this.beforeClose());
+    this.win.on("closed", () => this.watchEdge(false));
+    this.watchEdge();
 
     nativeTheme.on("updated", () => {
       if (!this.win.isDestroyed()) this.win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#181716" : "#efedea");
@@ -856,6 +863,7 @@ export class Cairn {
 
   private applySetup(): void {
     nativeTheme.themeSource = this.setup.theme.mode;
+    this.watchEdge();
     this.applyAdBlock();
     for (const [id, view] of this.views) this.applySiteRules(id, view.webContents);
     this.layout();
@@ -867,10 +875,10 @@ export class Cairn {
   private contentBounds(): Rectangle {
     const { width, height } = this.win.getContentBounds();
     if (this.fullscreen) return { x: 0, y: 0, width, height };
-    const compact = this.setup.layout.compact;
-    const side = compact ? COMPACT_EDGE : SIDEBAR_W;
-    const x = this.setup.layout.sidebar === "left" ? side : GAP;
-    return { x, y: GAP, width: Math.max(100, width - side - GAP), height: Math.max(100, height - GAP * 2) };
+    // The page sits flush against the sidebar and the window's edges: no frame around it.
+    const side = this.setup.layout.compact ? COMPACT_EDGE : SIDEBAR_W;
+    const x = this.setup.layout.sidebar === "left" ? side : 0;
+    return { x, y: 0, width: Math.max(100, width - side), height };
   }
 
   private inSplit(id: string): boolean {
@@ -896,7 +904,7 @@ export class Cairn {
       if (rect && !this.live[id]?.crashed && !readerHere) {
         if (!attached) this.win.contentView.addChildView(view, 0);
         view.setBounds(rect);
-        view.setBorderRadius(this.fullscreen ? 0 : RADIUS[this.setup.theme.radius]);
+        view.setBorderRadius(0);
       } else if (attached) {
         this.win.contentView.removeChildView(view);
       }
@@ -907,7 +915,7 @@ export class Cairn {
       if (show) {
         if (!attached) this.win.contentView.addChildView(this.reader.view, 0);
         this.reader.view.setBounds(this.contentBounds());
-        this.reader.view.setBorderRadius(RADIUS[this.setup.theme.radius]);
+        this.reader.view.setBorderRadius(0);
       } else if (attached) this.win.contentView.removeChildView(this.reader.view);
     }
     if (this.overlayShown) {
@@ -993,13 +1001,14 @@ export class Cairn {
    * Preview a link in a card; Open as tab keeps it, anything else dismisses it. partition: the
    * account of the tab the link came from, so a link from a School tab peeks signed in as School.
    */
-  peek(url: string, partition?: string): void {
+  peek(url: string, partition?: string, from?: string): void {
     if (this.view === "onboarding") return this.openUrl(url, "new");
     if (this.peekView && this.overlayState?.kind === "peek") {
       void this.peekView.webContents.loadURL(url).catch(() => undefined);
       return;
     }
     this.hideOverlay();
+    this.peekParent = from;
     const peekPartition = partition ?? this.spacePartitionOf(activeSpace(this.library));
     this.sessionFor(peekPartition);
     const view = new WebContentsView({
@@ -1308,10 +1317,10 @@ export class Cairn {
       (globalThis as { __cairnOpens?: string[] }).__cairnOpens?.push(`${details.disposition} ${locate(this.library, id)?.zone ?? "?"} ${details.url}`);
       // A link from a tab you keep (or any tab, by setting) to another site: a Peek card, as in Arc.
       if (!local && shouldPeek(this.setup.behavior.peekLinks, locate(this.library, id)?.zone ?? null, wc.getURL(), details.url, details.disposition)) {
-        this.peek(details.url, this.partitions.get(wc.id));
+        this.peek(details.url, this.partitions.get(wc.id), id);
         return { action: "deny" };
       }
-      this.openUrl(details.url, "new", details.disposition !== "background-tab");
+      this.openUrl(details.url, "new", details.disposition !== "background-tab", id);
       return { action: "deny" };
     });
   }
@@ -1385,8 +1394,9 @@ export class Cairn {
   private contextMenu(wc: WebContents, p: ContextMenuParams): void {
     const items: MenuItemConstructorOptions[] = [];
     if (p.linkURL && /^https?:/.test(p.linkURL)) {
-      items.push({ label: this.t("ctx.openNewTab"), click: () => this.openUrl(p.linkURL, "new", false) });
-      if (wc !== this.peekView?.webContents) items.push({ label: this.t("ctx.peek"), click: () => this.peek(p.linkURL, this.partitions.get(wc.id)) });
+      const from = [...this.views].find(([, v]) => v.webContents === wc)?.[0];
+      items.push({ label: this.t("ctx.openNewTab"), click: () => this.openUrl(p.linkURL, "new", false, from) });
+      if (wc !== this.peekView?.webContents) items.push({ label: this.t("ctx.peek"), click: () => this.peek(p.linkURL, this.partitions.get(wc.id), from) });
       items.push({ label: this.t("ctx.copyLink"), click: () => { clipboard.writeText(p.linkURL); this.toast(this.t("toast.linkCopied")); } });
       items.push({ type: "separator" });
     }
@@ -1454,12 +1464,13 @@ export class Cairn {
     this.saveLibrary();
   }
 
-  openUrl(input: string, where: "current" | "new", focus = true): void {
-    this.openTab(input, where, focus);
+  /** parent: the tab a link came from; the new tab sits under it when both are in one space. */
+  openUrl(input: string, where: "current" | "new", focus = true, parent?: string): void {
+    this.openTab(input, where, focus, false, parent);
   }
 
   /** Opens an address or search; returns the new tab's id. raw: an exact URL (an extension's page), never searched. */
-  private openTab(input: string, where: "current" | "new", focus = true, raw = false): string | undefined {
+  private openTab(input: string, where: "current" | "new", focus = true, raw = false, parent?: string): string | undefined {
     const url = raw ? input : resolveInput(input, this.setup.search);
     if (!url) return;
     const current = this.activeTabId ? this.tab(this.activeTabId) : null;
@@ -1483,6 +1494,8 @@ export class Cairn {
       if (accountOf(this.library, space).id !== before) this.reloadMismatched();
     }
     const item: TabItem = { id: newId("tab"), kind: "tab", url, title: url, lastActive: new Date().toISOString() };
+    const from = parent ? locate(this.library, parent) : null;
+    if (parent && from?.space?.id === space.id) item.parent = parent;
     this.library.items[item.id] = item;
     space.today.unshift(item.id);
     if (focus) this.activate(item.id);
@@ -1500,6 +1513,12 @@ export class Cairn {
     // Closing a pinned tab or favorite only unloads it; closing a today tab removes it.
     if (where.zone === "today") {
       this.closed.push({ url: this.live[id]?.url || item.url, title: item.title });
+      // Its children move up to its own parent (or the top), keeping their place in the tree.
+      for (const other of Object.values(this.library.items)) {
+        if (other.kind !== "tab" || other.parent !== id) continue;
+        if (item.parent) other.parent = item.parent;
+        else delete other.parent;
+      }
       removeItem(this.library, id);
     }
     const wasActive = this.activeTabId === id;
@@ -1648,6 +1667,7 @@ export class Cairn {
     const space = where.space ?? activeSpace(this.library);
     const live = this.live[id];
     const copy: TabItem = { id: newId("tab"), kind: "tab", url: live?.url || item.url, title: live?.title || item.title, favicon: live?.favicon ?? item.favicon, lastActive: new Date().toISOString() };
+    if (item.parent) copy.parent = item.parent;
     this.library.items[copy.id] = copy;
     const at = where.zone === "today" ? space.today.indexOf(id) + 1 : 0;
     space.today.splice(at, 0, copy.id);
@@ -1683,6 +1703,8 @@ export class Cairn {
       if (item.kind === "folder" && this.contains(id, folderId)) return;
     }
     where.list.splice(where.list.indexOf(id), 1);
+    // Dragged somewhere on purpose, a tab leaves the tree it was opened in.
+    if (isTab(item)) delete item.parent;
     const space = activeSpace(this.library);
     const target = folderId ? (this.library.items[folderId] as { children: string[] }).children : to === "favorites" ? this.library.favorites : to === "pinned" ? space.pinned : space.today;
     target.splice(Math.max(0, Math.min(index, target.length)), 0, id);
@@ -1722,6 +1744,30 @@ export class Cairn {
     if (!this.activeContents()) return;
     this.findState = { query: "", matches: 0, active: 0 };
     this.showOverlay({ kind: "find" });
+  }
+
+  private edgeTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * With the sidebar hidden (⌘S), watch where the pointer is and slide the sidebar in when it
+   * reaches that edge. A strip of the window can't do this: on the Mac the strip is where you
+   * drag the window, which never reports the pointer, and a full-screen page covers it.
+   */
+  private watchEdge(on = this.setup.layout.compact): void {
+    if (on && !this.edgeTimer) this.edgeTimer = setInterval(() => this.checkEdge(), 50);
+    if (!on && this.edgeTimer) {
+      clearInterval(this.edgeTimer);
+      this.edgeTimer = null;
+    }
+  }
+
+  private checkEdge(): void {
+    if (this.win.isDestroyed() || !this.win.isFocused() || this.win.isMinimized() || this.view === "onboarding" || this.overlayState) return;
+    const p = screen.getCursorScreenPoint();
+    const b = this.win.getContentBounds();
+    if (p.y < b.y || p.y >= b.y + b.height) return;
+    const fromEdge = this.setup.layout.sidebar === "right" ? b.x + b.width - 1 - p.x : p.x - b.x;
+    if (fromEdge >= 0 && fromEdge <= REVEAL_EDGE) this.showOverlay({ kind: "sidebar" });
   }
 
   toggleCompact(): void {
@@ -2279,7 +2325,7 @@ export class Cairn {
         this.hideOverlay();
         break;
       case "peekSidebar":
-        if (this.setup.layout.compact && !this.overlayState) this.showOverlay({ kind: "sidebar" });
+        if (this.setup.layout.compact && !this.overlayState && this.view !== "onboarding") this.showOverlay({ kind: "sidebar" });
         break;
       case "find": {
         const wc = this.activeContents();
@@ -2469,7 +2515,7 @@ export class Cairn {
           if (!this.mayEnter(a.space)) break;
           this.switchSpace(a.space);
         }
-        this.openUrl(url, "new");
+        this.openUrl(url, "new", true, this.peekParent);
         break;
       }
       case "makeDefault": {

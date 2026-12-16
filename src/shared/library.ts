@@ -16,6 +16,8 @@ export interface TabItem {
   favicon?: string;
   /** ISO 8601. Drives auto-archive of today tabs. */
   lastActive: string;
+  /** The tab this one was opened from: a today tab sits under it in the sidebar. */
+  parent?: string;
 }
 
 export interface FolderItem {
@@ -406,6 +408,7 @@ export function readLibrary(raw: unknown): Library {
     if (space.account === MAIN_ACCOUNT || (space.account && !accounts.some((a) => a.id === space.account))) delete space.account;
   }
   for (const item of Object.values(items)) if (item.kind === "folder") item.children = known(item.children);
+  for (const item of Object.values(items)) if (item.kind === "tab" && item.parent !== undefined && (typeof item.parent !== "string" || !(item.parent in items))) delete item.parent;
   return {
     version: LIBRARY_VERSION,
     spaces,

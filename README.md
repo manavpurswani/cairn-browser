@@ -8,7 +8,9 @@ Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folde
 
 ## What's in it
 
-- **Spaces, pinned tabs, folders and favorites**, with today's tabs archived after a while you choose.
+- **Spaces, pinned tabs, folders and favorites**, with today's tabs archived after a while you choose. A tab fades a little as its time runs out, and says when it goes.
+- **A sidebar that keeps its shape**: links open under the tab they came from, three or more tabs from one site gather into a stack, and the top of each space shows the Google account it's signed in as and when its scheduled time ends. Spaces sit in a rail along the edge, and favorites in a dock along the bottom with the unread counts their sites show.
+- **The sidebar hides with ⌘S** and slides back when the pointer reaches that edge of the window, even in full screen.
 - **History** kept only on your computer, searchable from the command bar, and clearable by the hour, the day or all at once.
 - **Ads and trackers blocked**, with a per-site switch for the sites it breaks.
 - **Split view**: two tabs side by side.
