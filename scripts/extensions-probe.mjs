@@ -184,6 +184,9 @@ try {
     return Object.values(s.library.items).find((i) => i.kind === "tab" && i.url?.startsWith(u))?.id ?? null;
   }, peekFrom);
   await main((_e, i) => globalThis.__cairnAct({ type: "pin", id: i }), peekId);
+  // Back to that tab: the first link moved you to the new one, and a page in the background can't open windows.
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), peekId);
+  await sleep(500);
   await inContents(peekTab, `window.open(${JSON.stringify(elsewhere(2))}); true`);
   const peeked = await waitFor(async () => {
     const o = await main(() => globalThis.__cairnState().overlay);
