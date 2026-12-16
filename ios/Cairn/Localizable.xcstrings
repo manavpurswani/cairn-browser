@@ -800,6 +800,16 @@
         }
       }
     },
+    "Sent from your computer": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviadas desde tu ordenador"
+          }
+        }
+      }
+    },
     "On this phone": {
       "localizations": {
         "es": {

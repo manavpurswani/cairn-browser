@@ -36,6 +36,7 @@ const STORE = [
   ["Proton Pass", "ghmbeldphafepmbegfdlkpapadhbakde"],
   ["LastPass", "hdokiejnpimakedhajhdlcegeplioahd"],
   ["Grammarly", "kbfnbcaeplbcioakkpcpgfkobkghlhen"],
+  ["LanguageTool", "oldceeleldhonbafppcapldpdifcinji"],
   ["uBlock Origin Lite", "ddkjiahejlhfcafbddmgiahcphecmpfh"],
   ["Google Translate", "aapbdbdomjkkjkaonfhkkikfgjllcleb"],
   ["Vimium", "dbepggeogbaibhgnhhndojpepiihcmeb"],
@@ -92,7 +93,7 @@ try {
   await main(({ session }) => {
     globalThis.__swLog = [];
     session.fromPartition("persist:cairn").on("preload-error", (_e, path, error) => globalThis.__swLog.push(`preload-error ${path}: ${error}`.slice(0, 400)));
-    session.fromPartition("persist:cairn").serviceWorkers.on("console-message", (_e, d) => globalThis.__swLog.push(`${d.message}`.slice(0, 400)));
+    session.fromPartition("persist:cairn").serviceWorkers.on("console-message", (_e, d) => globalThis.__swLog.push(`${d.sourceUrl ?? ""} ${d.message}`.slice(0, 400)));
   });
   await main(() => globalThis.__cairnAct({ type: "view", view: "browser" }));
   await main(() => globalThis.__cairnAct({ type: "extensions", on: true }));
@@ -107,11 +108,12 @@ try {
   const tab = await waitFor(() => findContents(page));
   check("page opens", tab !== null);
   const marks = await waitFor(async () => {
-    const m = await inContents(tab, `({ content: document.documentElement.dataset.cairnContent, worker: document.documentElement.dataset.cairnWorker })`);
+    const m = await inContents(tab, `({ content: document.documentElement.dataset.cairnContent, worker: document.documentElement.dataset.cairnWorker, alarms: document.documentElement.dataset.cairnAlarms })`);
     return m?.worker ? m : null;
   }, 50);
   check("page script runs", marks?.content === "ran");
   check("page script reaches the background worker", marks?.worker === "worker answered", marks?.worker);
+  check("the worker can set alarms (chrome.alarms)", marks?.alarms === "cairn-probe", JSON.stringify(marks?.alarms ?? null));
   if (marks?.worker !== "worker answered") {
     const seen = await inContents(tab, `JSON.stringify(document.documentElement.dataset)`);
     const log = await main(() => globalThis.__swLog.filter((l) => l.includes("cairn-probe")));
@@ -263,13 +265,18 @@ try {
   const setR = await main((_e, i) => globalThis.__cairnAct({ type: "later", id: i, op: "remind", at: Date.now() + 1500 }), remindId);
   const setS = await main((_e, i) => globalThis.__cairnAct({ type: "later", id: i, op: "snooze", at: Date.now() + 1500 }), snoozeId);
   const asleep = await main((_e, i) => typeof globalThis.__cairnState().library.items[i]?.snoozeUntil === "number" && globalThis.__cairnState().activeTabId !== i, snoozeId);
-  check("a reminder and a snooze can be set", setR?.ok !== false && setS?.ok !== false && asleep === true, JSON.stringify({ setR, setS, asleep }));
+  const laterState = () => main((_e, [r, z]) => {
+    const st = globalThis.__cairnState();
+    const pick = (i) => (st.library.items[i] ? { remindAt: st.library.items[i].remindAt ?? null, snoozeUntil: st.library.items[i].snoozeUntil ?? null } : "gone");
+    return { remind: pick(r), snooze: pick(z), active: st.activeTabId === z ? "snoozed tab" : st.activeTabId === r ? "remind tab" : st.activeTabId, now: Date.now() };
+  }, [remindId, snoozeId]);
+  check("a reminder and a snooze can be set", setR?.ok !== false && setS?.ok !== false && asleep === true, JSON.stringify({ setR, setS, asleep, ...(await laterState()) }));
   const fired = await waitFor(async () => {
     const titles = await notified();
     return titles.length >= 2 ? titles : null;
   }, 100, 250);
   const awake = await main((_e, i) => globalThis.__cairnState().library.items[i]?.snoozeUntil === undefined, snoozeId);
-  check("the reminder notifies and the snoozed tab comes back", fired !== null && awake === true, JSON.stringify({ fired, awake }));
+  check("the reminder notifies and the snoozed tab comes back", fired !== null && awake === true, JSON.stringify({ fired, awake, notified: await notified(), ...(await laterState()) }));
 
   // Find in every open tab.
   await main(() => globalThis.__cairnAct({ type: "openFindAll" }));
@@ -339,6 +346,22 @@ try {
   }, 25);
   check("text typed into a page is kept", kept?.[0]?.words >= 10, `${typed}; ${JSON.stringify(kept?.[0] ?? null)}`);
 
+  // Pinch to zoom on a trackpad: a synthesized pinch, through the DevTools protocol.
+  const scale = await main(async ({ webContents }, i) => {
+    const w = webContents.fromId(i);
+    if (!w) return "no page";
+    try {
+      if (!w.debugger.isAttached()) w.debugger.attach("1.3");
+      await w.debugger.sendCommand("Input.synthesizePinchGesture", { x: 200, y: 200, scaleFactor: 2, gestureSourceType: "touch" });
+      const r = await w.debugger.sendCommand("Runtime.evaluate", { expression: "visualViewport.scale", returnByValue: true });
+      w.debugger.detach();
+      return r?.result?.value;
+    } catch (e) {
+      return `cdp: ${e?.message ?? e}`;
+    }
+  }, formTab);
+  check("pinching zooms the page", typeof scale === "number" && scale > 1.2, String(scale));
+
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
   const privateCount = await main(({ session }) => session.fromPartition("cairn-private").extensions.getAllExtensions().length);
@@ -377,6 +400,17 @@ try {
       }
       return { loaded: true, version: ext.version, worker: m.background?.service_worker ? running : "none", popup: popupPath ? popupText : "no popup", errors: errors.slice(0, 3) };
     }, storeId);
+    // The sidebar's button: its icon (a letter means Cairn couldn't serve it), and what the worker printed.
+    const icon = await ui.evaluate(async (u) => {
+      const img = new Image();
+      img.src = u;
+      return img.decode().then(
+        () => "ok",
+        () => "MISSING",
+      );
+    }, `crx://extension-icon/${storeId}/32/2?tabId=-1&partition=${encodeURIComponent("persist:cairn")}`);
+    const workerLog = await main((_e, i) => (globalThis.__swLog ?? []).filter((l) => l.includes(i)).slice(-4), storeId);
+    console.log(`  ${name}: icon ${icon}${workerLog.length ? ` · worker said: ${workerLog.join(" | ")}` : ""}`);
     console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}`);
   }
 } catch (e) {
