@@ -5,7 +5,7 @@
  */
 import { AnimatePresence, m } from "framer-motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Camera, Check, ChevronDown, Clock, ExternalLink, GripHorizontal, MoreHorizontal, NotebookPen, Plus, Quote, Trash2, X } from "lucide-react";
+import { Blend, Camera, Check, ChevronDown, Clock, ExternalLink, GripHorizontal, MoreHorizontal, NotebookPen, Plus, Quote, Trash2, X } from "lucide-react";
 import type { Block, Notebook, NotePage } from "../../../shared/notes";
 import { clock } from "../../../shared/pages";
 import { POP } from "../motion";
@@ -144,10 +144,11 @@ export function NotesPanel() {
           onDelete={deletePage}
         />
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-10 select-text">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-2 pb-4 select-text">
         {page ? <Blocks page={page} setBlocks={setBlocks} focusId={focusId} onFocused={() => setFocusId(null)} setFocusId={setFocusId} /> : <p className="px-1 py-6 text-[13px] text-ink-3">{t("notes.empty")}</p>}
       </div>
       <Footer />
+      <SeeThrough />
       <Resize />
     </m.div>
   );
@@ -320,7 +321,6 @@ function BookList({ onDone, onFlush }: { onDone: () => void; onFlush: () => void
 
 function MoreMenu({ book, onDone, onFlush }: { book: Notebook; onDone: () => void; onFlush: () => void }) {
   const t = useT();
-  const { notes } = useApp();
   const go = (fn: () => void) => () => {
     onFlush();
     fn();
@@ -328,30 +328,6 @@ function MoreMenu({ book, onDone, onFlush }: { book: Notebook; onDone: () => voi
   };
   return (
     <>
-      <div className="px-2.5 pt-1.5 pb-2" onMouseDown={(e) => e.stopPropagation()}>
-        <label className="flex items-center justify-between text-[12px] text-ink-2">
-          {t("notes.opacity")}
-          <span className="tabular-nums text-ink-3">{Math.round(notes.opacity * 100)}%</span>
-        </label>
-        <input
-          type="range"
-          min={35}
-          max={100}
-          step={1}
-          defaultValue={Math.round(notes.opacity * 100)}
-          onChange={(e) =>
-            void act({
-              type: "notes",
-              op: "opacity",
-              value: Number(e.target.value) / 100,
-            })
-          }
-          className="mt-1.5 w-full accent-[var(--accent)]"
-          aria-label={t("notes.opacity")}
-        />
-        <p className="mt-1 text-[11px] text-ink-3">{t("notes.hold", { key: isMac ? "⌥" : "Alt" })}</p>
-      </div>
-      <div className="mx-2 my-1 h-px bg-line" />
       <Item onClick={go(() => void act({ type: "notes", op: "copy", id: book.id }))}>{t("notes.copyMd")}</Item>
       <Item onClick={go(() => void act({ type: "notes", op: "exportMd", id: book.id }))}>{t("notes.exportMd")}</Item>
       <Item onClick={go(() => void act({ type: "notes", op: "exportPdf", id: book.id }))}>{t("notes.exportPdf")}</Item>
@@ -676,6 +652,33 @@ function Footer() {
     >
       {t("notes.follow")}
     </button>
+  );
+}
+
+/** How see-through the panel is, always at hand along its bottom edge (beside the resize corner). */
+function SeeThrough() {
+  const t = useT();
+  const { notes } = useApp();
+  const hint = t("notes.hold", { key: isMac ? "⌥" : "Alt" });
+  return (
+    <div className="flex h-8 shrink-0 items-center gap-2 border-t border-line pr-7 pl-3 text-ink-3" title={hint}>
+      <Blend size={13} aria-hidden />
+      <input
+        type="range"
+        min={35}
+        max={100}
+        step={1}
+        defaultValue={Math.round(notes.opacity * 100)}
+        onChange={(e) => void act({ type: "notes", op: "opacity", value: Number(e.target.value) / 100 })}
+        className="h-1 min-w-0 flex-1 accent-[var(--accent)]"
+        aria-label={t("notes.opacity")}
+        aria-describedby="notes-see-through-hint"
+      />
+      <span className="w-8 text-right text-[11px] tabular-nums">{Math.round(notes.opacity * 100)}%</span>
+      <span id="notes-see-through-hint" className="sr-only">
+        {hint}
+      </span>
+    </div>
   );
 }
 

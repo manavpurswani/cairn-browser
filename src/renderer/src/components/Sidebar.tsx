@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from "framer-motion";
 import { EASE_OUT, POP, SPRING, SPRING_SOFT } from "../motion";
-import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronDown, ChevronRight, Clock, Columns2, Copy, EyeOff, File as FileIcon, Folder, FolderOpen, FolderPlus, Globe, Library as LibraryIcon, Lock, Plus, Puzzle, RotateCw, Settings2, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { Archive as ArchiveIcon, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronDown, ChevronRight, Clock, Columns2, Copy, EyeOff, File as FileIcon, Folder, FolderOpen, FolderPlus, Globe, Library as LibraryIcon, Lock, NotebookPen, Plus, Puzzle, RotateCw, Settings2, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -424,6 +424,9 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           </IconButton>
           <IconButton label={t("nav.forward")} disabled={!activeLive?.canGoForward} onClick={() => void act({ type: "nav", op: "forward" })}>
             <ArrowRight size={15} />
+          </IconButton>
+          <IconButton label={t("menu.notes")} onClick={() => void act({ type: "notes", op: "toggle" })}>
+            <NotebookPen size={14} className={state.notes.open ? "text-accent" : ""} />
           </IconButton>
           {activeLive && /^https?:/.test(activeLive.url) && (
             <IconButton label={t("reader.toggle")} onClick={() => void act({ type: "reader" })}>
@@ -981,11 +984,13 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
   const t = useT();
   const ago = useAgo();
   const [query, setQuery] = useState("");
-  const tabs: { id: LibraryTab; label: string }[] = [
-    { id: "downloads", label: t("library.downloads") },
-    { id: "captures", label: t("library.captures") },
-    { id: "later", label: t("library.later") },
-    { id: "archive", label: t("library.archive") },
+  // The sidebar is narrow beside the space rail: four names never fit, so the open section shows its
+  // name and the others just their icon (named on hover and to screen readers).
+  const tabs: { id: LibraryTab; label: string; Icon: typeof Clock }[] = [
+    { id: "downloads", label: t("library.downloads"), Icon: ArrowDownToLine },
+    { id: "captures", label: t("library.captures"), Icon: Camera },
+    { id: "later", label: t("library.later"), Icon: Clock },
+    { id: "archive", label: t("library.archive"), Icon: ArchiveIcon },
   ];
   const archive = state.library.archive.filter((a) => !query || `${a.title} ${a.url}`.toLowerCase().includes(query.toLowerCase())).slice(0, 150);
   const empty = (text: string) => <p className="px-2 pt-2 text-[12px] leading-snug text-ink-3">{text}</p>;
@@ -1004,9 +1009,21 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
       </div>
       <div className="mx-2 mb-2 flex shrink-0 gap-0.5 rounded-[9px] bg-hover p-0.5" role="tablist" aria-label={t("library.title")}>
         {tabs.map((x) => (
-          <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} onClick={() => onTab(x.id)} className={`press relative h-7 min-w-0 flex-auto rounded-[7px] px-1.5 text-[11.5px] ${tab === x.id ? "font-semibold text-ink" : "text-ink-2 hover:text-ink"}`}>
+          <button
+            key={x.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === x.id}
+            aria-label={x.label}
+            title={x.label}
+            onClick={() => onTab(x.id)}
+            className={`press relative h-7 rounded-[7px] text-[12px] ${tab === x.id ? "min-w-0 flex-1 px-2 font-semibold text-ink" : "w-8 shrink-0 text-ink-2 hover:text-ink"}`}
+          >
             {tab === x.id && <m.span layoutId="library-tab" transition={SPRING} aria-hidden className="absolute inset-0 rounded-[7px] bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08)]" />}
-            <span className="relative block truncate">{x.label}</span>
+            <span className="relative flex min-w-0 items-center justify-center gap-1.5">
+              <x.Icon size={13} aria-hidden className="shrink-0" />
+              {tab === x.id && <span className="truncate">{x.label}</span>}
+            </span>
           </button>
         ))}
       </div>

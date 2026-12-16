@@ -329,6 +329,7 @@ export function App() {
             <ul className="mt-10 grid list-none gap-x-8 gap-y-7 p-0 sm:grid-cols-2 lg:grid-cols-3">
               {[
                 ["Separate logins per space", "Work and personal accounts, signed in side by side."],
+                ["Swipe between spaces", "Two fingers sideways on the sidebar, however your spaces are laid out."],
                 ["A private space", "⇧⌘N. Its tabs, cookies and history are never saved."],
                 ["Reader mode", "⌥⌘R strips an article to its words, with scripts off."],
                 ["Picture-in-picture", "Switch tabs and the video you were watching floats along."],

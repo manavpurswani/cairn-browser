@@ -50,7 +50,10 @@ let watchValue = "12";
 const server = createServer((req, res) => {
   const body = req.url?.startsWith("/watch")
     ? `<!doctype html><title>Watched</title><main><h1>Price list</h1><p>Today's price is ${watchValue} pounds, and it changes now and then.</p></main>`
-    : req.url?.startsWith("/form")
+    : req.url?.startsWith("/grabby")
+      ? // Takes every key for itself, as Google Docs does with ⇧⌘E (centre text).
+        "<!doctype html><title>Grabby</title><p>Keys</p><script>addEventListener('keydown', (e) => { e.preventDefault(); e.stopImmediatePropagation(); document.body.dataset.got = (document.body.dataset.got || '') + e.key; }, true)</script>"
+      : req.url?.startsWith("/form")
       ? "<!doctype html><title>Form</title><form><label>Message <textarea id=msg name=msg></textarea></label></form>"
       : "<!doctype html><title>Probe page</title><p>Probe</p>";
   res.writeHead(200, { "Content-Type": "text/html" }).end(body);
@@ -315,6 +318,23 @@ try {
   }
   await main(() => globalThis.__cairnAct({ type: "notes", op: "close" }));
 
+  // Cairn's shortcuts beat the page's: a page that takes every key still can't keep ⇧⌘E (notes).
+  const grabby = page.replace("/page", "/grabby");
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), grabby);
+  await waitFor(() => findContents(grabby));
+  await waitFor(() => main(({ webContents }, u) => webContents.getAllWebContents().some((w) => w.getURL() === u && !w.isLoading()) || null, grabby));
+  await main(({ webContents }, u) => {
+    const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
+    w.focus();
+    const mods = process.platform === "darwin" ? ["meta", "shift"] : ["control", "shift"];
+    w.sendInputEvent({ type: "keyDown", keyCode: "E", modifiers: mods });
+    w.sendInputEvent({ type: "keyUp", keyCode: "E", modifiers: mods });
+  }, grabby);
+  const claimed = await waitFor(() => main(() => globalThis.__cairnState().notes.book), 25);
+  const pageGot = await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("document.body.dataset.got ?? ''"), grabby);
+  check("Cairn's shortcut works on a page that takes every key", claimed !== null && !/e/i.test(pageGot ?? ""), JSON.stringify({ notes: claimed !== null, pageGot }));
+  await main(() => globalThis.__cairnAct({ type: "notes", op: "close" }));
+
   // Watch a page: the first check sets what it looks like, the next one notices a change.
   const watched = page.replace("/page", "/watch");
   await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), watched);
@@ -471,6 +491,12 @@ try {
       await sleep(2500);
       const popup = await main(({ webContents }, i) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith(`chrome-extension://${i}/popup`)).map((w) => (w.isDestroyed() ? "destroyed" : w.getURL().split("/").pop())), storeId);
       check("LanguageTool's popup opens from its button", popup.length > 0, JSON.stringify(popup));
+      // Removing it (Settings → Extensions → Remove): gone from every space, and its folder deleted.
+      await main((_e, i) => globalThis.__cairnAct({ type: "removeExtension", id: i }), storeId);
+      await sleep(1000);
+      const loaded = await main(({ session }, i) => (session.fromPartition("persist:cairn").extensions.getExtension(i) ? "still loaded" : ""), storeId);
+      const stillThere = await ui.evaluate((i) => (document.querySelector("browser-action-list")?.shadowRoot?.getElementById(i) ? "button still there" : ""), storeId);
+      check("an extension can be removed", !loaded && !stillThere, [loaded, stillThere].filter(Boolean).join(", ") || "gone");
     }
     console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · ${info.kind} worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}${info.injection?.length ? ` · preload: ${info.injection.join(" | ")}` : ""}`);
     for (const l of preloadSaid(storeId)) console.log(`      ${l}`);

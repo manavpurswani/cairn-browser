@@ -1,6 +1,6 @@
 import { m } from "framer-motion";
 import { SPRING, SPRING_SOFT } from "../motion";
-import { Check } from "lucide-react";
+import { BellRing, Check, MoveHorizontal } from "lucide-react";
 import { useState } from "react";
 import { accountOf, activeSpace } from "../../../shared/library";
 import { PRESET_IDS, PRESETS } from "../../../shared/setup";
@@ -42,7 +42,7 @@ export function Onboarding() {
       </div>
       <div className={`no-drag mx-auto flex w-full flex-1 flex-col justify-center px-8 pb-12 ${step === 1 ? "max-w-5xl" : "max-w-3xl"}`}>
         <ol className="mb-8 flex gap-1.5" aria-label="Progress">
-          {[0, 1, 2, 3].map((i) => (
+          {[0, 1, 2, 3, 4].map((i) => (
             <li key={i} className={`h-1 w-8 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
           ))}
         </ol>
@@ -118,12 +118,56 @@ export function Onboarding() {
           <m.div key="s3" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT}>
             <AccountsStep student={preset === "student"} />
             <div className="mt-8 flex gap-2">
+              <Button primary onClick={() => setStep(4)}>{t("onboard.continue")}</Button>
+            </div>
+          </m.div>
+        )}
+
+        {step === 4 && (
+          <m.div key="s4" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT}>
+            <KnowStep />
+            <div className="mt-8 flex gap-2">
               <Button primary onClick={() => void act({ type: "finishOnboarding", preset })}>{t("onboard.start")}</Button>
             </div>
           </m.div>
         )}
       </div>
     </div>
+  );
+}
+
+/** Two things people miss: swiping the sidebar between spaces, and letting reminders reach you. */
+function KnowStep() {
+  const t = useT();
+  const [sent, setSent] = useState<boolean | null>(null);
+  return (
+    <>
+      <h1 className="font-display text-[36px] font-semibold tracking-[-0.02em]">{t("onboard.knowTitle")}</h1>
+      <div className="mt-6 grid max-w-2xl gap-3">
+        <section className="flex gap-4 rounded-[14px] p-4 ring-1 ring-line">
+          <MoveHorizontal size={20} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+          <div>
+            <h2 className="text-[15px] font-semibold">{t("onboard.swipeTitle")}</h2>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">{t("onboard.swipeBody")}</p>
+          </div>
+        </section>
+        <section className="flex gap-4 rounded-[14px] p-4 ring-1 ring-line">
+          <BellRing size={20} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+          <div>
+            <h2 className="text-[15px] font-semibold">{t("onboard.notifyTitle")}</h2>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">{t("onboard.notifyBody")}</p>
+            <div className="mt-3 flex items-center gap-3">
+              <Button onClick={() => void act({ type: "notifyTest" }).then((r) => setSent(r?.ok !== false))}>{t("onboard.notifyButton")}</Button>
+              {sent !== null && (
+                <p className="text-[12.5px] text-ink-2" role="status">
+                  {sent ? t("onboard.notifySent") : t("onboard.notifyNone")}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    </>
   );
 }
 

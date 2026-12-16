@@ -1,6 +1,6 @@
 import { m } from "framer-motion";
 import { EASE_OUT, SLIDE, SPRING, SPRING_SOFT } from "../motion";
-import { Archive, ArrowRight, BookMarked, Check, ChevronDown, ChevronUp, Clock, Copy, EyeOff, Globe, KeyRound, MousePointerClick, NotebookPen, PenLine, Quote, ScanSearch, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
+import { Archive, ArrowRight, BellRing, BookMarked, Check, ChevronDown, ChevronUp, Clock, Copy, Eye, EyeOff, Globe, KeyRound, MousePointerClick, NotebookPen, PenLine, Quote, ScanSearch, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { focusOn, isTab } from "../../../shared/library";
@@ -421,7 +421,7 @@ function Notice() {
   let title = t("notice.passkey.title");
   let body = t("notice.passkey.body");
   let buttons: ReactNode = null;
-  const button = (label: string, op: "draft" | "draftCopy" | "resume" | "news", primary = false) => (
+  const button = (label: string, op: "draft" | "draftCopy" | "resume" | "news" | "open", primary = false) => (
     <button type="button" onClick={() => void act({ type: "notice", op })} className={`press h-7 rounded-[7px] px-2.5 text-[12px] font-semibold ${primary ? "bg-accent text-on-accent" : "text-ink-2 ring-1 ring-line hover:bg-hover hover:text-ink"}`}>
       {label}
     </button>
@@ -441,6 +441,11 @@ function Notice() {
     title = t("notice.resume.title");
     body = t("notice.resume.body", { n: overlay.percent });
     buttons = button(t("notice.resume.go"), "resume", true);
+  } else if (overlay.notice === "alert") {
+    icon = overlay.icon === "watch" ? <Eye size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden /> : <BellRing size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />;
+    title = overlay.title;
+    body = overlay.body;
+    buttons = button(t("notice.open"), "open", true);
   } else if (overlay.notice === "news") {
     icon = <Sparkles size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />;
     title = t("notice.news.title");

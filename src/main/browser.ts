@@ -69,6 +69,7 @@ const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%
 import type { HistoryHit } from "./history";
 import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
+import { normalAccelerator, pressedAccelerator } from "../shared/shortcuts";
 import { describePermissions } from "../shared/extensions";
 
 /** The sidebar: its space rail (44) and its list (244). Keep in step with Sidebar.tsx. */
@@ -255,10 +256,15 @@ export class Cairn {
       partitionOf: (account) => this.library.accounts.find((x) => x.id === account)?.partition ?? null,
       prepare: (partition) => void this.sessionFor(partition),
       changed: (w) =>
-        this.notify(this.t("watch.notifyTitle", { label: w.label }), w.change, () => {
-          this.watcher.markSeen(w.id);
-          this.openUrl(w.url, "new");
-        }),
+        this.notify(
+          this.t("watch.notifyTitle", { label: w.label }),
+          w.change,
+          () => {
+            this.watcher.markSeen(w.id);
+            this.openUrl(w.url, "new");
+          },
+          "watch",
+        ),
       emit: () => this.emit(),
     });
     this.watcher.start();
@@ -441,6 +447,8 @@ export class Cairn {
   private toast(text: string): void {
     if (this.overlayState?.kind === "command") this.hideOverlay();
     if (this.overlayState && this.overlayState.kind !== "toast" && this.overlayState.kind !== "notice" && this.overlayState.kind !== "slide") return;
+    // A reminder waiting for an answer isn't covered by a passing message.
+    if (this.overlayState?.kind === "notice" && this.overlayState.notice === "alert") return;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.showOverlay({ kind: "toast", text });
     this.toastTimer = setTimeout(() => {
@@ -715,6 +723,8 @@ export class Cairn {
             if (id) this.closeTab(id);
           },
           changed: () => this.emit(),
+          remove: (id) => void this.removeExtensionAsking(id),
+          label: (key) => this.t(key),
         },
         this.prefs.unpackedExtensions ?? [],
       );
@@ -725,6 +735,30 @@ export class Cairn {
 
   private tabIdOf(wc: WebContents): string | undefined {
     return [...this.views].find(([, v]) => v.webContents.id === wc.id)?.[0];
+  }
+
+  private async removeExtension(id: string): Promise<void> {
+    if (!this.extensions) return;
+    const unpacked = await this.extensions.remove(id);
+    if (unpacked.length) this.prefs.unpackedExtensions = unpacked;
+    else delete this.prefs.unpackedExtensions;
+    this.savePrefs();
+  }
+
+  /** From an extension button's right-click menu: asks first, as Chrome does (its settings go too). */
+  private async removeExtensionAsking(id: string): Promise<void> {
+    const name = this.extensions?.list().find((e) => e.id === id)?.name ?? id;
+    const r = await dialog.showMessageBox(this.win, {
+      type: "question",
+      buttons: [this.t("ext.remove"), this.t("ext.cancel")],
+      defaultId: 0,
+      cancelId: 1,
+      message: this.t("ext.removeAsk", { name }),
+      detail: this.t("ext.removeDetail"),
+    });
+    if (r.response !== 0) return;
+    await this.removeExtension(id);
+    this.toast(this.t("ext.removed", { name }));
   }
 
   /** Adds an extension from the Chrome Web Store, after showing what it can do and asking. */
@@ -1165,6 +1199,7 @@ export class Cairn {
         this.hideOverlay();
       }
     });
+    this.claimShortcuts(wc);
     this.peekView = view;
     this.showOverlay({ kind: "peek", url, title: "", frame: this.peekFrame() });
     this.win.contentView.addChildView(view);
@@ -1197,7 +1232,7 @@ export class Cairn {
   /** Shows or hides the passkey notice for the active tab as it moves through sign-in. */
   syncNotice(id: string, url: string): void {
     if (id !== this.activeTabId) return;
-    const showing = this.overlayState?.kind === "notice" && this.overlayState.tabId === id;
+    const showing = this.overlayState?.kind === "notice" && this.overlayState.notice === "passkey" && this.overlayState.tabId === id;
     if (isPasskeyStep(url)) {
       if (!this.overlayState) this.showOverlay({ kind: "notice", notice: "passkey", tabId: id });
     } else if (showing) {
@@ -1300,7 +1335,41 @@ export class Cairn {
     if (i >= 0) this.lru.splice(i, 1);
   }
 
+  /** Cairn's menu shortcuts by key ("Cmd+Shift+E"), read again whenever the menu is rebuilt. */
+  private shortcutsOf: { menu: Menu | null; items: Map<string, Electron.MenuItem> } = { menu: null, items: new Map() };
+
+  /**
+   * Every Cairn shortcut works in every page, whatever the site does with the key: Google Docs takes
+   * ⇧⌘E for centring text, which kept the menu from ever seeing it. A key that's one of Cairn's runs
+   * Cairn's command and the page never gets it. Editing keys (copy, paste, undo) are the menu's
+   * roles, not Cairn's commands, so pages keep those.
+   */
+  private claimShortcuts(wc: WebContents): void {
+    const mac = process.platform === "darwin";
+    wc.on("before-input-event", (e, input) => {
+      const pressed = pressedAccelerator(input, mac);
+      if (!pressed) return;
+      const menu = Menu.getApplicationMenu();
+      if (menu !== this.shortcutsOf.menu) {
+        const items = new Map<string, Electron.MenuItem>();
+        const walk = (list: Electron.MenuItem[]) => {
+          for (const item of list) {
+            if (item.submenu) walk(item.submenu.items);
+            else if (item.accelerator && !item.role) items.set(normalAccelerator(String(item.accelerator), mac), item);
+          }
+        };
+        walk(menu?.items ?? []);
+        this.shortcutsOf = { menu, items };
+      }
+      const item = this.shortcutsOf.items.get(pressed);
+      if (!item || !item.enabled) return;
+      e.preventDefault();
+      item.click();
+    });
+  }
+
   private wireTab(id: string, wc: WebContents): void {
+    this.claimShortcuts(wc);
     // Pinch on a trackpad zooms into the page, as in Chrome and Safari (Electron leaves it off).
     // Set again on each page, since a new document can start back at the default.
     const pinch = () => void wc.setVisualZoomLevelLimits(1, 4).catch(() => undefined);
@@ -1596,7 +1665,8 @@ export class Cairn {
       this.pipAt.set(leaving.id, Date.now());
       void leaving.executeJavaScript(PIP_ENTER, true).catch(() => undefined);
     }
-    if (this.overlayState?.kind === "notice" && this.overlayState.tabId !== id) this.hideOverlay();
+    // A page's own card goes with the page; an alert (a reminder) stays until you answer it.
+    if (this.overlayState?.kind === "notice" && this.overlayState.notice !== "alert" && this.overlayState.tabId !== id) this.hideOverlay();
     // Opening a tab outside the split leaves split view; another tab leaves reader mode.
     if (this.split && !this.inSplit(id)) this.split = null;
     if (this.reader && this.reader.tabId !== id) this.exitReader();
@@ -1836,9 +1906,16 @@ export class Cairn {
   }
 
   /** A notice's button. */
-  private async noticeAction(op: "draft" | "draftCopy" | "resume" | "news"): Promise<ActionResult> {
+  private async noticeAction(op: "draft" | "draftCopy" | "resume" | "news" | "open"): Promise<ActionResult> {
     const o = this.overlayState;
     if (o?.kind !== "notice") return { ok: false };
+    if (o.notice === "alert") {
+      const open = this.alertTarget;
+      this.alertTarget = null;
+      this.hideOverlay();
+      open?.();
+      return { ok: true };
+    }
     const wc = this.views.get(o.tabId)?.webContents;
     this.hideOverlay();
     if (!wc || wc.isDestroyed()) return { ok: false };
@@ -2366,11 +2443,29 @@ export class Cairn {
     return { ok: true };
   }
 
-  /** A system notification; clicking it opens the tab (or does `target`). Test runs record it instead. */
-  private notify(title: string, body: string, target: string | (() => void)): void {
+  /** What the alert card's Open button does (see notify). */
+  private alertTarget: (() => void) | null = null;
+
+  /**
+   * Tells you something that's due: a card over the page while you're in Cairn (it stays until you
+   * open or dismiss it), a system notification when you're elsewhere, since a card would go unseen.
+   * Opening either opens the tab (or does `target`). Test runs record it instead.
+   */
+  private notify(title: string, body: string, target: string | (() => void), icon: "remind" | "watch" = "remind"): void {
     const record = (globalThis as { __cairnNotified?: { title: string; body: string; tabId: string }[] }).__cairnNotified;
     if (record) {
       record.push({ title, body, tabId: typeof target === "string" ? target : "" });
+      return;
+    }
+    const open = () => {
+      if (typeof target === "function") target();
+      else if (this.tab(target)) this.activate(target);
+    };
+    const here = !this.win.isDestroyed() && this.win.isFocused() && this.win.isVisible() && !this.win.isMinimized();
+    const free = !this.overlayState || this.overlayState.kind === "toast" || this.overlayState.kind === "notice";
+    if (here && free) {
+      this.alertTarget = open;
+      this.showOverlay({ kind: "notice", notice: "alert", tabId: typeof target === "string" ? target : "", title, body: body.slice(0, 200), icon });
       return;
     }
     if (!Notification.isSupported()) return this.toast(`${title}: ${body}`);
@@ -2380,8 +2475,7 @@ export class Cairn {
       if (this.win.isMinimized()) this.win.restore();
       this.win.show();
       this.win.focus();
-      if (typeof target === "function") target();
-      else if (this.tab(target)) this.activate(target);
+      open();
     });
     n.show();
   }
@@ -3153,6 +3247,13 @@ export class Cairn {
         break;
       case "notice":
         return this.noticeAction(a.op);
+      case "notifyTest": {
+        const record = (globalThis as { __cairnNotified?: { title: string; body: string; tabId: string }[] }).__cairnNotified;
+        if (record) record.push({ title: "Cairn", body: this.t("onboard.notifyTest"), tabId: "" });
+        else if (Notification.isSupported()) new Notification({ title: "Cairn", body: this.t("onboard.notifyTest") }).show();
+        else return { ok: false };
+        return { ok: true };
+      }
       case "watchPage": {
         const item = this.tab(a.id);
         if (!item) return { ok: false };
@@ -3314,14 +3415,10 @@ export class Cairn {
       case "addExtension":
         if (!isExtensionId(a.id)) return { ok: false };
         return this.addExtension(a.id);
-      case "removeExtension": {
+      case "removeExtension":
         if (!this.extensions || typeof a.id !== "string") return { ok: false };
-        const unpacked = await this.extensions.remove(a.id);
-        if (unpacked.length) this.prefs.unpackedExtensions = unpacked;
-        else delete this.prefs.unpackedExtensions;
-        this.savePrefs();
+        await this.removeExtension(a.id);
         return { ok: true };
-      }
       case "loadUnpacked": {
         if (!this.extensions?.enabled) return { ok: false, message: this.t("ext.off") };
         const r = await dialog.showOpenDialog(this.win, { properties: ["openDirectory"], message: this.t("ext.pickFolder") });

@@ -85,3 +85,68 @@ export function acceleratorFrom(e: { key: string; code: string; metaKey: boolean
   const accel = [...mods, key].join("+");
   return ACCELERATOR.test(accel) ? accel : null;
 }
+
+/** What Electron's before-input-event says about a key press (the parts Cairn reads). */
+export interface KeyInput {
+  type: string;
+  key: string;
+  code: string;
+  meta: boolean;
+  control: boolean;
+  alt: boolean;
+  shift: boolean;
+}
+
+const CODE_KEYS: Record<string, string> = { BracketLeft: "[", BracketRight: "]", Equal: "=", Minus: "-", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", Backquote: "`", Backslash: "\\" };
+const NAMED_KEYS: Record<string, string> = { ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", " ": "Space", Enter: "Enter", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown", Escape: "Esc" };
+
+/**
+ * A key press as "Cmd+Shift+E" (modifiers in a fixed order: Cmd, Ctrl, Alt, Shift), or null when it
+ * can't be a shortcut: no modifier other than Shift, and not a function key. Typing stays cheap.
+ */
+export function pressedAccelerator(input: KeyInput, mac: boolean): string | null {
+  if (input.type !== "keyDown" || ["Meta", "Control", "Alt", "Shift"].includes(input.key)) return null;
+  const fn = /^F\d{1,2}$/.test(input.key);
+  if (!fn && !input.meta && !input.control && !input.alt) return null;
+  let key = NAMED_KEYS[input.key];
+  if (!key) {
+    // The physical key: Option changes the character (⌥J types ∆), Shift turns = into +.
+    if (/^Key[A-Z]$/.test(input.code)) key = input.code.slice(3);
+    else if (/^Digit\d$/.test(input.code)) key = input.code.slice(5);
+    else if (fn) key = input.key;
+    else key = CODE_KEYS[input.code] ?? "";
+  }
+  if (!key) return null;
+  const mods: string[] = [];
+  if (mac ? input.meta : input.control) mods.push(mac ? "Cmd" : "Ctrl");
+  if (mac && input.control) mods.push("Ctrl");
+  if (input.alt) mods.push("Alt");
+  if (input.shift) mods.push("Shift");
+  if (!mac && input.meta) mods.push("Super");
+  return [...mods, key].join("+");
+}
+
+/** A menu accelerator in the same form as pressedAccelerator ("CmdOrCtrl+Shift+E" → "Cmd+Shift+E" on a Mac). */
+export function normalAccelerator(accel: string, mac: boolean): string {
+  const parts = accel.split("+");
+  const key = parts.pop() ?? "";
+  const alias: Record<string, string> = {
+    CmdOrCtrl: mac ? "Cmd" : "Ctrl",
+    CommandOrControl: mac ? "Cmd" : "Ctrl",
+    Command: "Cmd",
+    Cmd: "Cmd",
+    Control: "Ctrl",
+    Ctrl: "Ctrl",
+    Option: "Alt",
+    Alt: "Alt",
+    AltGr: "Alt",
+    Shift: "Shift",
+    // Super and Meta are ⌘ on a Mac, the Windows key elsewhere.
+    Super: mac ? "Cmd" : "Super",
+    Meta: mac ? "Cmd" : "Super",
+  };
+  const order = ["Cmd", "Ctrl", "Alt", "Shift", "Super"];
+  const mods = [...new Set(parts.map((p) => alias[p] ?? p))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const k = key.length === 1 ? key.toUpperCase() : key === "Escape" ? "Esc" : key;
+  return [...mods, k].join("+");
+}

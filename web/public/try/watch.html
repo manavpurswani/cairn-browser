@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try watching a page, Cairn Browser</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="../favicon.ico" sizes="48x48">
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../doc.css">
+</head>
+<body>
+  <header class="top"><a class="brand" href="../"><img src="../icon.svg" alt="" width="28" height="28"> Cairn Browser</a></header>
+  <main class="doc">
+    <h1>A page that changes every minute</h1>
+    <p>Use it to try watching a page in Cairn.</p>
+    <p class="draft" id="reading">Reading number <strong id="n">…</strong></p>
+    <h2>How to try it</h2>
+    <ol>
+      <li>Right-click this tab in the sidebar and choose <strong>Watch for changes</strong>.</li>
+      <li>Wait a minute. The reading number above goes up once a minute.</li>
+      <li>Open the Library, go to <strong>Later</strong>, and press <strong>Check now</strong> next to this page. Or wait for Cairn's own check, which comes every hour unless you choose another interval.</li>
+      <li>Cairn tells you the page changed: a card over the page if you're in Cairn, a notification if you're in another app.</li>
+    </ol>
+    <p>When you're done, choose <strong>Stop watching</strong> next to it in the Library.</p>
+  </main>
+  <script>
+    // A new number each minute, the same for everyone, so a later look always finds a change.
+    document.getElementById("n").textContent = String(Math.floor(Date.now() / 60000) % 100000);
+  </script>
+</body>
+</html>

@@ -8,7 +8,7 @@
  * chrome.alarms, which the library lacks too, is Cairn's own (src/main/alarms.ts), and so is
  * chrome.runtime.onInstalled, which Electron never sends.
  */
-import { app, BrowserWindow, type ContextMenuParams, type MenuItem, type Session, type WebContents } from "electron";
+import { app, BrowserWindow, Menu, MenuItem, type ContextMenuParams, type Session, type WebContents } from "electron";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join, normalize, sep } from "node:path";
@@ -26,6 +26,16 @@ export interface ExtensionHost {
   closeTab(wc: WebContents): void;
   /** The list or a toolbar button changed: tell the UI. */
   changed(): void;
+  /** Asks you, then removes the extension (its button's right-click menu). */
+  remove(id: string): void;
+  /** Labels in the UI's language. */
+  label(key: "ext.options" | "ext.removeMenu"): string;
+}
+
+/** The library's toolbar-button API, the parts Cairn replaces. */
+interface ActionApi {
+  activateContextMenu(details: { extensionId: string; anchorRect: { x: number; y: number; width: number; height: number } }): void;
+  ctx: { store: { buildMenuItems(extensionId: string, menuType: string): MenuItem[] } };
 }
 
 /** What chrome.windows.create passes (the parts Cairn uses). */
@@ -174,6 +184,9 @@ export class Extensions {
         },
       });
       const router = (api as unknown as { ctx: { router: Router } }).ctx.router;
+      // The button's right-click menu, with Remove: the library offers that only in development builds.
+      const action = (api as unknown as { api: { browserAction: ActionApi } }).api.browserAction;
+      action.activateContextMenu = (details) => this.actionMenu(s, action, details);
       harden(router);
       // The library's own preload, swapped for one that adds chrome.alarms before the library freezes chrome.
       s.unregisterPreloadScript("crx-mv2-preload");
@@ -201,6 +214,26 @@ export class Extensions {
     }
     for (const e of installedIn(this.dir)) await this.load(s, e.path, e.id);
     for (const path of this.unpacked) await this.load(s, path);
+  }
+
+  /** An extension button's right-click menu: its name (its page), its own items, Options and Remove. */
+  private actionMenu(s: Session, action: ActionApi, { extensionId, anchorRect }: Parameters<ActionApi["activateContextMenu"]>[0]): void {
+    const ext = s.extensions.getExtension(extensionId);
+    if (!ext) return;
+    const manifest = ext.manifest as { homepage_url?: unknown; options_page?: unknown; options_ui?: { page?: unknown } };
+    const home = typeof manifest.homepage_url === "string" && /^https:\/\//i.test(manifest.homepage_url) ? manifest.homepage_url : `https://chromewebstore.google.com/detail/${ext.id}`;
+    const options = typeof manifest.options_page === "string" ? manifest.options_page : typeof manifest.options_ui?.page === "string" ? manifest.options_ui.page : undefined;
+    const menu = new Menu();
+    menu.append(new MenuItem({ label: ext.name, click: () => void this.host.openTab(home, true) }));
+    const own = action.ctx.store.buildMenuItems(extensionId, "browser_action");
+    if (own.length) {
+      menu.append(new MenuItem({ type: "separator" }));
+      for (const item of own) menu.append(item);
+    }
+    menu.append(new MenuItem({ type: "separator" }));
+    menu.append(new MenuItem({ label: this.host.label("ext.options"), enabled: !!options, click: () => void (options && this.host.openTab(`chrome-extension://${ext.id}/${options.replace(/^\//, "")}`, true)) }));
+    menu.append(new MenuItem({ label: this.host.label("ext.removeMenu"), click: () => this.host.remove(ext.id) }));
+    menu.popup({ window: this.host.win, x: Math.floor(anchorRect.x), y: Math.floor(anchorRect.y + anchorRect.height) });
   }
 
   /** Pop-out windows (chrome.windows.create) show the extension's own pages only; web addresses become tabs. */

@@ -120,6 +120,8 @@ export type Overlay =
   | { kind: "notice"; notice: "resume"; tabId: string; percent: number }
   /** A page you keep has new things since you last looked. */
   | { kind: "notice"; notice: "news"; tabId: string; count: number; since: number }
+  /** A reminder, a snoozed tab back, or a watched page changed, while you're in Cairn (otherwise a system notification). */
+  | { kind: "notice"; notice: "alert"; tabId: string; title: string; body: string; icon: "remind" | "watch" }
   /** Search every open tab. */
   | { kind: "findAll"; query: string; results: FindAllHit[]; busy: boolean }
   /** A short confirmation ("Citation copied") that fades on its own. */
@@ -251,7 +253,9 @@ export type Action =
   | { type: "notes"; op: "jump"; url: string; t?: number }
   | { type: "findAll"; query: string }
   | { type: "findAllOpen"; tabId: string; query: string }
-  | { type: "notice"; op: "draft" | "draftCopy" | "resume" | "news" }
+  | { type: "notice"; op: "draft" | "draftCopy" | "resume" | "news" | "open" }
+  /** Onboarding: one notification now, so the system asks for permission before the first reminder. */
+  | { type: "notifyTest" }
   | { type: "watchPage"; id: string }
   | { type: "sendToPhone"; id: string }
   | { type: "unsend"; url: string }
