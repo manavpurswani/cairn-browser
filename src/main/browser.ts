@@ -1309,6 +1309,8 @@ export class Cairn {
     const pinch = () => void wc.setVisualZoomLevelLimits(1, 4).catch(() => undefined);
     pinch();
     wc.on("did-finish-load", pinch);
+    // Windows and Linux trackpads send a pinch as Ctrl+scroll, which Electron only reports: page zoom, as in Chrome.
+    if (process.platform !== "darwin") wc.on("zoom-changed", (_e, dir) => wc === this.activeContents() && this.zoom(dir === "in" ? 1 : -1));
     const update = (patch: Partial<LiveTab>) => {
       const live = this.live[id];
       if (!live) return;
