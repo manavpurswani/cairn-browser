@@ -4,7 +4,7 @@
  *
  * 1. Cairn's own test extension (test/fixtures/extension): page script, background worker, storage,
  *    the toolbar button and its popup, a right-click item, and none of it in the private space.
- *    Also two tab basics that need the real app: Duplicate and the tab menu's Copy link.
+ *    Also tab basics that need the real app: Duplicate, the tab menu's Copy link, and Peek.
  *    Any failure here fails the run.
  * 2. Popular extensions straight from the Chrome Web Store: whether each installs (signature checked),
  *    starts and draws its popup. A report; only an install failure of the first two fails the run.
@@ -168,6 +168,29 @@ try {
   await sleep(300);
   const copied = await main(({ clipboard }) => clipboard.readText());
   check("the tab menu's Copy link copies the address", copied === second, JSON.stringify(copied));
+
+  // Peek: a pinned tab's link to another site opens in a card, a today tab's in a new tab.
+  // localhost and 127.0.0.1 count as two sites.
+  const peekFrom = `${page}?peek`;
+  const elsewhere = (n) => page.replace("127.0.0.1", "localhost").replace("/page", `/other${n}`);
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), peekFrom);
+  const peekTab = await waitFor(() => findContents(peekFrom));
+  await inContents(peekTab, `window.open(${JSON.stringify(elsewhere(1))}); true`);
+  const asTab = await waitFor(() => main(({ webContents }, u) => webContents.getAllWebContents().some((w) => w.getURL().startsWith(u)), elsewhere(1)), 25);
+  const overlayAfterToday = await main(() => globalThis.__cairnState().overlay?.kind ?? null);
+  check("a today tab's link to another site opens a tab", asTab === true && overlayAfterToday !== "peek", `overlay ${overlayAfterToday}`);
+  const peekId = await main((_e, u) => {
+    const s = globalThis.__cairnState();
+    return Object.values(s.library.items).find((i) => i.kind === "tab" && i.url?.startsWith(u))?.id ?? null;
+  }, peekFrom);
+  await main((_e, i) => globalThis.__cairnAct({ type: "pin", id: i }), peekId);
+  await inContents(peekTab, `window.open(${JSON.stringify(elsewhere(2))}); true`);
+  const peeked = await waitFor(async () => {
+    const o = await main(() => globalThis.__cairnState().overlay);
+    return o?.kind === "peek" ? o : null;
+  }, 25);
+  check("a pinned tab's link to another site opens in Peek", peeked?.url?.startsWith(elsewhere(2)) === true, JSON.stringify(peeked?.url ?? null));
+  await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));

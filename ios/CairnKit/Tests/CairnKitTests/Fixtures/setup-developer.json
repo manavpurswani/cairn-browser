@@ -17,6 +17,7 @@
     "blockAds": true,
     "history": true,
     "autoPip": true,
+    "peekLinks": "pinned",
     "checkUpdates": true
   },
   "theme": {

@@ -34,6 +34,7 @@ import { canSelfUpdate, selfUpdate } from "./auto-update";
 import type { SelfUpdate } from "./auto-update";
 import { browserUserAgent } from "./user-agent";
 import { gmailAccount, googleEmail, GOOGLE_SIGNED_IN } from "./google-account";
+import { shouldPeek } from "../shared/peek";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
 import { citeApa, citeMla } from "../shared/cite";
 import { jsonViewer, LINK_HINTS, PAGE_META, WORLD } from "./page-scripts";
@@ -988,15 +989,18 @@ export class Cairn {
     return { x: b.x + Math.round((b.width - width) / 2), y: b.y + Math.round((b.height - height) / 2), width, height };
   }
 
-  /** A link from another app: preview it in a card; Open as tab keeps it, anything else dismisses it. */
-  peek(url: string): void {
+  /**
+   * Preview a link in a card; Open as tab keeps it, anything else dismisses it. partition: the
+   * account of the tab the link came from, so a link from a School tab peeks signed in as School.
+   */
+  peek(url: string, partition?: string): void {
     if (this.view === "onboarding") return this.openUrl(url, "new");
     if (this.peekView && this.overlayState?.kind === "peek") {
       void this.peekView.webContents.loadURL(url).catch(() => undefined);
       return;
     }
     this.hideOverlay();
-    const peekPartition = this.spacePartitionOf(activeSpace(this.library));
+    const peekPartition = partition ?? this.spacePartitionOf(activeSpace(this.library));
     this.sessionFor(peekPartition);
     const view = new WebContentsView({
       webPreferences: { partition: peekPartition, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, safeDialogs: true, spellcheck: true },
@@ -1301,6 +1305,11 @@ export class Cairn {
           },
         };
       }
+      // A link from a tab you keep (or any tab, by setting) to another site: a Peek card, as in Arc.
+      if (!local && shouldPeek(this.setup.behavior.peekLinks, locate(this.library, id)?.zone ?? null, wc.getURL(), details.url, details.disposition)) {
+        this.peek(details.url, this.partitions.get(wc.id));
+        return { action: "deny" };
+      }
       this.openUrl(details.url, "new", details.disposition !== "background-tab");
       return { action: "deny" };
     });
@@ -1376,6 +1385,7 @@ export class Cairn {
     const items: MenuItemConstructorOptions[] = [];
     if (p.linkURL && /^https?:/.test(p.linkURL)) {
       items.push({ label: this.t("ctx.openNewTab"), click: () => this.openUrl(p.linkURL, "new", false) });
+      if (wc !== this.peekView?.webContents) items.push({ label: this.t("ctx.peek"), click: () => this.peek(p.linkURL, this.partitions.get(wc.id)) });
       items.push({ label: this.t("ctx.copyLink"), click: () => { clipboard.writeText(p.linkURL); this.toast(this.t("toast.linkCopied")); } });
       items.push({ type: "separator" });
     }

@@ -22,7 +22,7 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 - Ads and trackers blocked (Ghostery's open-source engine and lists), with a per-site switch.
 - Split view, link previews from other apps, separate logins per space, a private space (⇧⌘N), reader mode (⌥⌘R), picture-in-picture, a downloads list and site settings.
 - Netflix, Spotify and most protected video play, using the Widevine module Google provides to browsers. Cairn downloads it the first time you open it.
-- Send a site to a space and its links open there. Links from other apps open in a card where you pick the space.
+- Send a site to a space and its links open there. Links from other apps open in a card where you pick the space, and so do a pinned tab's links to other sites (Peek).
 - Spaces can follow a timetable, and a focus timer shuts the other spaces for 25 or 50 minutes.
 - Copy a citation (APA or MLA), click links from the keyboard (⌘J), duplicate a tab with its history (⇧⌘D), and change any shortcut in Settings.
 - Extensions from the Chrome Web Store, as a preview you turn on in Settings. Cairn checks Google's signature on each one before installing it. Many popular ones work, such as Dark Reader, Bitwarden, Proton Pass and Grammarly; some, like 1Password and LastPass, don't yet. On Linux, extensions can't add right-click items yet.

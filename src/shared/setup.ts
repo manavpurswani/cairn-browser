@@ -54,6 +54,8 @@ export interface Setup {
     history: boolean;
     /** A video playing with sound pops out into picture-in-picture when you switch tabs. */
     autoPip: boolean;
+    /** Which links a page opens in a new tab show in a Peek card instead: from pinned tabs and favorites, any tab, or none. */
+    peekLinks: "pinned" | "always" | "off";
     /** Ask GitHub, now and then, whether a newer Cairn is out, and say so in the sidebar. Sends nothing about you. */
     checkUpdates: boolean;
   };
@@ -81,7 +83,7 @@ export interface Setup {
 const BASE: Omit<Setup, "name" | "basedOn"> = {
   setup: SETUP_VERSION,
   layout: { sidebar: "left", compact: false, favorites: "grid", address: "sidebar", spaceSwitcher: "icons" },
-  behavior: { archiveAfterHours: 12, newTab: "command-bar", restoreSession: true, searchSuggestions: false, blockAds: true, history: true, autoPip: true, checkUpdates: true },
+  behavior: { archiveAfterHours: 12, newTab: "command-bar", restoreSession: true, searchSuggestions: false, blockAds: true, history: true, autoPip: true, peekLinks: "pinned", checkUpdates: true },
   theme: { mode: "system", accent: "#d4573b", radius: "soft", density: "comfortable", font: "system", contrast: "normal" },
   search: { engine: "duckduckgo" },
   sites: [],
@@ -133,6 +135,7 @@ const ENUMS: Record<string, readonly unknown[]> = {
   "layout.spaceSwitcher": ["icons", "names"],
   "behavior.archiveAfterHours": [0, 6, 12, 24, 168],
   "behavior.newTab": ["command-bar", "start-page"],
+  "behavior.peekLinks": ["pinned", "always", "off"],
   "theme.mode": ["system", "light", "dark"],
   "theme.radius": ["square", "soft", "round"],
   "theme.density": ["comfortable", "compact", "large"],

@@ -101,6 +101,9 @@ export function Settings() {
           <Field label={t("opt.behavior.autoPip")} hint={t("opt.behavior.autoPip.hint")}>
             <Toggle label={t("opt.behavior.autoPip")} checked={setup.behavior.autoPip} onChange={(v) => set("behavior.autoPip", v)} />
           </Field>
+          <Field label={t("opt.behavior.peekLinks")} hint={t("opt.behavior.peekLinks.hint")}>
+            <Segmented label={t("opt.behavior.peekLinks")} value={setup.behavior.peekLinks} options={opt("behavior.peekLinks", ["pinned", "always", "off"] as const)} onChange={(v) => set("behavior.peekLinks", v)} />
+          </Field>
           <Field label={t("opt.behavior.checkUpdates")} hint={t("opt.behavior.checkUpdates.hint")}>
             <Toggle label={t("opt.behavior.checkUpdates")} checked={setup.behavior.checkUpdates} onChange={(v) => set("behavior.checkUpdates", v)} />
           </Field>

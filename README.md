@@ -12,7 +12,7 @@ Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folde
 - **History** kept only on your computer, searchable from the command bar, and clearable by the hour, the day or all at once.
 - **Ads and trackers blocked**, with a per-site switch for the sites it breaks.
 - **Split view**: two tabs side by side.
-- **Link previews**: links from other apps open in a small card first, which you can keep as a tab or dismiss.
+- **Link previews (Peek)**: links from other apps, and links a pinned tab or favorite opens to another site, show in a card first, which you can keep as a tab or dismiss. Right-click any link for Peek at link. Set it to any tab, or off, in Settings (`behavior.peekLinks`).
 - **Separate logins per space**, so work and personal accounts stay signed in side by side.
 - **A private space** (⇧⌘N) whose tabs, cookies and history are never saved.
 - **Reader mode** for articles, and **picture-in-picture** when you switch away from a playing video.
@@ -46,7 +46,7 @@ Arc is a trademark of The Browser Company. Cairn is an independent project, not 
   "name": "Classic",
   "basedOn": "classic",
   "layout": { "sidebar": "left", "compact": false, "favorites": "grid", "address": "sidebar", "spaceSwitcher": "icons" },
-  "behavior": { "archiveAfterHours": 12, "newTab": "command-bar", "restoreSession": true, "searchSuggestions": false, "blockAds": true, "history": true, "autoPip": true, "checkUpdates": true },
+  "behavior": { "archiveAfterHours": 12, "newTab": "command-bar", "restoreSession": true, "searchSuggestions": false, "blockAds": true, "history": true, "autoPip": true, "peekLinks": "pinned", "checkUpdates": true },
   "theme": { "mode": "system", "accent": "#d4573b", "radius": "soft", "density": "comfortable", "font": "system" },
   "search": { "engine": "duckduckgo" },
   "sites": [{ "match": "youtube.com", "css": "#related { display: none; }" }, { "match": "example.com", "ads": false }]
