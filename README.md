@@ -2,13 +2,13 @@
 
 Cairn Browser (Cairn for short) is a free, open-source web browser for Mac, Windows and Linux, with spaces, split view and ad blocking built in. Its whole shape lives in one readable file on your computer.
 
-Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folders, and today's tabs that tidy themselves into an archive. All of it is described by a **Setup**: one JSON file you can read, edit, diff, share, fork, or keep in a synced folder. There's no account and no sync server, and Cairn sends nothing about you.
+Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folders, and unpinned tabs that tidy themselves into an archive. All of it is described by a **Setup**: one JSON file you can read, edit, diff, share, fork, or keep in a synced folder. There's no account and no sync server, and Cairn sends nothing about you.
 
 > **Status: 0.1, an early preview.** macOS (Apple silicon and Intel) first, with Windows (64-bit) and Linux builds (AppImage and .deb). It isn't signed yet, so macOS and Windows will warn you the first time you open it (see [Install](#install)).
 
 ## What's in it
 
-- **Spaces, pinned tabs, folders and favorites**, with today's tabs archived after a while you choose. A tab fades a little as its time runs out, and says when it goes.
+- **Spaces, pinned tabs, folders and favorites**, with unpinned tabs archived after a while you choose. A tab fades a little as its time runs out, and says when it goes.
 - **A sidebar that keeps its shape**: links open under the tab they came from, three or more tabs from one site gather into a stack, and the top of each space shows the Google account it's signed in as and when its scheduled time ends. Spaces sit in a rail along the edge, and favorites in a dock along the bottom with the unread counts their sites show.
 - **A Library** in the rail: downloads (kept after you restart, with thumbnails), captures and the archive. Drag a file straight out into another app. Turn on **screenshots** there and the ones you take with ⌘⇧4 show up next to your captures, copied as soon as you take them. The Library's Capture button keeps part of a page.
 - **The sidebar hides with ⌘S** and slides back when the pointer reaches that edge of the window, even in full screen.
@@ -79,7 +79,7 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 - Cairn connects to the sites you visit, and to your search engine when you search.
 - Search suggestions are **off** by default. When you turn them on, what you type goes to your search engine as you type.
 - It downloads two things on its own, and neither carries anything about you: the Widevine module from Google's component updater (for protected video), and the ad and tracker filter lists from Ghostery's CDN. Both are cached in your profile.
-- **iCloud sync** is off by default. Turned on, it copies your Setup and spaces to a Cairn folder in your iCloud Drive; history, cookies and today's tabs stay on your Mac.
+- **iCloud sync** is off by default. Turned on, it copies your Setup and spaces to a Cairn folder in your iCloud Drive; history, cookies and unpinned tabs stay on your Mac.
 - **Google Drive sync** is off by default too. Turned on, you sign in with Google in your browser, and Cairn keeps the same two files in a hidden folder in your Drive that only Cairn can see. It never sees your other files. Turning it off deletes Cairn's sign-in from your computer and tells Google to forget it.
 - **Extensions** are off by default. Turned on, adding one downloads it from the Chrome Web Store's servers (Cairn checks Google's signature before unpacking it), and every five hours Cairn asks those servers whether the extensions you added have updates. Those requests carry each extension's ID and version, and nothing about your browsing. What an extension itself sends is up to its maker.
 - When a space is signed in to Google, Cairn asks Google which address that is (the request Chrome makes for its profile menu), to show it next to the space.

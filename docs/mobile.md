@@ -36,7 +36,7 @@ A small iPhone browser that carries your Cairn spaces with you. It reads the spa
 The Mac app writes two files when iCloud sync is on (`src/main/sync.ts`):
 
 - `iCloud Drive/Cairn/setup.json`: the Setup (`src/shared/setup.ts`, versioned by `SETUP_VERSION`).
-- `iCloud Drive/Cairn/library.json`: the library's shape from `syncedView()` (spaces, pinned tabs, folders, favorites, accounts). Today's tabs, history and private spaces are not in it. `mergeSynced()` in `src/shared/library.ts` is how the Mac merges a remote copy; the phone must follow the same rules once it writes back.
+- `iCloud Drive/Cairn/library.json`: the library's shape from `syncedView()` (spaces, pinned tabs, folders, favorites, accounts). Unpinned tabs, history and private spaces are not in it. `mergeSynced()` in `src/shared/library.ts` is how the Mac merges a remote copy; the phone must follow the same rules once it writes back.
 
 Rules for the phone:
 1. Version 1 only reads. It never writes either file, so it can't damage a Mac's library.
@@ -60,7 +60,7 @@ Not in version 1: writing back to iCloud, history sync, split view, extensions, 
 
 ## Later phases
 
-1. **Two-way:** today's tabs and "send this tab to my Mac", through a third file in the same folder so the Setup and library files keep a single writer per change.
+1. **Two-way:** unpinned tabs and "send this tab to my Mac", through a third file in the same folder so the Setup and library files keep a single writer per change.
 2. **iPad layout** with a real sidebar.
 3. **Android:** done (see above). Before Google Play: Google's verification of the `drive.appdata` scope, and Play's closed test (12 testers for 14 days) for a new personal developer account.
 
