@@ -433,6 +433,14 @@ try {
     const workerLog = await main((_e, i) => (globalThis.__swLog ?? []).filter((l) => l.includes(i)).slice(-4), storeId);
     console.log(`  ${name}: button ${button}${served ? ` (icon address answers ${served})` : ""}${workerLog.length ? ` · worker said: ${workerLog.join(" | ")}` : ""}`);
     if (storeId === "oldceeleldhonbafppcapldpdifcinji") {
+      // It checks no text until you accept its privacy policy, on the page it opens when it hears
+      // chrome.runtime.onInstalled (Cairn sends that: Electron doesn't).
+      let welcome = [];
+      for (let n = 0; n < 16 && !welcome.length; n++) {
+        welcome = await main(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).filter((u) => u.includes("languagetool.org/webextension/welcome")));
+        if (!welcome.length) await sleep(500);
+      }
+      check("LanguageTool opens its welcome page when added", welcome.length > 0, welcome[0] ?? "no tab");
       check("LanguageTool's button shows its icon", button === "icon", button);
       // Press it, as you would: its popup should open and stay open.
       await ui.evaluate((i) => document.querySelector("browser-action-list")?.shadowRoot?.getElementById(i)?.click(), storeId);

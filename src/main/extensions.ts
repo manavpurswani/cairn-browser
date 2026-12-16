@@ -5,7 +5,8 @@
  * private space's in-memory session never gets extensions (as in Chrome's incognito). The
  * chrome.* APIs Electron lacks (toolbar buttons, popups, tabs, menus, notifications) come from
  * electron-chrome-extensions (MIT), with one check added: a message must come from the extension it names.
- * chrome.alarms, which the library lacks too, is Cairn's own (src/main/alarms.ts).
+ * chrome.alarms, which the library lacks too, is Cairn's own (src/main/alarms.ts), and so is
+ * chrome.runtime.onInstalled, which Electron never sends.
  */
 import { app, BrowserWindow, type ContextMenuParams, type MenuItem, type Session, type WebContents } from "electron";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -111,6 +112,11 @@ export class Extensions {
   private timer: NodeJS.Timeout | null = null;
   /** Updates that ask for more than the version you added; they wait until you add the extension again. */
   private readonly held = new Set<string>();
+  /**
+   * Extensions just added or updated, waiting to hear chrome.runtime.onInstalled, which Electron
+   * never sends (src/preload/extension-installed.ts). Each hears it once, in the first space that asks.
+   */
+  private readonly introductions = new Map<string, { reason: "install" | "update"; previousVersion?: string }>();
 
   constructor(
     private readonly host: ExtensionHost,
@@ -182,6 +188,11 @@ export class Extensions {
       router.handle("alarms.clear", (e, name) => alarms.clear(e.extension.id, name), opts);
       router.handle("alarms.clearAll", (e) => alarms.clearAll(e.extension.id), opts);
       this.alarms.set(s, alarms);
+      router.handle("runtime.cairnInstalled", (e) => {
+        const details = this.introductions.get(e.extension.id);
+        this.introductions.delete(e.extension.id);
+        return details ?? null;
+      });
       this.apis.set(s, api);
       s.extensions.on("extension-loaded", () => this.host.changed());
       s.extensions.on("extension-unloaded", () => this.host.changed());
@@ -263,6 +274,8 @@ export class Extensions {
   /** Loads a downloaded extension everywhere and drops its older versions. */
   async add(u: Unpacked): Promise<void> {
     this.held.delete(u.id);
+    const before = this.sessions.map((s) => s.extensions.getExtension(u.id)?.version).find(Boolean);
+    this.introductions.set(u.id, before ? { reason: "update", previousVersion: before } : { reason: "install" });
     for (const s of this.sessions) {
       if (s.extensions.getExtension(u.id)) s.extensions.removeExtension(u.id);
       await this.load(s, u.path, u.id);
@@ -288,6 +301,7 @@ export class Extensions {
     const s = this.sessions[0];
     if (!s) throw new Error("Extensions are off");
     const ext = await s.extensions.loadExtension(path);
+    if (!this.unpacked.includes(path)) this.introductions.set(ext.id, { reason: "install" });
     for (const other of this.sessions.slice(1)) await this.load(other, path, ext.id);
     if (!this.unpacked.includes(path)) this.unpacked = [...this.unpacked, path];
     return { id: ext.id, paths: this.unpacked };
