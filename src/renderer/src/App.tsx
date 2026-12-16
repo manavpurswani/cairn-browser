@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { OverlayRoot } from "./components/Overlay";
+import { NotesPanel } from "./components/Notes";
 import { Sidebar } from "./components/Sidebar";
 import { StartPage } from "./components/StartPage";
 import { Settings } from "./components/Settings";
@@ -10,12 +11,13 @@ import { RotateCw } from "lucide-react";
 export function App() {
   const state = useCairnState();
   useThemeVars(state);
-  const overlay = window.cairn.surface === "overlay";
+  const surface = window.cairn.surface;
+  // The overlay and the notebook float over the page: their windows are see-through.
   useEffect(() => {
-    document.body.classList.toggle("overlay", overlay);
-  }, [overlay]);
+    document.body.classList.toggle("overlay", surface !== "chrome");
+  }, [surface]);
   if (!state) return null;
-  return <StateContext.Provider value={state}>{overlay ? <OverlayRoot /> : <Chrome />}</StateContext.Provider>;
+  return <StateContext.Provider value={state}>{surface === "overlay" ? <OverlayRoot /> : surface === "notes" ? <NotesPanel /> : <Chrome />}</StateContext.Provider>;
 }
 
 /** The window behind the pages: sidebar, and the frame the active page sits in. */

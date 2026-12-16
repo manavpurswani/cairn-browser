@@ -13,11 +13,11 @@ const buildCsp: Plugin = {
 
 export default defineConfig({
   main: { build: { rollupOptions: { input: resolve(__dirname, "src/main/index.ts") } } },
-  // Three preloads: the UI's bridge (with the extension buttons' element), swipe navigation for tabs, and ad blocking's page side. Sandboxed preloads can't require packages, so those are bundled in.
+  // Four preloads: the UI's bridge (with the extension buttons' element), swipe navigation for tabs, ad blocking's page side, and what Cairn remembers about a page (typed text, reading position). Sandboxed preloads can't require packages, so those are bundled in.
   preload: {
     build: {
       externalizeDeps: { exclude: ["@ghostery/adblocker-content", "electron-chrome-extensions"] },
-      rollupOptions: { input: { index: resolve(__dirname, "src/preload/index.ts"), adblock: resolve(__dirname, "src/preload/adblock.ts"), gestures: resolve(__dirname, "src/preload/gestures.ts") } },
+      rollupOptions: { input: { index: resolve(__dirname, "src/preload/index.ts"), adblock: resolve(__dirname, "src/preload/adblock.ts"), gestures: resolve(__dirname, "src/preload/gestures.ts"), memory: resolve(__dirname, "src/preload/memory.ts") } },
     },
   },
   renderer: {

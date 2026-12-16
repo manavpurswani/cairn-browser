@@ -8,9 +8,9 @@
  * session, so a page can't reach the browser's internals.
  */
 import { iconIsDark } from "./icon-tone";
-import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, safeStorage, screen, session, shell, WebContentsView } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, screen, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage, Rectangle, Session, WebContents } from "electron";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import type { FSWatcher } from "node:fs";
 import { createHash } from "node:crypto";
@@ -25,7 +25,7 @@ import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetu
 import type { Setup, SetupProblem } from "../shared/setup";
 import { pickLang, translate } from "../shared/i18n";
 import type { Lang, MessageKey } from "../shared/i18n";
-import type { Action, ActionResult, AppState, CaptureInfo, DownloadInfo, LiveTab, Overlay, Prefs } from "../shared/state";
+import type { Action, ActionResult, AppState, CaptureInfo, DownloadInfo, FindAllHit, LiveTab, NotesState, Overlay, Prefs } from "../shared/state";
 import { CAPTURE_NAME, captureName, clipToPage, filesRequest, isImageName, macScreenshotDir, readDownloadRecords, SCREENSHOT_NAME } from "../shared/files";
 import type { DownloadRecord } from "../shared/files";
 import { markDownloaded, uniqueName } from "./downloads";
@@ -41,8 +41,20 @@ import { browserUserAgent } from "./user-agent";
 import { gmailAccount, googleEmail, GOOGLE_SIGNED_IN } from "./google-account";
 import { shouldPeek } from "../shared/peek";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
-import { citeApa, citeMla } from "../shared/cite";
-import { jsonViewer, LINK_HINTS, PAGE_META, WORLD } from "./page-scripts";
+import { citeApa, citeChicago, citeMla } from "../shared/cite";
+import { MISSED_AFTER, presetTime, validLater } from "../shared/later";
+import { pageKey, textFragmentUrl, videoAt } from "../shared/pages";
+import { blankNotebook, newNoteId, notesHtml, toMarkdown } from "../shared/notes";
+import type { Block, Notebook, NoteHit, NoteScope } from "../shared/notes";
+import { FNV_JS } from "../shared/news";
+import { readSent } from "../shared/library";
+import { PageMemory } from "./memory";
+import { Watcher } from "./watcher";
+import { NotesStore } from "./notes";
+import type { LaterPreset } from "../shared/later";
+import { fieldRestore, fieldState, findText, jsonViewer, LINK_HINTS, newsBlocks, newsShow, PAGE_META, scrollTo, VIDEO_TIME, videoSeek, watchPick, WORLD } from "./page-scripts";
+import { wordCount } from "../shared/drafts";
+import { pathToFileURL } from "node:url";
 import { mayOpenExternally, popupTitle } from "../shared/safety";
 import { devPorts } from "./ports";
 import { icloudAvailable, syncPaths } from "./sync";
@@ -177,6 +189,35 @@ export class Cairn {
   private readonly stopWatching: () => void;
   private readonly archiveTimer: NodeJS.Timeout;
   private readonly scheduleTimer: NodeJS.Timeout;
+  /** Reminders and snoozed tabs: checked every few seconds. */
+  private readonly laterTimer: NodeJS.Timeout;
+  /** The space you were in at the last check, for "remind me next time I'm in this space". */
+  private laterSpace = "";
+  /** Typed text, reading positions and what kept pages said last time. */
+  private readonly memory: PageMemory;
+  private readonly watcher: Watcher;
+  private readonly notesStore: NotesStore;
+  /** The notebook over the page: its own small view, made the first time it opens. */
+  private notesView: WebContentsView | null = null;
+  private notesOpen = false;
+  /** A notebook you chose to keep showing (null: whichever belongs to the page you're on). */
+  private notesPinned: string | null = null;
+  /** Blank notebooks for pages that have none yet, so one keeps its id while you start typing. */
+  private readonly notesBlank = new Map<string, Notebook>();
+  private notesRev = 0;
+  private notesVideo = false;
+  /** The next capture goes into the notebook too. */
+  private captureToNotes = false;
+  /** When each tab's current page began loading: drafts from before then are from an earlier visit. */
+  private readonly loadedAt = new Map<number, number>();
+  /** Drafts already offered back this session, so a page doesn't ask twice. */
+  private readonly offeredDrafts = new Set<string>();
+  /** Kept tabs that loaded in the background: compare what's new when you first look at them. */
+  private readonly newsPending = new Set<string>();
+  /** What's new on a tab, waiting for "Show me". */
+  private readonly newsFresh = new Map<string, string[]>();
+  private resumeY = new Map<string, number>();
+  private noteHits: NoteHit[] = [];
   /** The timetable slot that was on at the last check, so a space comes forward once per slot. */
   private lastSlot: string | null = null;
   private focusTimer: NodeJS.Timeout | null = null;
@@ -204,8 +245,24 @@ export class Cairn {
       ...(prefs?.extensions === true ? { extensions: true } : {}),
       ...(Array.isArray(prefs?.unpackedExtensions) ? { unpackedExtensions: prefs.unpackedExtensions.filter((x): x is string => typeof x === "string").slice(0, 50) } : {}),
       ...(prefs?.screenshots && typeof prefs.screenshots === "object" ? { screenshots: { copy: prefs.screenshots.copy !== false } } : {}),
+      ...(prefs?.notes && typeof prefs.notes === "object" && prefs.notes.frame && typeof prefs.notes.frame.width === "number"
+        ? { notes: { frame: { x: Number(prefs.notes.frame.x) || 0, y: Number(prefs.notes.frame.y) || 0, width: Number(prefs.notes.frame.width) || 360, height: Number(prefs.notes.frame.height) || 520 }, opacity: Math.min(1, Math.max(0.35, Number(prefs.notes.opacity) || 0.92)) } }
+        : {}),
     };
     if (this.prefs.screenshots) void this.startShots();
+    this.memory = new PageMemory(dataDir);
+    this.notesStore = new NotesStore(dataDir);
+    this.watcher = new Watcher(dataDir, {
+      partitionOf: (account) => this.library.accounts.find((x) => x.id === account)?.partition ?? null,
+      prepare: (partition) => void this.sessionFor(partition),
+      changed: (w) =>
+        this.notify(this.t("watch.notifyTitle", { label: w.label }), w.change, () => {
+          this.watcher.markSeen(w.id);
+          this.openUrl(w.url, "new");
+        }),
+      emit: () => this.emit(),
+    });
+    this.watcher.start();
     const rawSetup = readJson(paths.setup);
     const read = readSetup(rawSetup ?? PRESETS.classic);
     this.setup = read.setup;
@@ -256,6 +313,42 @@ export class Cairn {
       if (wc === this.activeContents()) void this.slideAway(wc, dir === -1 ? 1 : -1, navigate, wc);
       else navigate();
     });
+    // What a page's memory preload reports: typed text, sent forms, how far you've read.
+    ipcMain.on("cairn:draft", (e, raw: unknown) => {
+      if (e.senderFrame !== e.sender.mainFrame || !raw || typeof raw !== "object") return;
+      const { field, label, text } = raw as Record<string, unknown>;
+      if (typeof field !== "string" || typeof text !== "string" || field.length > 400) return;
+      const id = this.tabOf(e.sender);
+      const key = pageKey(e.sender.getURL());
+      if (!id || !key || locate(this.library, id)?.space?.private) return;
+      if (this.memory.keepDraft(key, e.sender.getURL(), field, typeof label === "string" ? label : "", text)) this.emit();
+    });
+    ipcMain.on("cairn:draft-sent", (e, raw: unknown) => {
+      if (e.senderFrame !== e.sender.mainFrame || !Array.isArray(raw)) return;
+      const key = pageKey(e.sender.getURL());
+      if (!key || !this.tabOf(e.sender)) return;
+      if (this.memory.sent(key, raw.filter((f): f is string => typeof f === "string").slice(0, 200))) this.emit();
+    });
+    ipcMain.on("cairn:scroll", (e, raw: unknown) => {
+      if (e.senderFrame !== e.sender.mainFrame || !raw || typeof raw !== "object") return;
+      const { y, max, view } = raw as Record<string, unknown>;
+      if (typeof y !== "number" || typeof max !== "number" || typeof view !== "number") return;
+      const id = this.tabOf(e.sender);
+      const key = pageKey(e.sender.getURL());
+      if (!id || !key || !this.live[id]) return;
+      const isPrivate = locate(this.library, id)?.space?.private;
+      const ratio = isPrivate ? (max >= view * 2 ? Math.min(1, y / max) : null) : this.memory.keepPosition(key, y, max, view);
+      const before = this.live[id].progress;
+      if (ratio === null) {
+        if (before !== undefined) {
+          delete this.live[id].progress;
+          this.emit();
+        }
+      } else if (before === undefined || Math.abs(before - ratio) >= 0.02) {
+        this.live[id].progress = ratio;
+        this.emit();
+      }
+    });
     this.checkIcons();
     if (this.prefs.extensions) void this.startExtensions();
     this.loadSurface(this.win.webContents, "chrome");
@@ -283,6 +376,9 @@ export class Cairn {
     this.archiveTidy();
     this.archiveTimer = setInterval(() => this.archiveTidy(), 10 * 60_000);
     this.scheduleTimer = setInterval(() => this.checkSchedule(), 30_000);
+    this.laterSpace = this.library.activeSpaceId;
+    this.laterTimer = setInterval(() => this.checkLater(), 15_000);
+    setTimeout(() => this.checkLater(), 3000);
     this.armFocus();
     if (this.prefs.sync) this.startSync(false);
     if (this.prefs.drive && !this.readDriveToken()) {
@@ -688,7 +784,7 @@ export class Cairn {
 
   /* ---------- Surfaces ---------- */
 
-  private loadSurface(wc: WebContents, surface: "chrome" | "overlay"): void {
+  private loadSurface(wc: WebContents, surface: "chrome" | "overlay" | "notes"): void {
     const dev = process.env.ELECTRON_RENDERER_URL;
     if (dev) void wc.loadURL(`${dev}?surface=${surface}`);
     else void wc.loadURL(`cairn://app/index.html?surface=${surface}`);
@@ -707,7 +803,7 @@ export class Cairn {
   }
 
   isUi(event: IpcMainInvokeEvent): boolean {
-    return event.sender.id === this.win.webContents.id || event.sender.id === this.overlay.webContents.id;
+    return event.sender.id === this.win.webContents.id || event.sender.id === this.overlay.webContents.id || (this.notesView !== null && event.sender.id === this.notesView.webContents.id);
   }
 
   t(key: MessageKey, vars?: Record<string, string | number>): string {
@@ -747,6 +843,11 @@ export class Cairn {
       suggestions: this.suggestions,
       history: this.historyHits.map(({ url, title, lastVisit }) => ({ url, title, lastVisit })),
       downloads: this.downloads.map(({ id, name, received, total, state, at, image, missing }) => ({ id, name, received, total, state, at, image, ...(missing ? { missing } : {}) })),
+      watches: this.watcher.info(),
+      drafts: this.memory.draftInfo(),
+      noteHits: this.noteHits,
+      notes: this.notesState(),
+      sent: readSent(this.library.sent),
       captures: [...this.captures, ...this.shots.map(({ id, name, at }) => ({ id, name, at, system: true }))].sort((a, b) => b.at - a.at).slice(0, 300),
       screenshots: this.prefs.screenshots && this.shotsDir ? { dir: this.shotsDir, denied: this.shotsDenied, copy: this.prefs.screenshots.copy } : null,
       version: app.getVersion(),
@@ -820,7 +921,7 @@ export class Cairn {
     setImmediate(() => {
       this.emitQueued = false;
       const state = this.state();
-      for (const wc of [this.win.webContents, this.overlay.webContents]) if (!wc.isDestroyed()) wc.send("cairn:state", state);
+      for (const wc of [this.win.webContents, this.overlay.webContents, this.notesView?.webContents]) if (wc && !wc.isDestroyed()) wc.send("cairn:state", state);
     });
   }
 
@@ -946,6 +1047,7 @@ export class Cairn {
         this.reader.view.setBorderRadius(0);
       } else if (attached) this.win.contentView.removeChildView(this.reader.view);
     }
+    this.layoutNotes();
     if (this.overlayShown) {
       const { width, height } = this.win.getContentBounds();
       if (this.overlayState?.kind === "find") {
@@ -958,7 +1060,7 @@ export class Cairn {
         this.overlay.setBounds({ x: b.x + Math.round(b.width / 2) - 260, y: b.y + b.height - 96, width: 520, height: 84 });
       } else if (this.overlayState?.kind === "notice") {
         const b = this.contentBounds();
-        this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: 128 });
+        this.overlay.setBounds({ x: b.x + b.width - 380, y: b.y + 8, width: 372, height: this.overlayState.notice === "passkey" ? 128 : 150 });
       } else {
         this.overlay.setBounds({ x: 0, y: 0, width, height });
       }
@@ -1108,6 +1210,8 @@ export class Cairn {
 
   hideOverlay(): void {
     if (this.overlayState?.kind === "find") this.activeContents()?.stopFindInPage("clearSelection");
+    if (this.overlayState?.kind === "capture") this.captureToNotes = false;
+    this.noteHits = [];
     if (this.overlayState?.kind === "peek") this.closePeek();
     if (this.overlayState?.kind === "permission") {
       const pending = this.pendingPermissions.get(this.overlayState.id);
@@ -1258,6 +1362,11 @@ export class Cairn {
       if (input.type === "mouseDown") claim();
     });
     wc.on("did-stop-loading", () => update({ loading: false }));
+    wc.on("did-navigate", () => {
+      this.loadedAt.set(wc.id, Date.now());
+      if (this.live[id]) delete this.live[id].progress;
+    });
+    wc.on("did-finish-load", () => setTimeout(() => void this.afterLoad(id, wc), 1200));
     wc.on("did-navigate", navState);
     wc.on("did-navigate-in-page", navState);
     wc.on("dom-ready", () => {
@@ -1443,7 +1552,16 @@ export class Cairn {
     } else if (p.selectionText.trim()) {
       const text = p.selectionText.trim();
       items.push({ label: this.t("ctx.copy"), role: "copy" });
+      const link = textFragmentUrl(wc.getURL(), text);
+      if (link) {
+        items.push({ label: this.t("ctx.copyHighlight"), click: () => { clipboard.writeText(link); this.toast(this.t("toast.highlightCopied")); } });
+        if (!this.privateContents(wc)) items.push({ label: this.t("ctx.addToNotes"), click: () => this.addToNotes({ id: newNoteId(), type: "quote", text: text.slice(0, 4000), url: link }, wc) });
+      }
       items.push({ label: this.t("ctx.searchFor", { text: text.length > 28 ? `${text.slice(0, 28)}…` : text }), click: () => this.openUrl(text, "new", true) });
+      items.push({ type: "separator" });
+    }
+    if (p.mediaType === "video" && /^https?:/.test(wc.getURL()) && !this.privateContents(wc)) {
+      items.push({ label: this.t("ctx.videoMoment"), click: () => void this.addVideoMoment(wc) });
       items.push({ type: "separator" });
     }
     if (!p.linkURL && !p.isEditable && !p.selectionText) {
@@ -1451,6 +1569,11 @@ export class Cairn {
       items.push({ label: this.t("nav.forward"), enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() });
       items.push({ label: this.t("nav.reload"), click: () => wc.reload() });
       items.push({ type: "separator" });
+      const tabId = this.tabOf(wc);
+      if (tabId && /^https?:/.test(wc.getURL()) && !this.privateContents(wc)) {
+        items.push({ label: this.t("ctx.watchPart"), click: () => void this.watchPart(tabId, wc, p.x, p.y) });
+        items.push({ type: "separator" });
+      }
     }
     const fromExtensions = this.extensions?.menuItems(wc, p) ?? [];
     if (fromExtensions.length) items.push(...(fromExtensions as unknown as MenuItemConstructorOptions[]), { type: "separator" });
@@ -1476,6 +1599,8 @@ export class Cairn {
       this.library.activeSpaceId = where.space.id;
       if (accountOf(this.library, where.space).id !== before) this.reloadMismatched();
     }
+    // Opened on purpose (from the command bar, a notification): it's back from its snooze.
+    if (item.snoozeUntil) delete item.snoozeUntil;
     this.activeTabId = id;
     this.lastTabInSpace.set(this.library.activeSpaceId, id);
     item.lastActive = new Date().toISOString();
@@ -1494,6 +1619,14 @@ export class Cairn {
     this.layout();
     this.activeContents()?.focus();
     this.saveLibrary();
+    if (this.laterSpace !== this.library.activeSpaceId) this.checkLater();
+    if (this.newsPending.has(id) && selected) {
+      this.newsPending.delete(id);
+      const wc = selected.webContents;
+      const key = pageKey(wc.getURL());
+      if (key && !wc.isLoading()) void this.checkNews(id, wc, key);
+    }
+    if (this.notesOpen) this.notesFollow();
   }
 
   /** parent: the tab a link came from; the new tab sits under it when both are in one space. */
@@ -1580,8 +1713,8 @@ export class Cairn {
 
   private mostRecentTab(space: Space): string | null {
     const remembered = this.lastTabInSpace.get(space.id);
-    if (remembered && this.tab(remembered)) return remembered;
-    const all = [...space.today, ...tabsIn(this.library, space.pinned)].map((id) => this.tab(id)).filter((t): t is TabItem => t !== null);
+    if (remembered && this.tab(remembered) && !this.tab(remembered)?.snoozeUntil) return remembered;
+    const all = [...space.today, ...tabsIn(this.library, space.pinned)].map((id) => this.tab(id)).filter((t): t is TabItem => t !== null && !t.snoozeUntil);
     all.sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive));
     return all[0]?.id ?? null;
   }
@@ -1598,7 +1731,675 @@ export class Cairn {
       this.activeTabId = null;
       this.layout();
       this.saveLibrary();
+      this.checkLater();
     }
+  }
+
+  /* ---------- Page memory: typed text, reading position, what's new ---------- */
+
+  private tabOf(wc: WebContents): string | undefined {
+    for (const [id, v] of this.views) if (v.webContents === wc) return id;
+    return undefined;
+  }
+
+  private privateContents(wc: WebContents): boolean {
+    const id = this.tabOf(wc);
+    return id ? locate(this.library, id)?.space?.private === true : this.partitions.get(wc.id) === PRIVATE_PARTITION;
+  }
+
+  /**
+   * Whether a page's notifications are held back right now: another space has a focus session,
+   * or its space is quiet and another space's times are on.
+   */
+  private quiet(wc: WebContents | null): boolean {
+    if (!wc) return false;
+    const id = this.tabOf(wc);
+    const space = id ? locate(this.library, id)?.space : undefined;
+    if (!space) return false;
+    const now = new Date();
+    const focus = focusOn(this.library, now);
+    if (focus && focus.id !== space.id) return true;
+    if (!space.quiet) return false;
+    const on = scheduledSpace(this.library, now);
+    return on !== null && on.id !== space.id;
+  }
+
+  /** The overlay is free for a notice (nothing else showing but a toast). */
+  private noticeFree(id: string): boolean {
+    return this.activeTabId === id && (!this.overlayState || this.overlayState.kind === "toast");
+  }
+
+  /** A notice that goes away on its own if you don't use it. */
+  private noticeTimeout(id: string, ms: number): void {
+    setTimeout(() => {
+      const o = this.overlayState;
+      if (o?.kind === "notice" && o.tabId === id && (o.notice === "resume" || o.notice === "news")) this.hideOverlay();
+    }, ms);
+  }
+
+  /**
+   * After a page loads: offer back text you typed there that's gone from its field, say what's
+   * new on a page you keep, or offer to go back to where you were reading. One at a time.
+   */
+  private async afterLoad(id: string, wc: WebContents): Promise<void> {
+    if (wc.isDestroyed() || wc.isLoading()) return;
+    const where = locate(this.library, id);
+    if (!where || where.space?.private) return;
+    const url = wc.getURL();
+    const key = pageKey(url);
+    if (!key) return;
+    const kept = where.zone !== "today" || this.watcher.isWatched(url);
+    if (this.activeTabId !== id) {
+      if (kept) this.newsPending.add(id);
+      return;
+    }
+    if (this.notesOpen) this.notesFollow();
+    const since = this.loadedAt.get(wc.id) ?? Date.now();
+    for (const d of this.memory.draftsFor(key, since)) {
+      if (this.offeredDrafts.has(d.id)) continue;
+      const state = (await wc.executeJavaScriptInIsolatedWorld(WORLD.memory, [{ code: fieldState(d.field) }]).catch(() => null)) as { found: boolean; empty: boolean } | null;
+      if (!state?.found || !state.empty) continue;
+      this.offeredDrafts.add(d.id);
+      if (!this.noticeFree(id)) return;
+      this.showOverlay({ kind: "notice", notice: "draft", tabId: id, draftId: d.id, words: wordCount(d.text), label: d.label });
+      return;
+    }
+    if (kept && (await this.checkNews(id, wc, key))) return;
+    // Where you'd got to on a long read, unless the address points somewhere in the page.
+    const pos = this.memory.position(key);
+    if (!pos || url.includes("#") || !this.noticeFree(id)) return;
+    const y = (await wc.executeJavaScriptInIsolatedWorld(WORLD.memory, [{ code: "window.scrollY" }]).catch(() => 0)) as number;
+    if (typeof y !== "number" || y > 200 || !this.noticeFree(id)) return;
+    this.resumeY.set(id, pos.y);
+    this.showOverlay({ kind: "notice", notice: "resume", tabId: id, percent: Math.round(pos.ratio * 100) });
+    this.noticeTimeout(id, 12_000);
+  }
+
+  /** Compares a kept page with last time; true when it told you about something new. */
+  private async checkNews(id: string, wc: WebContents, key: string): Promise<boolean> {
+    const hashes = (await wc.executeJavaScriptInIsolatedWorld(WORLD.news, [{ code: newsBlocks(FNV_JS) }]).catch(() => null)) as unknown;
+    if (!Array.isArray(hashes)) return false;
+    const result = this.memory.compare(key, hashes.filter((h): h is string => typeof h === "string" && h.length < 12));
+    if (!result || !this.noticeFree(id)) return false;
+    this.newsFresh.set(id, result.fresh);
+    this.showOverlay({ kind: "notice", notice: "news", tabId: id, count: result.fresh.length, since: result.since });
+    this.noticeTimeout(id, 15_000);
+    return true;
+  }
+
+  /** A notice's button. */
+  private async noticeAction(op: "draft" | "draftCopy" | "resume" | "news"): Promise<ActionResult> {
+    const o = this.overlayState;
+    if (o?.kind !== "notice") return { ok: false };
+    const wc = this.views.get(o.tabId)?.webContents;
+    this.hideOverlay();
+    if (!wc || wc.isDestroyed()) return { ok: false };
+    if (o.notice === "draft") {
+      const d = this.memory.draft(o.draftId);
+      if (!d) return { ok: false };
+      if (op === "draftCopy") {
+        clipboard.writeText(d.text);
+        this.toast(this.t("drafts.copied"));
+        return { ok: true };
+      }
+      const ok = await wc.executeJavaScriptInIsolatedWorld(WORLD.memory, [{ code: fieldRestore(d.field, d.text) }]).catch(() => false);
+      if (ok !== true) {
+        clipboard.writeText(d.text);
+        this.toast(this.t("drafts.notFound"));
+      }
+    } else if (o.notice === "resume") {
+      const y = this.resumeY.get(o.tabId);
+      if (y !== undefined) await wc.executeJavaScriptInIsolatedWorld(WORLD.memory, [{ code: scrollTo(y) }]).catch(() => undefined);
+    } else if (o.notice === "news") {
+      await wc.insertCSS("::highlight(cairn-new) { background-color: rgba(250, 190, 40, 0.38); }").catch(() => undefined);
+      await wc.executeJavaScriptInIsolatedWorld(WORLD.news, [{ code: newsShow(FNV_JS, this.newsFresh.get(o.tabId) ?? []) }]).catch(() => undefined);
+    }
+    wc.focus();
+    return { ok: true };
+  }
+
+  private async draftAction(op: "open" | "copy" | "restore" | "delete", id: string): Promise<ActionResult> {
+    const d = this.memory.draft(id);
+    if (!d) return { ok: false };
+    if (op === "delete") this.memory.forgetDraft(id);
+    else if (op === "copy") {
+      clipboard.writeText(d.text);
+      this.toast(this.t("drafts.copied"));
+    } else if (op === "open") {
+      // Opening the page offers the text back once it's loaded (if its box is empty).
+      this.offeredDrafts.delete(id);
+      this.openUrl(d.url, "new");
+    } else {
+      const wc = this.activeContents();
+      const ok = wc && pageKey(wc.getURL()) === d.key ? await wc.executeJavaScriptInIsolatedWorld(WORLD.memory, [{ code: fieldRestore(d.field, d.text) }]).catch(() => false) : false;
+      if (ok !== true) {
+        clipboard.writeText(d.text);
+        this.toast(this.t("drafts.notFound"));
+      }
+    }
+    this.emit();
+    return { ok: true };
+  }
+
+  /* ---------- Watching pages ---------- */
+
+  /** "Watch this part for changes": the block of the page under the pointer. */
+  private async watchPart(tabId: string, wc: WebContents, x: number, y: number): Promise<void> {
+    const zoom = wc.getZoomFactor() || 1;
+    const pick = (await wc.executeJavaScriptInIsolatedWorld(WORLD.watch, [{ code: watchPick(x / zoom, y / zoom) }]).catch(() => null)) as { selector: string | null; text: string } | null;
+    if (!pick || typeof pick.text !== "string") return;
+    this.startWatch(tabId, wc.getURL(), typeof pick.selector === "string" ? pick.selector : null, wc.getTitle(), pick.text);
+  }
+
+  private startWatch(tabId: string, url: string, selector: string | null, title: string, text: string): ActionResult {
+    const space = locate(this.library, tabId)?.space ?? activeSpace(this.library);
+    if (space.private) {
+      this.toast(this.t("watch.private"));
+      return { ok: false };
+    }
+    if (!/^https?:/.test(url)) return { ok: false };
+    const first = text.replace(/\s+/g, " ").trim().slice(0, 60);
+    const page = title.trim() || new URL(url).hostname.replace(/^www\./, "");
+    const label = selector && first ? `${page.slice(0, 60)}: ${first}` : page;
+    const watch = this.watcher.add(url, accountOf(this.library, space).id, selector, label);
+    this.toast(watch ? this.t("watch.started") : this.t("watch.full"));
+    return { ok: watch !== null };
+  }
+
+  private async watchAction(a: Extract<Action, { type: "watch" }>): Promise<ActionResult> {
+    const w = this.watcher.get(a.id);
+    if (!w) return { ok: false };
+    if (a.op === "open") {
+      this.watcher.markSeen(w.id);
+      this.openUrl(w.url, "new");
+    } else if (a.op === "check") await this.watcher.checkNow(w.id);
+    else if (a.op === "stop") this.watcher.remove(w.id);
+    else if (a.op === "every") this.watcher.setEvery(w.id, a.every);
+    this.emit();
+    return { ok: true };
+  }
+
+  /* ---------- Find in every tab ---------- */
+
+  private findAllToken = 0;
+
+  private async findAll(query: string): Promise<void> {
+    if (this.overlayState?.kind !== "findAll") return;
+    const q = query.trim();
+    const token = ++this.findAllToken;
+    this.overlayState = { ...this.overlayState, query, busy: q.length >= 2, results: q.length >= 2 ? this.overlayState.results : [] };
+    this.emit();
+    if (q.length < 2) return;
+    const results: FindAllHit[] = [];
+    const lower = q.toLowerCase();
+    const within = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+    await Promise.all(
+      [...this.views].map(async ([id, view]) => {
+        const wc = view.webContents;
+        if (wc.isDestroyed() || !this.tab(id)) return;
+        const r = (await within(wc.executeJavaScriptInIsolatedWorld(WORLD.find, [{ code: findText(q) }]).catch(() => null), 1500)) as { count: number; snippets: string[] } | null;
+        if (r && r.count > 0) results.push({ tabId: id, title: wc.getTitle() || this.tab(id)?.title || "", url: wc.getURL(), count: r.count, snippets: (r.snippets ?? []).slice(0, 2).map((x) => String(x).slice(0, 200)), asleep: false });
+      }),
+    );
+    // Tabs that aren't loaded: only what Cairn knows of them.
+    for (const item of Object.values(this.library.items)) {
+      if (item.kind !== "tab" || this.views.has(item.id) || !locate(this.library, item.id)) continue;
+      if (`${item.rename ?? ""} ${item.title} ${item.url}`.toLowerCase().includes(lower)) results.push({ tabId: item.id, title: item.rename || item.title, url: item.url, count: 0, snippets: [], asleep: true });
+    }
+    if (token !== this.findAllToken || this.overlayState?.kind !== "findAll") return;
+    results.sort((a, b) => b.count - a.count);
+    this.overlayState = { ...this.overlayState, results: results.slice(0, 40), busy: false };
+    this.emit();
+  }
+
+  /** A result: that tab, with the find bar already looking for the words. */
+  private findAllOpen(tabId: string, query: string): void {
+    this.hideOverlay();
+    if (!this.tab(tabId)) return;
+    this.activate(tabId);
+    const wc = this.views.get(tabId)?.webContents;
+    if (!wc) return;
+    const go = () => {
+      if (this.activeTabId !== tabId) return;
+      this.openFind();
+      void this.act({ type: "find", query });
+    };
+    if (wc.isLoading()) wc.once("did-stop-loading", () => setTimeout(go, 200));
+    else go();
+  }
+
+  /* ---------- Send to phone ---------- */
+
+  private sendToPhone(id: string): ActionResult {
+    const item = this.tab(id);
+    const where = locate(this.library, id);
+    if (!item || !where || where.space?.private) return { ok: false };
+    if (!this.prefs.sync && !this.prefs.drive) {
+      this.toast(this.t("phone.needsSync"));
+      return { ok: false };
+    }
+    const url = this.live[id]?.url || item.url;
+    if (!/^https?:/.test(url)) return { ok: false };
+    this.library.sent = readSent([{ url, title: this.live[id]?.title || item.title, at: Date.now() }, ...(this.library.sent ?? [])]);
+    this.saveLibrary();
+    this.toast(this.t("phone.sent"));
+    return { ok: true };
+  }
+
+  /* ---------- Notes ---------- */
+
+  private pageScope(url: string): NoteScope | null {
+    const key = pageKey(url);
+    return key ? { kind: "page", key, url } : null;
+  }
+
+  /** What a notebook here would be for: the page you're on, or (on the start page) the space. */
+  private currentScope(): { scope: NoteScope; title: string } {
+    const wc = this.activeContents();
+    if (wc && !this.privateContents(wc)) {
+      const scope = this.pageScope(wc.getURL());
+      if (scope) return { scope, title: wc.getTitle() };
+    }
+    const space = activeSpace(this.library);
+    return { scope: { kind: "space", spaceId: space.id }, title: space.name };
+  }
+
+  private scopeKey(s: NoteScope): string {
+    return s.kind === "page" ? `p ${s.key}` : s.kind === "space" ? `s ${s.spaceId}` : "free";
+  }
+
+  private notesCurrent(): Notebook {
+    if (this.notesPinned) {
+      const pinned = this.notesStore.get(this.notesPinned);
+      if (pinned) return pinned;
+      this.notesPinned = null;
+    }
+    const { scope, title } = this.currentScope();
+    const found = this.notesStore.find(scope);
+    if (found) return found;
+    const k = this.scopeKey(scope);
+    let blank = this.notesBlank.get(k);
+    if (!blank) {
+      blank = blankNotebook(scope, title);
+      this.notesBlank.set(k, blank);
+      if (this.notesBlank.size > 60) this.notesBlank.delete(this.notesBlank.keys().next().value as string);
+    }
+    return blank;
+  }
+
+  private bookById(id: string): Notebook | undefined {
+    return this.notesStore.get(id) ?? [...this.notesBlank.values()].find((b) => b.id === id);
+  }
+
+  private notesState(): NotesState {
+    const open = this.notesOpen;
+    const here = open ? this.currentScope() : null;
+    return {
+      open,
+      book: open ? this.notesCurrent() : null,
+      rev: this.notesRev,
+      pinned: this.notesPinned !== null,
+      scope: here?.scope ?? null,
+      pageTitle: here?.title ?? "",
+      spaceName: activeSpace(this.library).name,
+      list: open ? this.notesStore.list() : [],
+      opacity: this.prefs.notes?.opacity ?? 0.92,
+      video: this.notesVideo,
+    };
+  }
+
+  /** Where the panel sits: as you left it, kept inside the page area. */
+  private notesFrame(): Rectangle {
+    const b = this.contentBounds();
+    const f = this.prefs.notes?.frame ?? { x: b.width - 376, y: 16, width: 360, height: Math.min(580, b.height - 32) };
+    const width = Math.round(Math.max(280, Math.min(f.width, b.width - 16)));
+    const height = Math.round(Math.max(220, Math.min(f.height, b.height - 16)));
+    const x = Math.round(Math.max(8, Math.min(f.x, b.width - width - 8)));
+    const y = Math.round(Math.max(8, Math.min(f.y, b.height - height - 8)));
+    return { x: b.x + x, y: b.y + y, width, height };
+  }
+
+  private layoutNotes(): void {
+    const view = this.notesView;
+    if (!view) return;
+    const show = this.notesOpen && this.view === "browser" && !this.fullscreen;
+    const children = this.win.contentView.children;
+    const attached = children.includes(view);
+    if (show) {
+      // Over the page, under the command bar and other overlays.
+      if (!attached) {
+        const i = this.overlayShown ? children.indexOf(this.overlay) : -1;
+        if (i >= 0) this.win.contentView.addChildView(view, i);
+        else this.win.contentView.addChildView(view);
+      }
+      view.setBounds(this.notesFrame());
+    } else if (attached) this.win.contentView.removeChildView(view);
+  }
+
+  private openNotes(): void {
+    if (activeSpace(this.library).private) {
+      this.toast(this.t("notes.private"));
+      return;
+    }
+    if (!this.notesView) {
+      const view = new WebContentsView({ webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: true, transparent: true } });
+      view.setBackgroundColor("#00000000");
+      view.setBorderRadius(14);
+      this.lockDownUi(view.webContents);
+      this.loadSurface(view.webContents, "notes");
+      this.notesView = view;
+    }
+    this.notesOpen = true;
+    this.layout();
+    this.emit();
+    void this.checkVideo();
+    this.notesView.webContents.focus();
+  }
+
+  private closeNotes(): void {
+    this.notesOpen = false;
+    this.layout();
+    this.emit();
+    this.activeContents()?.focus();
+  }
+
+  /** The page changed under the notebook: it follows (unless kept on one), and checks for a video. */
+  private notesFollow(): void {
+    void this.checkVideo();
+    this.emit();
+  }
+
+  private async checkVideo(): Promise<void> {
+    const wc = this.activeContents();
+    const has = wc ? ((await wc.executeJavaScriptInIsolatedWorld(WORLD.video, [{ code: VIDEO_TIME }]).catch(() => null)) as unknown) !== null : false;
+    if (has !== this.notesVideo) {
+      this.notesVideo = has;
+      this.emit();
+    }
+  }
+
+  /** Puts a quote, a capture or a point in a video into the notebook for that page (or the one you kept open). */
+  private addToNotes(block: Block, wc: WebContents): void {
+    if (this.privateContents(wc)) return;
+    let book = this.notesOpen && this.notesPinned ? this.notesStore.get(this.notesPinned) : undefined;
+    if (!book) {
+      const scope = this.pageScope(wc.getURL());
+      if (!scope) return;
+      const k = this.scopeKey(scope);
+      book = this.notesStore.find(scope) ?? this.notesBlank.get(k) ?? blankNotebook(scope, wc.getTitle());
+      this.notesBlank.delete(k);
+    }
+    const page = book.pages[book.pages.length - 1];
+    const only = page.blocks.length === 1 && page.blocks[0].type === "text" && !page.blocks[0].text.trim();
+    if (only) page.blocks = [];
+    page.blocks.push(block, { id: newNoteId(), type: "text", text: "" });
+    this.notesStore.add(book);
+    this.notesRev++;
+    if (!this.notesOpen) this.openNotes();
+    else this.emit();
+    this.toast(this.t("notes.added"));
+  }
+
+  private async addVideoMoment(wc: WebContents): Promise<void> {
+    const r = (await wc.executeJavaScriptInIsolatedWorld(WORLD.video, [{ code: VIDEO_TIME }]).catch(() => null)) as { t: number } | null;
+    if (!r || typeof r.t !== "number") return this.toast(this.t("notes.noVideo"));
+    this.addToNotes({ id: newNoteId(), type: "time", t: Math.floor(r.t), url: videoAt(wc.getURL(), r.t), text: "" }, wc);
+  }
+
+  /** A quote's link or a point in a video: in this tab when it's the same page, else a new one. */
+  private notesJump(url: string, t?: number): void {
+    if (!/^https?:\/\//i.test(url)) return;
+    const wc = this.activeContents();
+    const same = wc && pageKey(wc.getURL()) === pageKey(url);
+    if (same && wc && t !== undefined) {
+      void wc.executeJavaScriptInIsolatedWorld(WORLD.video, [{ code: videoSeek(t) }]).catch(() => undefined);
+      return;
+    }
+    if (same && wc) void wc.loadURL(url).catch(() => undefined);
+    else this.openUrl(url, "new");
+  }
+
+  private async exportNotes(id: string, format: "md" | "pdf"): Promise<void> {
+    const book = this.bookById(id);
+    if (!book) return;
+    const base = (book.title || this.t("notes.title")).replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "Notes";
+    const res = await dialog.showSaveDialog(this.win, { defaultPath: join(app.getPath("documents"), `${base}.${format}`), filters: [format === "md" ? { name: "Markdown", extensions: ["md"] } : { name: "PDF", extensions: ["pdf"] }] });
+    if (res.canceled || !res.filePath) return;
+    if (format === "md") {
+      writeFileSync(res.filePath, toMarkdown(book, (n) => {
+        const path = this.capturePath(n);
+        return path ? pathToFileURL(path).href : n;
+      }));
+    } else {
+      const html = notesHtml(book, (n) => {
+        const path = this.capturePath(n);
+        try {
+          return path ? `data:image/png;base64,${readFileSync(path).toString("base64")}` : "";
+        } catch {
+          return "";
+        }
+      });
+      const view = new WebContentsView({ webPreferences: { javascript: false, sandbox: true, partition: "cairn-print", spellcheck: false } });
+      try {
+        await view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+        writeFileSync(res.filePath, await view.webContents.printToPDF({ printBackground: true }));
+      } finally {
+        view.webContents.close();
+      }
+    }
+    this.toast(this.t("notes.saved", { name: basename(res.filePath) }));
+  }
+
+  private async notesAct(a: Extract<Action, { type: "notes" }>): Promise<ActionResult> {
+    switch (a.op) {
+      case "toggle":
+        if (this.notesOpen) this.closeNotes();
+        else this.openNotes();
+        return { ok: true };
+      case "close":
+        this.closeNotes();
+        return { ok: true };
+      case "save": {
+        const book = this.notesStore.put(a.book);
+        if (book) for (const [k, b] of this.notesBlank) if (b.id === book.id) this.notesBlank.delete(k);
+        break;
+      }
+      case "show":
+        this.notesPinned = this.notesStore.get(a.id) ? a.id : null;
+        this.notesRev++;
+        break;
+      case "follow":
+        this.notesPinned = null;
+        this.notesRev++;
+        break;
+      case "space": {
+        const space = activeSpace(this.library);
+        if (space.private) break;
+        let book = this.notesStore.find({ kind: "space", spaceId: space.id });
+        if (!book) {
+          book = blankNotebook({ kind: "space", spaceId: space.id }, space.name);
+          this.notesStore.add(book);
+        }
+        this.notesPinned = book.id;
+        this.notesRev++;
+        break;
+      }
+      case "new": {
+        const book = blankNotebook({ kind: "free" }, this.t("notes.newFree"));
+        this.notesStore.add(book);
+        this.notesPinned = book.id;
+        this.notesRev++;
+        break;
+      }
+      case "delete":
+        this.notesStore.remove(a.id);
+        for (const [k, b] of this.notesBlank) if (b.id === a.id) this.notesBlank.delete(k);
+        if (this.notesPinned === a.id) this.notesPinned = null;
+        this.notesRev++;
+        break;
+      case "copy": {
+        const book = this.bookById(a.id);
+        if (book) {
+          clipboard.writeText(toMarkdown(book));
+          this.toast(this.t("notes.copied"));
+        }
+        break;
+      }
+      case "exportMd":
+      case "exportPdf":
+        await this.exportNotes(a.id, a.op === "exportMd" ? "md" : "pdf");
+        break;
+      case "opacity":
+        this.prefs.notes = { frame: this.notesRelFrame(), opacity: Math.min(1, Math.max(0.35, a.value)) };
+        this.savePrefs();
+        break;
+      case "move":
+      case "resize": {
+        const f = this.notesRelFrame();
+        if (a.op === "move") {
+          f.x += a.dx;
+          f.y += a.dy;
+        } else {
+          f.width += a.dx;
+          f.height += a.dy;
+        }
+        this.prefs.notes = { frame: f, opacity: this.prefs.notes?.opacity ?? 0.92 };
+        this.prefs.notes.frame = this.notesRelFrame();
+        this.savePrefs();
+        this.layoutNotes();
+        return { ok: true };
+      }
+      case "capture":
+        this.captureToNotes = true;
+        this.startCapture();
+        return { ok: true };
+      case "time": {
+        const wc = this.activeContents();
+        if (wc) await this.addVideoMoment(wc);
+        return { ok: true };
+      }
+      case "jump":
+        this.notesJump(a.url, a.t);
+        return { ok: true };
+    }
+    this.emit();
+    return { ok: true };
+  }
+
+  /** The panel's frame, from the page area's top left (as kept in prefs). */
+  private notesRelFrame(): Rectangle {
+    const b = this.contentBounds();
+    const f = this.notesFrame();
+    return { x: f.x - b.x, y: f.y - b.y, width: f.width, height: f.height };
+  }
+
+  /* ---------- Later: reminders and snoozed tabs ---------- */
+
+  /** Sets (or with at null, clears) a reminder or a snooze. at: a time, a preset, or "space" (next time you're in its space). */
+  private later(id: string, op: "remind" | "snooze", at: number | LaterPreset | "space" | null): ActionResult {
+    const item = this.tab(id);
+    const where = locate(this.library, id);
+    if (!item || !where) return { ok: false };
+    if (where.space?.private) return { ok: false, message: this.t("later.private") };
+    const now = Date.now();
+    const when = typeof at === "string" && at !== "space" ? presetTime(at, new Date(now)) : at;
+    if (op === "remind") {
+      delete item.remindAt;
+      delete item.remindSpace;
+      if (when === "space") item.remindSpace = true;
+      else if (when !== null) {
+        if (!validLater(when, now)) return { ok: false };
+        item.remindAt = when;
+      }
+      this.toast(when === null ? this.t("later.reminderOff") : when === "space" ? this.t("later.remindSpaceSet", { space: where.space?.name ?? "" }) : this.t("later.reminderSet", { when: this.when(when) }));
+    } else {
+      if (when === null) return this.wake(id, false);
+      if (when === "space" || !validLater(when, now)) return { ok: false };
+      item.snoozeUntil = when;
+      // Out of sight, and out of memory: its page closes until it's back.
+      if (this.activeTabId === id) {
+        this.activeTabId = null;
+        const space = activeSpace(this.library);
+        const next = space.today.find((t) => t !== id && !this.tab(t)?.snoozeUntil);
+        if (next) this.activate(next);
+        else this.layout();
+      }
+      this.unload(id);
+      this.toast(this.t("later.snoozed", { when: this.when(when) }));
+    }
+    this.saveLibrary();
+    return { ok: true };
+  }
+
+  /** "6:00 PM", "Tue 9:00 AM", or a date further out: how a later time reads. */
+  private when(ms: number): string {
+    const d = new Date(ms);
+    const now = new Date();
+    const lang = this.prefs.lang === "es" ? "es" : "en-US";
+    const time = d.toLocaleTimeString(lang, { hour: "numeric", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return time;
+    if (ms - now.getTime() < 6 * 86_400_000) return `${d.toLocaleDateString(lang, { weekday: "short" })} ${time}`;
+    return `${d.toLocaleDateString(lang, { month: "short", day: "numeric" })} ${time}`;
+  }
+
+  /** A snoozed tab comes back: at the top of Today (a pinned tab keeps its place). */
+  private wake(id: string, announce: boolean): ActionResult {
+    const item = this.tab(id);
+    if (!item?.snoozeUntil) return { ok: false };
+    delete item.snoozeUntil;
+    item.lastActive = new Date().toISOString();
+    const space = this.library.spaces.find((s) => s.today.includes(id));
+    if (space) {
+      space.today.splice(space.today.indexOf(id), 1);
+      space.today.unshift(id);
+    }
+    if (announce) this.notify(this.t("later.backTitle"), item.rename || item.title || item.url, id);
+    this.saveLibrary();
+    return { ok: true };
+  }
+
+  /** A system notification; clicking it opens the tab (or does `target`). Test runs record it instead. */
+  private notify(title: string, body: string, target: string | (() => void)): void {
+    const record = (globalThis as { __cairnNotified?: { title: string; body: string; tabId: string }[] }).__cairnNotified;
+    if (record) {
+      record.push({ title, body, tabId: typeof target === "string" ? target : "" });
+      return;
+    }
+    if (!Notification.isSupported()) return this.toast(`${title}: ${body}`);
+    const n = new Notification({ title, body: body.slice(0, 200), silent: false });
+    n.on("click", () => {
+      if (this.win.isDestroyed()) return;
+      if (this.win.isMinimized()) this.win.restore();
+      this.win.show();
+      this.win.focus();
+      if (typeof target === "function") target();
+      else if (this.tab(target)) this.activate(target);
+    });
+    n.show();
+  }
+
+  /** Fires reminders that are due, and brings back snoozed tabs whose time has come. */
+  private checkLater(): void {
+    const now = Date.now();
+    const entered = this.laterSpace !== this.library.activeSpaceId ? this.library.activeSpaceId : null;
+    this.laterSpace = this.library.activeSpaceId;
+    let changed = false;
+    for (const item of Object.values(this.library.items)) {
+      if (item.kind !== "tab") continue;
+      if (item.snoozeUntil && item.snoozeUntil <= now) {
+        this.wake(item.id, true);
+        changed = true;
+      }
+      const inEntered = entered && item.remindSpace && locate(this.library, item.id)?.space?.id === entered;
+      if ((item.remindAt && item.remindAt <= now) || inEntered) {
+        const missed = item.remindAt && now - item.remindAt > MISSED_AFTER;
+        delete item.remindAt;
+        if (inEntered) delete item.remindSpace;
+        this.notify(missed ? this.t("later.missedTitle") : this.t("later.remindTitle"), item.rename || item.title || item.url, item.id);
+        changed = true;
+      }
+    }
+    if (changed) this.saveLibrary();
   }
 
   /** From the keyboard (no cause) it switches at once; from a swipe it moves. */
@@ -1818,6 +2619,7 @@ export class Cairn {
   }
 
   private async captureArea(rect: { x: number; y: number; width: number; height: number } | null): Promise<ActionResult> {
+    const toNotes = this.captureToNotes;
     this.hideOverlay();
     const id = this.activeTabId;
     const wc = this.activeContents();
@@ -1836,7 +2638,9 @@ export class Cairn {
     writeFileSync(join(this.capturesDir, name), png);
     await this.copyPng(png);
     this.captures = [{ id: name, name, at: Date.now() }, ...this.captures].slice(0, 300);
-    this.toast(this.t("capture.done"));
+    if (toNotes) {
+      this.addToNotes({ id: newNoteId(), type: "image", capture: name }, wc);
+    } else this.toast(this.t("capture.done"));
     this.emit();
     return { ok: true, message: name };
   }
@@ -2158,6 +2962,8 @@ export class Cairn {
   private configureSession(s: Session): void {
     // Two-finger swipes on a page go back and forward (src/preload/gestures.ts).
     s.registerPreloadScript({ type: "frame", filePath: join(__dirname, "../preload/gestures.js") });
+    // Typed text and reading position (src/preload/memory.ts).
+    s.registerPreloadScript({ type: "frame", filePath: join(__dirname, "../preload/memory.js") });
     app.userAgentFallback = browserUserAgent(app.userAgentFallback);
     s.setUserAgent(app.userAgentFallback);
     // Linux would download spellcheck dictionaries from Google's CDN; macOS and Windows use the system's.
@@ -2166,6 +2972,7 @@ export class Cairn {
     // Without normalizing, a page you allowed still reads its permission as denied (Meet re-asks forever).
     s.setPermissionCheckHandler((wc, permission, origin) => {
       if (ALWAYS.has(permission)) return !this.justPipped(wc);
+      if (permission === "notifications" && this.quiet(wc)) return false;
       try {
         return this.prefs.permissions[`${new URL(origin).origin} ${permission}`] === true;
       } catch {
@@ -2300,6 +3107,36 @@ export class Cairn {
       case "close":
         this.closeTab(a.id);
         break;
+      case "later":
+        return this.later(a.id, a.op, a.at);
+      case "notes":
+        return this.notesAct(a);
+      case "openFindAll":
+        this.showOverlay({ kind: "findAll", query: "", results: [], busy: false });
+        break;
+      case "findAll":
+        void this.findAll(a.query);
+        break;
+      case "findAllOpen":
+        this.findAllOpen(a.tabId, a.query);
+        break;
+      case "notice":
+        return this.noticeAction(a.op);
+      case "watchPage": {
+        const item = this.tab(a.id);
+        if (!item) return { ok: false };
+        return this.startWatch(a.id, this.live[a.id]?.url || item.url, null, this.live[a.id]?.title || item.title, "");
+      }
+      case "watch":
+        return this.watchAction(a);
+      case "draft":
+        return this.draftAction(a.op, a.id);
+      case "sendToPhone":
+        return this.sendToPhone(a.id);
+      case "unsend":
+        this.library.sent = (this.library.sent ?? []).filter((x) => x.url !== a.url);
+        this.saveLibrary();
+        break;
       case "duplicate":
         if (this.overlayState?.kind === "command") this.hideOverlay();
         this.duplicateTab(a.id);
@@ -2367,6 +3204,10 @@ export class Cairn {
           if (slots.length) space.schedule = slots.map((x) => ({ days: [...new Set(x.days)].sort(), start: x.start, end: x.end }));
           else delete space.schedule;
           this.lastSlot = null;
+        }
+        if (a.quiet !== undefined) {
+          if (a.quiet) space.quiet = true;
+          else delete space.quiet;
         }
         if (a.textSize !== undefined && (TEXT_SIZES as readonly number[]).includes(a.textSize)) {
           if (a.textSize === 1) delete space.textSize;
@@ -2584,6 +3425,7 @@ export class Cairn {
           });
         }
         this.historyHits = this.setup.behavior.history ? this.history.search(a.query, 5) : [];
+        this.noteHits = a.query.trim().length >= 2 ? this.notesStore.search(a.query, 4) : [];
         void this.suggest(a.query);
         break;
       case "closeOverlay":
@@ -2962,7 +3804,7 @@ export class Cairn {
   }
 
   /** Copies the page as a reference (APA or MLA), from what the page says about itself. */
-  async cite(style: "apa" | "mla"): Promise<void> {
+  async cite(style: "apa" | "mla" | "chicago"): Promise<void> {
     const wc = this.activeContents();
     if (!wc || !/^https?:/.test(wc.getURL())) return this.toast(this.t("cite.none"));
     const meta = (await wc.executeJavaScriptInIsolatedWorld(WORLD.meta, [{ code: PAGE_META }]).catch(() => null)) as Partial<Record<"title" | "site" | "author" | "published", unknown>> | null;
@@ -2974,8 +3816,8 @@ export class Cairn {
       author: text(meta?.author, 300),
       published: text(meta?.published, 60),
     };
-    clipboard.writeText(style === "apa" ? citeApa(page) : citeMla(page, new Date()));
-    this.toast(this.t("cite.copied", { style: style.toUpperCase() }));
+    clipboard.writeText(style === "apa" ? citeApa(page) : style === "mla" ? citeMla(page, new Date()) : citeChicago(page, new Date()));
+    this.toast(this.t("cite.copied", { style: style === "chicago" ? "Chicago" : style.toUpperCase() }));
   }
 
   private beforeClose(): void {
@@ -2990,6 +3832,10 @@ export class Cairn {
     this.stopWatching();
     clearInterval(this.archiveTimer);
     clearInterval(this.scheduleTimer);
+    clearInterval(this.laterTimer);
+    this.memory.flush();
+    this.notesStore.flush();
+    this.watcher.stop();
     if (this.cloudTimer) clearTimeout(this.cloudTimer);
     this.pushCloud();
     for (const c of this.clouds) c.stop();

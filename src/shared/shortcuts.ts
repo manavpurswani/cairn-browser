@@ -19,6 +19,8 @@ export const SHORTCUTS = [
   { id: "find", key: "CmdOrCtrl+F" },
   { id: "copyUrl", key: "CmdOrCtrl+Shift+C" },
   { id: "copyCitation", key: "CmdOrCtrl+Shift+Alt+C" },
+  { id: "notes", key: "CmdOrCtrl+Shift+E" },
+  { id: "findAll", key: "CmdOrCtrl+Shift+F" },
   { id: "toggleSidebar", key: "CmdOrCtrl+S" },
   { id: "reader", key: "CmdOrCtrl+Alt+R" },
   { id: "reload", key: "CmdOrCtrl+R" },

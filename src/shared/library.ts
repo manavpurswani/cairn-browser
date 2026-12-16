@@ -18,6 +18,28 @@ export interface TabItem {
   lastActive: string;
   /** The tab this one was opened from: a today tab sits under it in the sidebar. */
   parent?: string;
+  /** A reminder: a notification at this time (ms since 1970). This computer only, never synced. */
+  remindAt?: number;
+  /** A reminder for the next time you open this tab's space. */
+  remindSpace?: boolean;
+  /** Snoozed: out of the sidebar until this time, then back at the top of Today. */
+  snoozeUntil?: number;
+}
+
+/** Fields that belong to this computer: synced copies leave them out, and keep the local ones. */
+const LOCAL_ONLY = ["remindAt", "remindSpace", "snoozeUntil"] as const;
+
+function withoutLocal(item: TabItem): TabItem {
+  const copy = { ...item };
+  for (const k of LOCAL_ONLY) delete copy[k];
+  return copy;
+}
+
+function localOf(item: TabItem | undefined): Partial<TabItem> {
+  const out: Partial<TabItem> = {};
+  if (!item) return out;
+  for (const k of LOCAL_ONLY) if (item[k] !== undefined) (out as Record<string, unknown>)[k] = item[k];
+  return out;
 }
 
 export interface FolderItem {
@@ -51,6 +73,8 @@ export interface Space {
   schedule?: ScheduleSlot[];
   /** Page zoom for every site in this space (1 = 100%). A site rule's zoom still wins. */
   textSize?: number;
+  /** Its sites can't show notifications while another space's times are on. */
+  quiet?: boolean;
 }
 
 /** A weekly time slot. days: 0 = Sunday … 6 = Saturday; times "HH:MM", 24-hour, local. */
@@ -101,6 +125,33 @@ export interface Library {
   accounts: Account[];
   /** A focus session: only this space until the time given (ISO 8601). */
   focus?: { spaceId: string; until: string };
+  /** Tabs sent to your phone ("Send to phone"): they sync with the rest, and the phone apps list them. */
+  sent?: SentTab[];
+}
+
+export interface SentTab {
+  url: string;
+  title: string;
+  /** ms since 1970. */
+  at: number;
+}
+
+/** Sent tabs are kept a week, twenty at most. */
+export const SENT_LIMITS = { count: 20, days: 7 } as const;
+
+export function readSent(raw: unknown, now = Date.now()): SentTab[] {
+  if (!Array.isArray(raw)) return [];
+  const cutoff = now - SENT_LIMITS.days * 86_400_000;
+  const seen = new Set<string>();
+  const out: SentTab[] = [];
+  for (const t of raw as Partial<SentTab>[]) {
+    if (!t || typeof t.url !== "string" || !/^https?:\/\//i.test(t.url) || typeof t.at !== "number" || t.at < cutoff) continue;
+    const k = `${t.url} ${t.at}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ url: t.url.slice(0, 4000), title: typeof t.title === "string" ? t.title.slice(0, 300) : "", at: t.at });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, SENT_LIMITS.count);
 }
 
 /* ---------- Routes, schedules, focus ---------- */
@@ -190,7 +241,7 @@ export function syncedView(lib: Library): Library {
     for (const id of ids) {
       const item = lib.items[id];
       if (!item || id in items) continue;
-      items[id] = item.kind === "tab" ? { ...item, lastActive: "" } : item;
+      items[id] = item.kind === "tab" ? { ...withoutLocal(item), lastActive: "" } : item;
       if (item.kind === "folder") keep(item.children, depth + 1);
     }
   };
@@ -199,7 +250,8 @@ export function syncedView(lib: Library): Library {
     keep(s.pinned);
     return { ...s, today: [] };
   });
-  return { version: LIBRARY_VERSION, spaces, activeSpaceId: spaces[0]?.id ?? "", favorites: [...lib.favorites], items, archive: [], accounts: lib.accounts.map((a) => ({ ...a })) };
+  const sent = readSent(lib.sent);
+  return { version: LIBRARY_VERSION, spaces, activeSpaceId: spaces[0]?.id ?? "", favorites: [...lib.favorites], items, archive: [], accounts: lib.accounts.map((a) => ({ ...a })), ...(sent.length ? { sent } : {}) };
 }
 
 /**
@@ -215,7 +267,7 @@ export function mergeSynced(local: Library, remote: Library): Library {
       if (!item) continue;
       // A pinned tab keeps when you last used it on this Mac.
       const mine = local.items[id];
-      items[id] = item.kind === "tab" && mine?.kind === "tab" ? { ...item, lastActive: mine.lastActive } : item.kind === "tab" && !item.lastActive ? { ...item, lastActive: new Date(0).toISOString() } : item;
+      items[id] = item.kind === "tab" && mine?.kind === "tab" ? { ...withoutLocal(item), lastActive: mine.lastActive, ...localOf(mine) } : item.kind === "tab" && !item.lastActive ? { ...withoutLocal(item), lastActive: new Date(0).toISOString() } : item.kind === "tab" ? withoutLocal(item) : item;
       if (item.kind === "folder") keep(item.children, from, depth + 1);
     }
   };
@@ -238,6 +290,8 @@ export function mergeSynced(local: Library, remote: Library): Library {
     items,
     archive: local.archive,
     accounts,
+    // Sent from either Mac: both lists, newest first.
+    sent: readSent([...(local.sent ?? []), ...(remote.sent ?? [])]),
     activeSpaceId: all.some((s) => s.id === local.activeSpaceId) ? local.activeSpaceId : all[0].id,
     focus: local.focus,
   };
@@ -321,6 +375,8 @@ export function archiveStale(lib: Library, hours: number, now: Date, keep: Set<s
     for (const id of [...space.today]) {
       const item = lib.items[id];
       if (!isTab(item) || keep.has(id)) continue;
+      // A tab you asked to come back to stays until it has.
+      if (item.remindAt || item.remindSpace || item.snoozeUntil) continue;
       if (Date.parse(item.lastActive) < cutoff) {
         lib.archive.unshift({ url: item.url, title: item.title, spaceName: space.name, archivedAt: now.toISOString() });
         space.today.splice(space.today.indexOf(id), 1);
@@ -391,6 +447,7 @@ export function readLibrary(raw: unknown): Library {
       const schedule = Array.isArray(s.schedule) ? s.schedule.filter(validSlot).slice(0, 50) : [];
       if (schedule.length) space.schedule = schedule.map((x) => ({ days: [...new Set(x.days)].sort(), start: x.start, end: x.end }));
       if ((TEXT_SIZES as readonly number[]).includes(s.textSize as number) && s.textSize !== 1) space.textSize = s.textSize;
+      if (s.quiet === true) space.quiet = true;
       return space;
     });
   if (spaces.length === 0) return emptyLibrary();
@@ -409,6 +466,12 @@ export function readLibrary(raw: unknown): Library {
   }
   for (const item of Object.values(items)) if (item.kind === "folder") item.children = known(item.children);
   for (const item of Object.values(items)) if (item.kind === "tab" && item.parent !== undefined && (typeof item.parent !== "string" || !(item.parent in items))) delete item.parent;
+  for (const item of Object.values(items)) {
+    if (item.kind !== "tab") continue;
+    if (item.remindAt !== undefined && !(typeof item.remindAt === "number" && Number.isFinite(item.remindAt))) delete item.remindAt;
+    if (item.snoozeUntil !== undefined && !(typeof item.snoozeUntil === "number" && Number.isFinite(item.snoozeUntil))) delete item.snoozeUntil;
+    if (item.remindSpace !== undefined && item.remindSpace !== true) delete item.remindSpace;
+  }
   return {
     version: LIBRARY_VERSION,
     spaces,
@@ -418,6 +481,7 @@ export function readLibrary(raw: unknown): Library {
     archive: Array.isArray(r.archive) ? r.archive.slice(0, 2000) : [],
     accounts,
     ...(r.focus && typeof r.focus.spaceId === "string" && typeof r.focus.until === "string" && !Number.isNaN(Date.parse(r.focus.until)) ? { focus: { spaceId: r.focus.spaceId, until: r.focus.until } } : {}),
+    ...(Array.isArray(r.sent) && readSent(r.sent).length ? { sent: readSent(r.sent) } : {}),
   };
 }
 

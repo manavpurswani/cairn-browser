@@ -1,6 +1,6 @@
 import { m } from "framer-motion";
 import { EASE_OUT, SLIDE, SPRING, SPRING_SOFT } from "../motion";
-import { Archive, ArrowRight, Check, ChevronDown, ChevronUp, Clock, Copy, EyeOff, Globe, KeyRound, MousePointerClick, Quote, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
+import { Archive, ArrowRight, BookMarked, Check, ChevronDown, ChevronUp, Clock, Copy, EyeOff, Globe, KeyRound, MousePointerClick, NotebookPen, PenLine, Quote, ScanSearch, Search, Server, Settings2, Sparkles, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { focusOn, isTab } from "../../../shared/library";
@@ -19,6 +19,7 @@ export function OverlayRoot() {
   if (overlay.kind === "find") return <FindBar />;
   if (overlay.kind === "permission") return <PermissionPrompt />;
   if (overlay.kind === "notice") return <Notice />;
+  if (overlay.kind === "findAll") return <FindAll />;
   if (overlay.kind === "peek") return <PeekFrame />;
   if (overlay.kind === "drop") return <DropZones />;
   if (overlay.kind === "toast") return <Toast text={overlay.text} />;
@@ -124,6 +125,8 @@ interface Result {
   key: string;
   icon: ReactNode;
   label: string;
+  /** Muted text after the label (a note's matching line). */
+  detail?: string;
   hint?: string;
   run: () => void;
 }
@@ -144,11 +147,12 @@ function CommandBar() {
     input.current?.select();
   }, []);
 
+  // History and notes are searched here on this computer; the main process only asks the
+  // search engine for suggestions when they're turned on.
   useEffect(() => {
-    if (!state.setup.behavior.searchSuggestions) return;
     const timer = setTimeout(() => void act({ type: "query", query }), 120);
     return () => clearTimeout(timer);
-  }, [query, state.setup.behavior.searchSuggestions]);
+  }, [query]);
 
   const results = useMemo<Result[]>(() => {
     const q = query.trim();
@@ -195,6 +199,28 @@ function CommandBar() {
     for (const h of state.history.filter((h) => !openUrls.has(h.url)).slice(0, 4)) {
       out.push({ key: `h:${h.url}`, icon: <Clock size={15} className="opacity-60" />, label: h.title || hostOf(h.url), hint: hostOf(h.url), run: () => void act({ type: "open", input: h.url, where }) });
     }
+    // Notes with these words: open the page they're for, with its notebook.
+    for (const n of state.noteHits) {
+      out.push({
+        key: `n:${n.bookId}:${n.pageId}`,
+        icon: <NotebookPen size={15} className="opacity-70" />,
+        label: n.title || t("notes.untitled"),
+        detail: n.snippet,
+        hint: t("command.notes"),
+        // A page's notes: open the page, and its notebook follows. Any other: keep that notebook showing.
+        run: () =>
+          void (async () => {
+            if (n.url) {
+              await act({ type: "open", input: n.url, where: "new" });
+              await act({ type: "notes", op: "follow" });
+            } else {
+              await act({ type: "closeOverlay" });
+              await act({ type: "notes", op: "show", id: n.bookId });
+            }
+            if (!state.notes.open) await act({ type: "notes", op: "toggle" });
+          })(),
+      });
+    }
     if (q) {
       state.library.archive
         .map((a, index) => ({ a, index }))
@@ -209,9 +235,12 @@ function CommandBar() {
       { key: "menu.newPrivate", icon: <EyeOff size={15} />, run: () => void act({ type: "privateSpace" }) },
       { key: "command.action.import", icon: <ArrowRight size={15} />, run: () => void act({ type: "view", view: "settings" }) },
       { key: "command.action.hints", icon: <MousePointerClick size={15} />, run: () => void act({ type: "linkHints" }) },
+      { key: "command.action.notes", icon: <NotebookPen size={15} />, run: () => void act({ type: "closeOverlay" }).then(() => act({ type: "notes", op: "toggle" })) },
+      { key: "command.action.findAll", icon: <ScanSearch size={15} />, run: () => void act({ type: "openFindAll" }) },
       ...(state.activeTabId ? [{ key: "menu.duplicate" as MessageKey, icon: <Copy size={15} />, run: () => void act({ type: "duplicate" }) }] : []),
       { key: "command.action.citeApa", icon: <Quote size={15} />, run: () => void act({ type: "cite", style: "apa" }) },
       { key: "command.action.citeMla", icon: <Quote size={15} />, run: () => void act({ type: "cite", style: "mla" }) },
+      { key: "command.action.citeChicago", icon: <Quote size={15} />, run: () => void act({ type: "cite", style: "chicago" }) },
       ...(focusOn(state.library, new Date())
         ? [{ key: "focus.end" as MessageKey, icon: <Timer size={15} />, run: () => void act({ type: "focus", minutes: null }) }]
         : [
@@ -278,7 +307,9 @@ function CommandBar() {
             >
               {i === safeCursor && <span aria-hidden className="absolute inset-y-2.5 left-0 w-[3px] rounded-full bg-accent" />}
               <span className={`grid size-5 shrink-0 place-items-center ${i === safeCursor ? "text-accent" : ""}`}>{r.icon}</span>
-              <span className={`min-w-0 flex-1 truncate ${i === safeCursor ? "text-ink" : "text-ink"}`}>{r.label}</span>
+              <span className={`min-w-0 flex-1 truncate ${i === safeCursor ? "text-ink" : "text-ink"}`}>{r.label}
+                {r.detail && <span className="text-ink-3"> · {r.detail}</span>}
+              </span>
               {i === safeCursor ? (
                 <kbd className="shrink-0 rounded-[5px] bg-hover px-1.5 py-0.5 font-ui text-[11px] text-ink-2">↵</kbd>
               ) : (
@@ -378,7 +409,44 @@ function PermissionPrompt() {
 
 /** Non-blocking card over the page. It sits in its own small view, so the page stays clickable around it. */
 function Notice() {
+  const { overlay, prefs } = useApp();
   const t = useT();
+  if (overlay?.kind !== "notice") return null;
+  const ago = (ms: number) => {
+    const rtf = new Intl.RelativeTimeFormat(prefs.lang === "es" ? "es-419" : "en", { numeric: "auto" });
+    const h = Math.round((ms - Date.now()) / 3_600_000);
+    return Math.abs(h) < 24 ? rtf.format(h, "hour") : rtf.format(Math.round(h / 24), "day");
+  };
+  let icon: ReactNode = <KeyRound size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />;
+  let title = t("notice.passkey.title");
+  let body = t("notice.passkey.body");
+  let buttons: ReactNode = null;
+  const button = (label: string, op: "draft" | "draftCopy" | "resume" | "news", primary = false) => (
+    <button type="button" onClick={() => void act({ type: "notice", op })} className={`press h-7 rounded-[7px] px-2.5 text-[12px] font-semibold ${primary ? "bg-accent text-on-accent" : "text-ink-2 ring-1 ring-line hover:bg-hover hover:text-ink"}`}>
+      {label}
+    </button>
+  );
+  if (overlay.notice === "draft") {
+    icon = <PenLine size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />;
+    title = t("notice.draft.title");
+    body = t("notice.draft.body", { n: overlay.words });
+    buttons = (
+      <>
+        {button(t("notice.draft.restore"), "draft", true)}
+        {button(t("notice.copy"), "draftCopy")}
+      </>
+    );
+  } else if (overlay.notice === "resume") {
+    icon = <BookMarked size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />;
+    title = t("notice.resume.title");
+    body = t("notice.resume.body", { n: overlay.percent });
+    buttons = button(t("notice.resume.go"), "resume", true);
+  } else if (overlay.notice === "news") {
+    icon = <Sparkles size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />;
+    title = t("notice.news.title");
+    body = t("notice.news.body", { n: overlay.count, when: ago(overlay.since) });
+    buttons = button(t("notice.news.show"), "news", true);
+  }
   return (
     <div className="fixed inset-0 p-1">
       <m.div
@@ -388,16 +456,117 @@ function Notice() {
         transition={SPRING}
         className="flex gap-3 rounded-[12px] bg-surface p-3.5 shadow-xl ring-1 ring-line"
       >
-        <KeyRound size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden />
+        {icon}
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-semibold leading-snug">{t("notice.passkey.title")}</p>
-          <p className="mt-1 text-[13px] leading-snug text-ink-2">{t("notice.passkey.body")}</p>
+          <p className="text-[14px] font-semibold leading-snug">{title}</p>
+          <p className="mt-1 text-[13px] leading-snug text-ink-2">{body}</p>
+          {buttons && <div className="mt-2.5 flex gap-1.5">{buttons}</div>}
         </div>
         <button type="button" aria-label={t("notice.dismiss")} onClick={() => void act({ type: "closeOverlay" })} className="press -mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-[8px] text-ink-2 hover:bg-hover">
           <X size={16} />
         </button>
       </m.div>
     </div>
+  );
+}
+
+/** Search every open tab: matches per tab, with a little of the text around them. */
+function FindAll() {
+  const state = useApp();
+  const t = useT();
+  const overlay = state.overlay?.kind === "findAll" ? state.overlay : null;
+  const [query, setQuery] = useState(overlay?.query ?? "");
+  const [cursor, setCursor] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    const timer = setTimeout(() => void act({ type: "findAll", query }), 220);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const results = overlay?.results ?? [];
+  const safe = Math.min(cursor, Math.max(0, results.length - 1));
+  const open = (i: number) => results[i] && void act({ type: "findAllOpen", tabId: results[i].tabId, query: query.trim() });
+  return (
+    <div className="fixed inset-0 bg-black/25" onMouseDown={(e) => e.target === e.currentTarget && void act({ type: "closeOverlay" })}>
+      <div className="mx-auto mt-[14vh] w-[min(640px,calc(100vw-32px))] overflow-hidden rounded-[16px] bg-surface shadow-2xl ring-1 ring-line" role="dialog" aria-label={t("findAll.placeholder")}>
+        <div className="flex items-center gap-3 border-b border-line px-4">
+          <ScanSearch size={18} className="shrink-0 text-ink-3" aria-hidden />
+          <input
+            ref={input}
+            value={query}
+            placeholder={t("findAll.placeholder")}
+            spellCheck={false}
+            aria-controls="findall-results"
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCursor(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setCursor((c) => Math.min(c + 1, results.length - 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setCursor((c) => Math.max(c - 1, 0));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                open(safe);
+              } else if (e.key === "Escape") void act({ type: "closeOverlay" });
+            }}
+            className="h-14 min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-ink-3"
+          />
+          {overlay?.busy && <span className="shrink-0 text-[12px] text-ink-3">{t("findAll.searching")}</span>}
+        </div>
+        <ul id="findall-results" role="listbox" className="max-h-[56vh] overflow-y-auto p-1.5">
+          {results.map((r, i) => {
+            const tab = state.library.items[r.tabId];
+            return (
+              <li
+                key={r.tabId}
+                role="option"
+                aria-selected={i === safe}
+                onMouseMove={() => i !== safe && setCursor(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  open(i);
+                }}
+                className={`relative flex cursor-default gap-3 rounded-[10px] px-3 py-2 ${i === safe ? "bg-active shadow-[0_1px_2px_rgb(0_0_0/0.06)]" : ""}`}
+              >
+                {i === safe && <span aria-hidden className="absolute inset-y-2.5 left-0 w-[3px] rounded-full bg-accent" />}
+                <span className="mt-0.5 grid size-5 shrink-0 place-items-center">
+                  <Favicon src={state.live[r.tabId]?.favicon ?? (isTab(tab) ? tab.favicon : undefined)} url={r.url} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{r.title || hostOf(r.url)}</span>
+                    <span className="shrink-0 text-[11.5px] text-ink-3 tabular-nums">{r.asleep ? t("findAll.asleep") : r.count === 1 ? t("findAll.one") : t("findAll.count", { n: r.count })}</span>
+                  </span>
+                  {r.snippets.map((sn, k) => (
+                    <span key={k} className="mt-0.5 block truncate text-[12.5px] text-ink-2">
+                      <Highlighted text={sn} query={query.trim()} />
+                    </span>
+                  ))}
+                </span>
+              </li>
+            );
+          })}
+          {query.trim().length >= 2 && !overlay?.busy && results.length === 0 && <li className="px-3 py-3 text-[13px] text-ink-3">{t("findAll.none")}</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function Highlighted({ text, query }: { text: string; query: string }) {
+  if (!query) return <>{text}</>;
+  const i = text.toLowerCase().indexOf(query.toLowerCase());
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded-[3px] bg-accent/20 px-0.5 text-ink">{text.slice(i, i + query.length)}</mark>
+      {text.slice(i + query.length)}
+    </>
   );
 }
 

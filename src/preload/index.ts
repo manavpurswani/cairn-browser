@@ -3,7 +3,8 @@ import { contextBridge, ipcRenderer } from "electron";
 import { injectBrowserAction } from "electron-chrome-extensions/browser-action";
 import type { Action, AppState, CairnBridge } from "../shared/state";
 
-const surface = new URLSearchParams(location.search).get("surface") === "overlay" ? "overlay" : "chrome";
+const asked = new URLSearchParams(location.search).get("surface");
+const surface = asked === "overlay" || asked === "notes" ? asked : "chrome";
 
 const bridge: CairnBridge = {
   surface,

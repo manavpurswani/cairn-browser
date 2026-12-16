@@ -3,6 +3,8 @@ import type { ExtensionInfo } from "./extensions";
 import type { Library, ScheduleSlot } from "./library";
 import type { PresetId, Setup, SetupChange, SetupProblem } from "./setup";
 import type { Lang } from "./i18n";
+import type { LaterPreset } from "./later";
+import type { Notebook, NoteHit, NoteScope, NoteSummary } from "./notes";
 import type { Rect, Side, SplitNode } from "./split";
 
 export interface LiveTab {
@@ -16,6 +18,40 @@ export interface LiveTab {
   muted: boolean;
   /** The page's process died; Cairn shows its own "stopped working" page instead. */
   crashed?: boolean;
+  /** How far down a long page you've read, 0 to 1 (absent for short pages). */
+  progress?: number;
+}
+
+/** A tab's matches when searching every open tab. */
+export interface FindAllHit {
+  tabId: string;
+  title: string;
+  url: string;
+  count: number;
+  snippets: string[];
+  /** Not loaded: only its title and address were searched. */
+  asleep: boolean;
+}
+
+/** The notebook over the page. */
+export interface NotesState {
+  open: boolean;
+  /** The notebook showing (a blank one for a page that has none yet). */
+  book: Notebook | null;
+  /** Goes up when Cairn adds to the notebook itself (a quote, a capture), so the surface reloads it. */
+  rev: number;
+  /** Following the page you're on, or kept on one notebook. */
+  pinned: boolean;
+  /** What a notebook here would be for, and that page's title. */
+  scope: NoteScope | null;
+  pageTitle: string;
+  spaceName: string;
+  /** Every notebook, newest first, for the list. */
+  list: NoteSummary[];
+  /** How solid the panel is: 0.35 (see-through) to 1. */
+  opacity: number;
+  /** The page has a video to take a point from. */
+  video: boolean;
 }
 
 export interface DownloadInfo {
@@ -42,6 +78,29 @@ export interface CaptureInfo {
   system?: boolean;
 }
 
+/** A page being watched, as the Library lists it. */
+export interface WatchInfo {
+  id: string;
+  url: string;
+  label: string;
+  every: number;
+  checkedAt: number;
+  changedAt: number | null;
+  seen: boolean;
+  /** The last check couldn't read the part watched. */
+  error: boolean;
+  change: string;
+}
+
+/** Text you typed into a page, kept in case it's lost (the text itself stays in the main process). */
+export interface DraftInfo {
+  id: string;
+  url: string;
+  label: string;
+  words: number;
+  at: number;
+}
+
 export type Overlay =
   | { kind: "command"; mode: "new" | "edit"; query: string }
   | { kind: "sidebar" }
@@ -55,6 +114,14 @@ export type Overlay =
   | { kind: "drop"; id: string; panes: { id: string; rect: Rect }[]; gap: number; full: boolean }
   /** A small, non-blocking card over the page; it never takes focus. */
   | { kind: "notice"; notice: "passkey"; tabId: string }
+  /** Text you typed here before was lost (the field is empty): put it back? */
+  | { kind: "notice"; notice: "draft"; tabId: string; draftId: string; words: number; label: string }
+  /** You'd read part of this page before: go back there? */
+  | { kind: "notice"; notice: "resume"; tabId: string; percent: number }
+  /** A page you keep has new things since you last looked. */
+  | { kind: "notice"; notice: "news"; tabId: string; count: number; since: number }
+  /** Search every open tab. */
+  | { kind: "findAll"; query: string; results: FindAllHit[]; busy: boolean }
   /** A short confirmation ("Citation copied") that fades on its own. */
   | { kind: "toast"; text: string }
   /**
@@ -105,6 +172,8 @@ export interface Prefs {
    * asks once to let Cairn see the folder they're saved in.
    */
   screenshots?: { copy: boolean };
+  /** The notebook panel: where it sits over the page (from the page area's top left) and how solid it is. */
+  notes?: { frame: Rect; opacity: number };
 }
 
 export interface AppState {
@@ -139,6 +208,15 @@ export interface AppState {
   captures: CaptureInfo[];
   /** System screenshots, when shown in the Library: the folder read, and whether the system refused it. */
   screenshots: { dir: string; denied: boolean; copy: boolean } | null;
+  /** Pages being watched for changes. */
+  watches: WatchInfo[];
+  /** Text kept from pages, newest first. */
+  drafts: DraftInfo[];
+  /** Notes matching the command bar's current query. */
+  noteHits: NoteHit[];
+  notes: NotesState;
+  /** Whether "Send to phone" has somewhere to go (sync is on), and what was sent. */
+  sent: { url: string; title: string; at: number }[];
   /** History matches for the command bar's current query. */
   history: { url: string; title: string; lastVisit: number }[];
   version: string;
@@ -163,6 +241,26 @@ export type Action =
   | { type: "activate"; id: string }
   | { type: "close"; id: string }
   | { type: "duplicate"; id?: string }
+  | { type: "notes"; op: "toggle" | "space" | "follow" | "capture" | "time" | "close" | "new" }
+  | { type: "notes"; op: "save"; book: Notebook }
+  | { type: "notes"; op: "show" | "delete" | "copy" | "exportMd" | "exportPdf"; id: string }
+  | { type: "notes"; op: "opacity"; value: number }
+  /** Moving or resizing the panel by a pointer drag: how far since the last step. */
+  | { type: "notes"; op: "move" | "resize"; dx: number; dy: number }
+  /** A quote's or a video point's link: open it (in its tab when it's that page). */
+  | { type: "notes"; op: "jump"; url: string; t?: number }
+  | { type: "findAll"; query: string }
+  | { type: "findAllOpen"; tabId: string; query: string }
+  | { type: "notice"; op: "draft" | "draftCopy" | "resume" | "news" }
+  | { type: "watchPage"; id: string }
+  | { type: "sendToPhone"; id: string }
+  | { type: "unsend"; url: string }
+  | { type: "watch"; op: "open" | "check" | "stop"; id: string }
+  | { type: "watch"; op: "every"; id: string; every: number }
+  /** Text kept from a page: open the page, copy it, put it back in its field, or forget it. */
+  | { type: "draft"; op: "open" | "copy" | "restore" | "delete"; id: string }
+  /** Remind me about a tab, or snooze it: at a time, a preset, "space" (next time you're in its space), or null to clear. */
+  | { type: "later"; id: string; op: "remind" | "snooze"; at: number | LaterPreset | "space" | null }
   | { type: "copyLink"; id: string }
   | { type: "pin"; id: string }
   | { type: "unpin"; id: string }
@@ -181,10 +279,12 @@ export type Action =
   | { type: "cycleSpace"; dir: 1 | -1; by?: "swipe" }
   | { type: "account"; op: "rename" | "remove" | "signIn" | "forget"; id: string; name?: string; on?: boolean }
   /** Routes, timetable and text size for a space. Each field given replaces the old one. */
-  | { type: "spaceExtras"; id: string; routes?: string[]; schedule?: ScheduleSlot[]; textSize?: number }
+  | { type: "spaceExtras"; id: string; routes?: string[]; schedule?: ScheduleSlot[]; textSize?: number; quiet?: boolean }
   /** Focus on the current space for some minutes; null ends it. */
   | { type: "focus"; minutes: number | null }
-  | { type: "cite"; style: "apa" | "mla" }
+  | { type: "cite"; style: "apa" | "mla" | "chicago" }
+  /** Search every open tab (the overlay). */
+  | { type: "openFindAll" }
   | { type: "linkHints" }
   /** An account's cookies and site storage: list sites, or clear one ("" clears all). */
   | { type: "siteData"; account: string; op: "list" | "clear"; domain?: string }
@@ -254,11 +354,13 @@ export interface ActionResult {
   sites?: { domain: string; cookies: number }[];
 }
 
+export type { Notebook, NoteHit, NoteScope, NoteSummary };
+
 export interface CairnBridge {
   getState(): Promise<AppState>;
   act(action: Action): Promise<ActionResult>;
   browsers(): Promise<BrowserSource[]>;
   onState(listener: (state: AppState) => void): () => void;
   /** Which surface this renderer is: the window chrome or the floating overlay. */
-  surface: "chrome" | "overlay";
+  surface: "chrome" | "overlay" | "notes";
 }

@@ -80,3 +80,19 @@ export function citeMla(meta: PageMeta, accessed: Date): string {
   const parts = [meta.site, date ? day(date, true) : "", meta.url.replace(/^https?:\/\//, "")].filter(Boolean).join(", ");
   return `${who}${title} ${parts}. Accessed ${day(accessed, false)}.`;
 }
+
+/** "Jane Doe" -> "Doe, Jane" for the first author; later ones stay as written (Chicago, 17th). */
+export function citeChicago(meta: PageMeta, accessed: Date): string {
+  const people = names(meta.author);
+  const date = parseDate(meta.published);
+  let who = "";
+  if (people.length === 1) who = `${end(mlaName(people[0]))} `;
+  else if (people.length === 2) who = `${mlaName(people[0])}, and ${people[1]}. `;
+  else if (people.length === 3) who = `${mlaName(people[0])}, ${people[1]}, and ${people[2]}. `;
+  else if (people.length > 3) who = `${mlaName(people[0])} et al. `;
+  const title = `"${end(meta.title.trim() || meta.url)}"`;
+  // With no date of its own, a web page gives the day it was read.
+  const when = date ? `${MONTHS[date.getUTCMonth()]} ${date.getUTCDate()}, ${date.getUTCFullYear()}` : `Accessed ${MONTHS[accessed.getMonth()]} ${accessed.getDate()}, ${accessed.getFullYear()}`;
+  const site = meta.site ? `${end(meta.site)} ` : "";
+  return `${who}${title} ${site}${when}. ${meta.url}.`;
+}

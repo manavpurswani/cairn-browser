@@ -4,7 +4,7 @@
  */
 
 /** Worlds Cairn uses; Electron reserves 0 (the page) and lower numbers for itself. */
-export const WORLD = { hints: 1201, json: 1202, meta: 1203, fullscreen: 1204 } as const;
+export const WORLD = { hints: 1201, json: 1202, meta: 1203, fullscreen: 1204, memory: 1205, news: 1206, watch: 1207, find: 1208, video: 1209 } as const;
 
 /**
  * Link hints: every link, button and field on screen gets a short label; typing it clicks
@@ -99,6 +99,155 @@ export const LINK_HINTS = `(() => {
 })()`;
 
 /** What a page says about itself, for citations: title, site, author, date. */
+/**
+ * A field Cairn kept text from, found again by how src/preload/memory.ts described it:
+ * "#id", "tag[name=…]", "tag@n" (the nth of its kind), "ce@n" (the nth editable area) or
+ * "iframe@n" (the body of the nth same-site frame, as rich-text editors use).
+ */
+const LOCATE_JS = `function locate(field) {
+  const at = /^(\\w+)@(\\d+)$/.exec(field);
+  if (!at) { try { return document.querySelector(field); } catch { return null; } }
+  const [, kind, n] = at;
+  if (kind === "ce") return [...document.querySelectorAll('[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]')].filter((e) => !e.parentElement || !e.parentElement.closest('[contenteditable=""],[contenteditable="true"]'))[Number(n)] || null;
+  if (kind === "iframe") { const f = document.querySelectorAll("iframe")[Number(n)]; try { return f && f.contentDocument ? f.contentDocument.body : null; } catch { return null; } }
+  return document.querySelectorAll(kind)[Number(n)] || null;
+}`;
+
+const textOf = `function textOf(el) { return el ? ("value" in el && typeof el.value === "string" ? el.value : el.innerText || "") : ""; }`;
+
+/** Whether a kept draft's field is on the page, and empty (so the text was lost). */
+export function fieldState(field: string): string {
+  return `(() => { ${LOCATE_JS}; ${textOf}; const el = locate(${JSON.stringify(field)}); return el ? { found: true, empty: !textOf(el).trim() } : { found: false, empty: true }; })()`;
+}
+
+/** Puts text back in a field: typed in, so the page's own editor notices. True when it took. */
+export function fieldRestore(field: string, text: string): string {
+  return `(() => { ${LOCATE_JS}; ${textOf};
+    const el = locate(${JSON.stringify(field)});
+    if (!el) return false;
+    const text = ${JSON.stringify(text)};
+    const doc = el.ownerDocument;
+    el.focus();
+    try {
+      if ("value" in el && typeof el.value === "string") { el.select(); } else { const r = doc.createRange(); r.selectNodeContents(el); const s = doc.getSelection(); s.removeAllRanges(); s.addRange(r); }
+      if (doc.execCommand("insertText", false, text) && textOf(el).includes(text.slice(0, 40))) return true;
+    } catch {}
+    if ("value" in el) {
+      const proto = Object.getPrototypeOf(el);
+      const set = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      set ? set.call(el, text) : (el.value = text);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }
+    el.innerText = text;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  })()`;
+}
+
+/** Scrolls the page to y, gently. */
+export function scrollTo(y: number): string {
+  return `window.scrollTo({ top: ${Math.max(0, Math.round(y))}, behavior: "smooth" })`;
+}
+
+const BLOCKS_JS = `function blocks(each) {
+  const seen = new Set();
+  let n = 0;
+  for (const el of document.querySelectorAll("p, li, h1, h2, h3, h4, td, dd, blockquote, article")) {
+    if (n >= 2500) break;
+    if (el.closest("nav, header, footer, aside, [role=navigation], [aria-hidden=true], script, style, noscript")) continue;
+    const t = (el.textContent || "").replace(/\\s+/g, " ").trim();
+    if (t.length < 12 || t.length > 2000) continue;
+    const h = fnv(t);
+    if (seen.has(h)) continue;
+    seen.add(h);
+    n++;
+    each(el, h);
+  }
+}`;
+
+/** The page's blocks of text, as hashes (never the text), for "what's new since last time". */
+export function newsBlocks(fnvJs: string): string {
+  return `(() => { const fnv = ${fnvJs}; ${BLOCKS_JS}; const out = []; blocks((_el, h) => out.push(h)); return out; })()`;
+}
+
+/** Marks the blocks that are new, and scrolls to the first. Returns how many it found. */
+export function newsShow(fnvJs: string, fresh: string[]): string {
+  return `(() => { const fnv = ${fnvJs}; ${BLOCKS_JS};
+    const want = new Set(${JSON.stringify(fresh.slice(0, 500))});
+    const found = [];
+    blocks((el, h) => { if (want.has(h)) found.push(el); });
+    if (!found.length) return 0;
+    try {
+      const ranges = found.map((el) => { const r = document.createRange(); r.selectNodeContents(el); return r; });
+      CSS.highlights.set("cairn-new", new Highlight(...ranges));
+    } catch {
+      for (const el of found) el.style.backgroundColor = "rgba(250, 190, 40, 0.32)";
+    }
+    found[0].scrollIntoView({ block: "center", behavior: "smooth" });
+    return found.length;
+  })()`;
+}
+
+/**
+ * The part of the page under the pointer worth watching (a block with some text, not a stray
+ * word), and a selector that finds it again on a fresh load.
+ */
+export function watchPick(x: number, y: number): string {
+  return `(() => {
+    let el = document.elementFromPoint(${Math.round(x)}, ${Math.round(y)});
+    if (!el) return null;
+    const text = (e) => (e.innerText || "").trim();
+    while (el.parentElement && el !== document.body && (text(el).length < 2 || getComputedStyle(el).display === "inline")) el = el.parentElement;
+    while (el.parentElement && el.parentElement !== document.body && text(el).length < 40 && text(el.parentElement).length < 600) el = el.parentElement;
+    if (el === document.body || el === document.documentElement) return { selector: null, text: text(document.body).slice(0, 4000) };
+    const path = [];
+    let n = el;
+    while (n && n.nodeType === 1 && n !== document.body && path.length < 14) {
+      if (n.id && !/\\d{4,}|[:{]/.test(n.id)) { path.unshift("#" + CSS.escape(n.id)); break; }
+      const parent = n.parentElement;
+      const same = parent ? [...parent.children].filter((c) => c.tagName === n.tagName) : [];
+      const tag = n.tagName.toLowerCase();
+      path.unshift(same.length > 1 ? tag + ":nth-of-type(" + (same.indexOf(n) + 1) + ")" : tag);
+      n = parent;
+    }
+    const selector = path[0] && path[0].startsWith("#") ? path.join(" > ") : "body > " + path.join(" > ");
+    return { selector, text: text(el).slice(0, 4000) };
+  })()`;
+}
+
+/** What the watched part (or the whole page) says now; null when it isn't there. */
+export function watchRead(selector: string | null): string {
+  return `(() => { const el = ${selector ? `document.querySelector(${JSON.stringify(selector)})` : "document.body"}; return el ? (el.innerText || el.textContent || "").slice(0, 20000) : null; })()`;
+}
+
+/** How often the page says `query`, with a little of what's around the first matches. */
+export function findText(query: string): string {
+  return `(() => {
+    const q = ${JSON.stringify(query.toLowerCase())};
+    const text = document.body ? document.body.innerText : "";
+    const low = text.toLowerCase();
+    const snippets = [];
+    let count = 0;
+    for (let i = low.indexOf(q); i >= 0 && count < 999; i = low.indexOf(q, i + q.length)) {
+      if (snippets.length < 2) snippets.push(text.slice(Math.max(0, i - 48), i + q.length + 64).replace(/\\s+/g, " ").trim());
+      count++;
+    }
+    return { count, snippets };
+  })()`;
+}
+
+/** The playing (or largest) video's position, or null when the page has none. */
+export const VIDEO_TIME = `(() => {
+  const vids = [...document.querySelectorAll("video")].filter((v) => v.duration > 0);
+  const v = vids.find((x) => !x.paused) || vids.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  return v ? { t: v.currentTime, duration: v.duration } : null;
+})()`;
+
+export function videoSeek(t: number): string {
+  return `(() => { const v = [...document.querySelectorAll("video")].find((x) => x.duration > 0); if (!v) return false; v.currentTime = ${Math.max(0, Math.floor(t))}; v.play && v.play().catch(() => {}); return true; })()`;
+}
+
 export const PAGE_META = `(() => {
   const m = (n) => { const el = document.querySelector('meta[name="' + n + '"],meta[property="' + n + '"]'); return el && el.content ? el.content.trim() : ""; };
   let ld = null;

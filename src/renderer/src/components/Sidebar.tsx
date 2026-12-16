@@ -1,7 +1,7 @@
 import { AnimatePresence, m } from "framer-motion";
 import { EASE_OUT, POP, SPRING, SPRING_SOFT } from "../motion";
 import { ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronDown, ChevronRight, Clock, Columns2, Copy, EyeOff, File as FileIcon, Folder, FolderOpen, FolderPlus, Globe, Library as LibraryIcon, Lock, Plus, Puzzle, RotateCw, Settings2, Trash2, Volume2, VolumeX, X } from "lucide-react";
-import { createElement, useEffect, useRef, useState } from "react";
+import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
@@ -13,6 +13,7 @@ import { panes } from "../../../shared/split";
 import { webStoreId } from "../../../shared/extensions";
 import { act, hostOf, useApp, useT } from "../use-cairn";
 import { Favicon } from "./Favicon";
+import { LaterChoices, LaterTab, ReminderMark, snoozedIn } from "./Later";
 
 type Zone = "favorites" | "pinned" | "today";
 interface Drop {
@@ -117,7 +118,13 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const moving = cause?.space === space.id && Date.now() - cause.at < 800;
   const enter = { dir: moving ? direction.current : 0 };
 
-  const tree = tabTree(library, space);
+  // Snoozed tabs are out of sight until they're back; indexes for dragging still use the real lists.
+  const awake = (id: string) => {
+    const item = library.items[id];
+    return !(isTab(item) && item.snoozeUntil);
+  };
+  const tree = tabTree(library, { ...space, today: space.today.filter(awake), pinned: space.pinned.filter(awake) });
+  const snoozed = snoozedIn(library);
   const tabUrl = (id: string) => {
     const item = library.items[id];
     return state.live[id]?.url || (isTab(item) ? item.url : "");
@@ -218,9 +225,11 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         </li>
       );
     }
+    if (item.snoozeUntil) return null;
     const live = state.live[id];
     const active = state.activeTabId === id;
     const partner = !active && panes(state.split).includes(id);
+    const progress = live?.progress !== undefined && live.progress > 0.02 && live.progress < 0.98 ? live.progress : null;
     const title = tabTitle(id);
     const kids = tree.children.get(id);
     const hidden = kids && folded.has(id) ? descendants(tree.children, id).length : 0;
@@ -277,6 +286,11 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             <span className="flex-1 truncate">{title}</span>
           )}
           {hidden > 0 && <span className="shrink-0 rounded-full bg-hover px-1.5 text-[10.5px] leading-[17px] text-ink-2 tabular-nums">+{hidden}</span>}
+          <ReminderMark item={item} />
+          {/* How far you've read a long page: a hairline along the row's foot. */}
+          {progress !== null && (
+            <span aria-hidden className="pointer-events-none absolute right-2 bottom-0.5 h-[2px] origin-left rounded-full opacity-70" style={{ left: 30 + depth * 14, background: "var(--tint)", transform: `scaleX(${progress})` }} />
+          )}
           {unread !== null && <Unread n={unread} />}
           {(live?.audible || live?.muted) && (
             <button
@@ -373,7 +387,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const [sitePanel, setSitePanel] = useState(false);
   const aside = useRef<HTMLElement>(null);
   useSpaceSwipe(aside, false);
-  const todayCount = space.today.length;
+  const todayCount = space.today.filter(awake).length;
 
   const favoriteDrop = {
     onDragOver: (e: DragEvent) => {
@@ -492,6 +506,11 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
               {todayEntries.map((entry) => (entry.kind === "stack" ? stackRow(entry) : row(entry.id, "today", space.today.indexOf(entry.id), 0)))}
               <li><DropLine show={drop?.zone === "today" && drop.index === space.today.length} /></li>
             </ul>
+            {snoozed.length > 0 && (
+              <button type="button" onClick={() => setLibrary("later")} className="mt-1 flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-[11.5px] text-ink-3 hover:bg-hover hover:text-ink">
+                <Clock size={12} aria-hidden /> {t("later.snoozedCount", { n: snoozed.length })}
+              </button>
+            )}
             {todayCount === 0 && (
               <p className="px-2 pt-1 text-[12px] leading-snug text-ink-3">
                 {hours > 0 ? t("sidebar.emptyToday", { hours }) : t("sidebar.emptyTodayNever")}
@@ -895,7 +914,7 @@ function SpaceRail({ right, onNew, now, libraryOpen, onLibrary }: { right: boole
   );
 }
 
-type LibraryTab = "downloads" | "captures" | "archive";
+type LibraryTab = "downloads" | "captures" | "later" | "archive";
 
 /** The rail's Library button: a ring around it while files are coming in. */
 function LibraryButton({ open, onClick }: { open: boolean; onClick: () => void }) {
@@ -959,6 +978,7 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
   const tabs: { id: LibraryTab; label: string }[] = [
     { id: "downloads", label: t("library.downloads") },
     { id: "captures", label: t("library.captures") },
+    { id: "later", label: t("library.later") },
     { id: "archive", label: t("library.archive") },
   ];
   const archive = state.library.archive.filter((a) => !query || `${a.title} ${a.url}`.toLowerCase().includes(query.toLowerCase())).slice(0, 150);
@@ -978,9 +998,9 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
       </div>
       <div className="mx-2 mb-2 flex shrink-0 gap-0.5 rounded-[9px] bg-hover p-0.5" role="tablist" aria-label={t("library.title")}>
         {tabs.map((x) => (
-          <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} onClick={() => onTab(x.id)} className={`press relative h-7 flex-1 rounded-[7px] text-[12px] ${tab === x.id ? "font-semibold text-ink" : "text-ink-2 hover:text-ink"}`}>
+          <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} onClick={() => onTab(x.id)} className={`press relative h-7 min-w-0 flex-auto rounded-[7px] px-1.5 text-[11.5px] ${tab === x.id ? "font-semibold text-ink" : "text-ink-2 hover:text-ink"}`}>
             {tab === x.id && <m.span layoutId="library-tab" transition={SPRING} aria-hidden className="absolute inset-0 rounded-[7px] bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08)]" />}
-            <span className="relative">{x.label}</span>
+            <span className="relative block truncate">{x.label}</span>
           </button>
         ))}
       </div>
@@ -1088,6 +1108,8 @@ function LibraryPanel({ tab, onTab, onClose }: { tab: LibraryTab; onTab: (t: Lib
               ))}
             </ul>
           ))}
+
+        {tab === "later" && <LaterTab />}
 
         {tab === "archive" &&
           (state.library.archive.length === 0 ? (
@@ -1278,7 +1300,12 @@ function Popover({ y, onClose, children, anchor = "point" }: { y?: number; onClo
       window.removeEventListener("keydown", key);
     };
   }, [onClose]);
-  const top = anchor === "point" && y !== undefined ? Math.min(y, window.innerHeight - 240) : undefined;
+  // Opens at the pointer, moved up as far as it needs to stay on screen.
+  const [height, setHeight] = useState(240);
+  useLayoutEffect(() => {
+    if (ref.current) setHeight(ref.current.offsetHeight);
+  });
+  const top = anchor === "point" && y !== undefined ? Math.max(12, Math.min(y, window.innerHeight - height - 12)) : undefined;
   return (
     <m.div
       ref={ref}
@@ -1301,11 +1328,21 @@ function MenuItem({ onClick, children, danger }: { onClick: () => void; children
 }
 
 function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose: () => void; onRename: () => void }) {
-  const { library, activeTabId, split } = useApp();
+  const { library, activeTabId, split, prefs } = useApp();
   const t = useT();
+  const [later, setLater] = useState<"remind" | "snooze" | null>(null);
   const item = library.items[id];
   const space = activeSpace(library);
   if (!isTab(item)) return null;
+  if (later) {
+    return (
+      <Popover y={y} onClose={onClose}>
+        <LaterChoices id={id} op={later} onBack={() => setLater(null)} onDone={onClose} />
+      </Popover>
+    );
+  }
+  const web = /^https?:/.test(item.url);
+  const synced = !!(prefs.sync || prefs.drive);
   const isFav = library.favorites.includes(id);
   const isToday = space.today.includes(id);
   const run = (fn: () => void) => () => {
@@ -1321,6 +1358,17 @@ function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose:
         <MenuItem onClick={run(() => void act({ type: "unsplit" }))}>{t("tab.unsplit")}</MenuItem>
       ) : (
         activeTabId && activeTabId !== id && <MenuItem onClick={run(() => void act({ type: "split", id }))}>{t("tab.split")}</MenuItem>
+      )}
+      {!space.private && (
+        <>
+          <MenuItem onClick={() => setLater("remind")}>
+            <span className="flex-1">{t("later.remind")}…</span>
+            {(item.remindAt || item.remindSpace) && <Check size={13} className="text-accent" aria-hidden />}
+          </MenuItem>
+          <MenuItem onClick={() => setLater("snooze")}>{t("later.snooze")}…</MenuItem>
+          {web && <MenuItem onClick={run(() => void act({ type: "watchPage", id }))}>{t("tab.watch")}</MenuItem>}
+          {web && synced && <MenuItem onClick={run(() => void act({ type: "sendToPhone", id }))}>{t("tab.sendToPhone")}</MenuItem>}
+        </>
       )}
       <MenuItem onClick={run(() => void act({ type: "duplicate", id }))}>{t("tab.duplicate")}</MenuItem>
       <MenuItem onClick={run(() => void act({ type: "copyLink", id }))}>{t("tab.copyLink")}</MenuItem>
@@ -1341,9 +1389,10 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
   const [routes, setRoutes] = useState((space?.routes ?? []).join("\n"));
   const [schedule, setSchedule] = useState<ScheduleSlot[]>(space?.schedule ?? []);
   const [textSize, setTextSize] = useState(space?.textSize ?? 1);
+  const [quiet, setQuiet] = useState(space?.quiet === true);
   const save = () => {
     void act(space ? { type: "editSpace", id: space.id, name, icon, tint, account } : { type: "newSpace", name, icon, tint, account });
-    if (space && !space.private) void act({ type: "spaceExtras", id: space.id, routes: routes.split(/[\n,]+/).map((r) => r.trim()).filter(Boolean), schedule, textSize });
+    if (space && !space.private) void act({ type: "spaceExtras", id: space.id, routes: routes.split(/[\n,]+/).map((r) => r.trim()).filter(Boolean), schedule, textSize, quiet });
     onClose();
   };
   return (
@@ -1392,6 +1441,13 @@ function SpaceEditor({ space, onClose }: { space: Space | null; onClose: () => v
                   <span className="text-[11px] leading-snug text-ink-3">{t("space.routesHint")}</span>
                 </label>
                 <ScheduleEditor slots={schedule} onChange={setSchedule} />
+                <label className="flex items-start gap-2 px-1">
+                  <input type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} className="mt-0.5 accent-[var(--accent)]" />
+                  <span className="grid gap-0.5">
+                    <span className="text-[11.5px] font-semibold text-ink-2">{t("space.quiet")}</span>
+                    <span className="text-[11px] leading-snug text-ink-3">{t("space.quietHint")}</span>
+                  </span>
+                </label>
                 <div className="grid gap-1 px-1">
                   <span className="text-[11.5px] font-semibold text-ink-2">{t("space.textSize")}</span>
                   <div className="flex gap-0.5 rounded-[8px] bg-hover p-0.5" role="radiogroup" aria-label={t("space.textSize")}>

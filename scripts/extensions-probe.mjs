@@ -44,7 +44,16 @@ const STORE = [
   ["Notion Web Clipper", "knheggckgoiihginacbkhaalnibhilkk"],
 ];
 
-const server = createServer((_req, res) => res.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>Probe page</title><p>Probe</p>"));
+// /watch changes when the probe says so (a watched page); /form has a box to type in.
+let watchValue = "12";
+const server = createServer((req, res) => {
+  const body = req.url?.startsWith("/watch")
+    ? `<!doctype html><title>Watched</title><main><h1>Price list</h1><p>Today's price is ${watchValue} pounds, and it changes now and then.</p></main>`
+    : req.url?.startsWith("/form")
+      ? "<!doctype html><title>Form</title><form><label>Message <textarea id=msg name=msg></textarea></label></form>"
+      : "<!doctype html><title>Probe page</title><p>Probe</p>";
+  res.writeHead(200, { "Content-Type": "text/html" }).end(body);
+});
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const page = `http://127.0.0.1:${server.address().port}/page`;
 
@@ -236,6 +245,99 @@ try {
   const shot = await main(() => globalThis.__cairnAct({ type: "captureArea", rect: null }));
   const capsAfter = await main(() => globalThis.__cairnState().captures.length);
   check("a capture is saved to the Library", shot?.ok === true && capsAfter === capsBefore + 1 && existsSync(join(profile, "Captures", shot.message ?? "-")), shot?.message ?? JSON.stringify(shot));
+
+  /* ---------- Everyday features: they need the real app too ---------- */
+  await main(() => {
+    globalThis.__cairnNotified.length = 0;
+  });
+  const notified = () => main(() => globalThis.__cairnNotified.map((n) => n.title));
+  const findTab = (u) => main((_e, x) => Object.values(globalThis.__cairnState().library.items).find((i) => i.kind === "tab" && i.url?.startsWith(x))?.id ?? null, u);
+
+  // A reminder a moment from now, and a snoozed tab: both come due on the next tick (every 15 s).
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?remind`);
+  await waitFor(() => findContents(`${page}?remind`));
+  const remindId = await findTab(`${page}?remind`);
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?snooze`);
+  await waitFor(() => findContents(`${page}?snooze`));
+  const snoozeId = await findTab(`${page}?snooze`);
+  const setR = await main((_e, i) => globalThis.__cairnAct({ type: "later", id: i, op: "remind", at: Date.now() + 1500 }), remindId);
+  const setS = await main((_e, i) => globalThis.__cairnAct({ type: "later", id: i, op: "snooze", at: Date.now() + 1500 }), snoozeId);
+  const asleep = await main((_e, i) => typeof globalThis.__cairnState().library.items[i]?.snoozeUntil === "number" && globalThis.__cairnState().activeTabId !== i, snoozeId);
+  check("a reminder and a snooze can be set", setR?.ok !== false && setS?.ok !== false && asleep === true, JSON.stringify({ setR, setS, asleep }));
+  const fired = await waitFor(async () => {
+    const titles = await notified();
+    return titles.length >= 2 ? titles : null;
+  }, 100, 250);
+  const awake = await main((_e, i) => globalThis.__cairnState().library.items[i]?.snoozeUntil === undefined, snoozeId);
+  check("the reminder notifies and the snoozed tab comes back", fired !== null && awake === true, JSON.stringify({ fired, awake }));
+
+  // Find in every open tab.
+  await main(() => globalThis.__cairnAct({ type: "openFindAll" }));
+  await main(() => globalThis.__cairnAct({ type: "findAll", query: "Probe" }));
+  const hits = await waitFor(async () => {
+    const o = await main(() => globalThis.__cairnState().overlay);
+    return o?.kind === "findAll" && !o.busy && o.results.length ? o.results : null;
+  }, 25);
+  check("find in all tabs finds the text in open pages", (hits?.filter((h) => h.count > 0).length ?? 0) >= 2, `${hits?.length ?? 0} result(s)`);
+  await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+
+  // Notes over the page: the panel opens, and a note written in it is kept and searchable.
+  await main(() => globalThis.__cairnAct({ type: "notes", op: "toggle" }));
+  const notesUi = await waitFor(() => app.windows().find((w) => w.url().includes("surface=notes")) ?? null, 50);
+  const book = await main(() => globalThis.__cairnState().notes.book);
+  check("notes open over the page", notesUi !== null && book !== null, JSON.stringify(book?.scope ?? null));
+  if (book) {
+    const written = { ...book, pages: [{ ...book.pages[0], blocks: [{ id: "probe1", type: "text", text: "Quartz notes from the probe" }] }] };
+    await main((_e, b) => globalThis.__cairnAct({ type: "notes", op: "save", book: b }), written);
+    await main(() => globalThis.__cairnAct({ type: "command", mode: "new" }));
+    await main(() => globalThis.__cairnAct({ type: "query", query: "quartz" }));
+    const found = await waitFor(() => main(() => globalThis.__cairnState().noteHits.length), 15);
+    check("a note is kept and found from the command bar", (found ?? 0) >= 1 && (await main(() => globalThis.__cairnState().notes.list.length)) >= 1, `${found ?? 0} hit(s)`);
+    await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+  }
+  await main(() => globalThis.__cairnAct({ type: "notes", op: "close" }));
+
+  // Watch a page: the first check sets what it looks like, the next one notices a change.
+  const watched = page.replace("/page", "/watch");
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), watched);
+  await waitFor(() => findContents(watched));
+  const watchTab = await findTab(watched);
+  const started = await main((_e, i) => globalThis.__cairnAct({ type: "watchPage", id: i }), watchTab);
+  const baseline = await waitFor(async () => {
+    const w = await main(() => globalThis.__cairnState().watches[0]);
+    return w?.checkedAt ? w : null;
+  }, 100, 250);
+  watchValue = "19";
+  if (baseline) await main((_e, i) => globalThis.__cairnAct({ type: "watch", op: "check", id: i }), baseline.id);
+  const changed = await waitFor(async () => {
+    const w = await main(() => globalThis.__cairnState().watches[0]);
+    return w?.changedAt ? w : null;
+  }, 50, 250);
+  check("a watched page's change is noticed", started?.ok === true && changed !== null && /19/.test(changed.change), JSON.stringify({ started, baseline: baseline?.error, change: changed?.change ?? null }));
+  if (baseline) await main((_e, i) => globalThis.__cairnAct({ type: "watch", op: "stop", id: i }), baseline.id);
+
+  // Typed text is kept: words typed into a box (trusted input, through the DevTools protocol).
+  const form = page.replace("/page", "/form");
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), form);
+  const formTab = await waitFor(() => findContents(form));
+  const typed = await main(async ({ webContents }, i) => {
+    const w = webContents.fromId(i);
+    if (!w) return "no page";
+    try {
+      if (!w.debugger.isAttached()) w.debugger.attach("1.3");
+      await w.debugger.sendCommand("Runtime.evaluate", { expression: "document.getElementById('msg').focus()" });
+      await w.debugger.sendCommand("Input.insertText", { text: "A long message I would hate to lose when the tab closes." });
+      w.debugger.detach();
+      return "typed";
+    } catch (e) {
+      return `cdp: ${e?.message ?? e}`;
+    }
+  }, formTab);
+  const kept = await waitFor(async () => {
+    const d = await main(() => globalThis.__cairnState().drafts);
+    return d.length ? d : null;
+  }, 25);
+  check("text typed into a page is kept", kept?.[0]?.words >= 10, `${typed}; ${JSON.stringify(kept?.[0] ?? null)}`);
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
