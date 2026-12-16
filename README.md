@@ -23,7 +23,15 @@ Cairn has a sidebar with spaces, a command bar, favorites, pinned tabs and folde
 - **Protected video** (Netflix, Spotify and most streaming sites) through Widevine.
 - **Sites that know their space**: send a site to a space and its links open there, from any app.
 - **A timetable** that switches spaces on its own, and a **focus timer** that shuts the other spaces for 25 or 50 minutes.
-- **Citations**: copy the page as an APA or MLA reference.
+- **Notes over the page** (⌘⇧E): a see-through notebook that floats over what you're reading. Each page gets its own notebook, and it's there again when you come back. Notebooks have pages, headings and to-dos; right-click a passage to quote it with a link back, add a capture, or mark a moment in a video. Hold ⌥ to see through it. Search notes from the command bar, and save them as Markdown or PDF.
+- **Remind me and Snooze**: right-click a tab to get a notification about it at a time you pick, or the next time you open its space. A snoozed tab leaves the sidebar until then.
+- **Watch a page**: right-click part of a page (or use the tab's menu) and Cairn checks it every so often, and tells you when it changes.
+- **Text you type is kept**: if a tab closes or crashes before you send what you wrote in it, Cairn offers it back next time you open the page. Password, card and code fields are never kept, and nothing is kept in a private space.
+- **Find in all tabs** (⌘⇧F) searches the text of every open tab at once.
+- **Where you left off**: open a long page again and Cairn offers to take you back to where you'd read to, and a thin line under the tab shows how far that is. On pinned tabs, favorites and watched pages it can highlight what's new since your last visit.
+- **Send to phone**: with sync on, a tab sent from the menu shows up at the top of the iPhone and Android apps.
+- **Quiet hours per space**: a space can turn off site notifications while you're in it.
+- **Citations**: copy the page as an APA, MLA or Chicago reference, or copy a link that jumps to the text you've selected.
 - **Link hints** (⌘J) to click links from the keyboard, and **shortcuts you can change** in Settings.
 - **Extensions (preview)** from the Chrome Web Store, turned on in Settings. Each one's buttons sit in the sidebar. Extensions that need parts of Chrome that Cairn doesn't have yet won't work, and on Linux an extension's background can't add right-click items or open windows yet.
 - **For developers**: JSON opens as a tree, and the command bar finds servers running on localhost.
@@ -76,6 +84,7 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 - **Extensions** are off by default. Turned on, adding one downloads it from the Chrome Web Store's servers (Cairn checks Google's signature before unpacking it), and every five hours Cairn asks those servers whether the extensions you added have updates. Those requests carry each extension's ID and version, and nothing about your browsing. What an extension itself sends is up to its maker.
 - When a space is signed in to Google, Cairn asks Google which address that is (the request Chrome makes for its profile menu), to show it next to the space.
 - Twice a day it asks GitHub for the latest Cairn release. On Windows and the Linux AppImage it downloads a newer one from GitHub and installs it when you restart; on the Mac and the .deb it tells you it's out. Turn this off with `behavior.checkUpdates` or in Settings.
+- **Watched pages** are fetched by Cairn on their own, every 15 minutes to 12 hours as you choose, with that space's logins. Notes, kept text and reading positions stay on your computer and never sync.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
 
 ## Keyboard
@@ -94,6 +103,8 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 | Find in page | ⌘F | Ctrl+F |
 | Copy the page's URL | ⌘⇧C | Ctrl+Shift+C |
 | Copy a citation (APA) | ⌥⇧⌘C | Ctrl+Shift+Alt+C |
+| Notes over the page | ⌘⇧E | Ctrl+Shift+E |
+| Find in all tabs | ⌘⇧F | Ctrl+Shift+F |
 | Click a link with the keyboard | ⌘J | Ctrl+J |
 | Favorites and pinned tabs 1 to 9 | ⌘1 to ⌘9 | Ctrl+1 to Ctrl+9 |
 | Back or forward | ⌘[ / ⌘], or swipe two fingers on the page | Ctrl+[ / Ctrl+] |

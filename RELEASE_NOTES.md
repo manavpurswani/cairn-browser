@@ -27,7 +27,11 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 - Netflix, Spotify and most protected video play, using the Widevine module Google provides to browsers. Cairn downloads it the first time you open it.
 - Send a site to a space and its links open there. Links from other apps open in a card where you pick the space, and so do a pinned tab's links to other sites (Peek).
 - Spaces can follow a timetable, and a focus timer shuts the other spaces for 25 or 50 minutes.
-- Copy a citation (APA or MLA), click links from the keyboard (⌘J), duplicate a tab with its history (⇧⌘D), and change any shortcut in Settings.
+- Notes over the page (⇧⌘E): a see-through notebook for the page you're reading, with pages, to-dos, quotes that link back, captures and video moments. It comes back with the page, and saves as Markdown or PDF.
+- Right-click a tab to be reminded about it later, or to snooze it out of the sidebar until a time you pick.
+- Watch part of a page and get a notification when it changes. Text you type into a page is kept for a week in case the tab closes before you send it (never from password or card fields).
+- Find in all tabs (⇧⌘F), go back to where you'd read to on long pages, see what's new on pages you pin or watch, send a tab to your phone, and turn off site notifications per space.
+- Copy a citation (APA, MLA or Chicago), copy a link to the text you've selected, click links from the keyboard (⌘J), duplicate a tab with its history (⇧⌘D), and change any shortcut in Settings.
 - Extensions from the Chrome Web Store, as a preview you turn on in Settings. Cairn checks Google's signature on each one before installing it. Many popular ones work, such as Dark Reader, Bitwarden, Proton Pass and Grammarly; some, like 1Password and LastPass, don't yet. On Linux, extensions can't add right-click items yet.
 - JSON opens as a tree; type "localhost" in ⌘T to find your dev servers.
 - Text size per space, a large layout, a high-contrast theme, and optional sync through iCloud Drive or Google Drive.
