@@ -43,7 +43,16 @@ function textOf(el: HTMLElement): string {
   return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : el.innerText;
 }
 
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Typing not yet reported, by field: sent after a short pause, or at once when the page goes away. */
+const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; send: () => void }>();
+
+function flush(): void {
+  for (const { timer, send } of pending.values()) {
+    clearTimeout(timer);
+    send();
+  }
+  pending.clear();
+}
 
 function onInput(e: Event, frameIndex: number | null): void {
   if (!e.isTrusted) return;
@@ -63,14 +72,13 @@ function onInput(e: Event, frameIndex: number | null): void {
   if (!fieldAllowed(info)) return;
   const field = describe(el, frameIndex);
   if (!field) return;
-  clearTimeout(timers.get(field));
-  timers.set(
-    field,
-    setTimeout(() => {
-      const text = textOf(el);
-      ipcRenderer.send("cairn:draft", { field, label: info.label, text: worthKeeping(text) ? text : "" });
-    }, 1200),
-  );
+  clearTimeout(pending.get(field)?.timer);
+  const send = (): void => {
+    pending.delete(field);
+    const text = textOf(el);
+    ipcRenderer.send("cairn:draft", { field, label: info.label, text: worthKeeping(text) ? text : "" });
+  };
+  pending.set(field, { timer: setTimeout(send, 700), send });
 }
 
 /** A form sent: what was typed in it has gone where it was going. */
@@ -95,8 +103,20 @@ function onScroll(): void {
   }, 800);
 }
 
+// Closing a tab asks first, so what you typed in the last moment isn't lost (Cairn waits a
+// moment for the answer). Answered in every top frame, so pages that keep nothing don't hold it up.
+if (window.top === window) {
+  ipcRenderer.on("cairn:flush", () => {
+    flush();
+    ipcRenderer.send("cairn:flushed");
+  });
+}
+
 // Web pages only: never extension pages, Cairn's own UI or files.
 if (window.top === window && /^https?:$/.test(location.protocol)) {
+  // Leaving the page (reload, a link, going back) or the field: report now, not after the pause.
+  window.addEventListener("pagehide", flush);
+  document.addEventListener("focusout", flush, true);
   document.addEventListener("input", (e) => onInput(e, null), true);
   document.addEventListener("submit", onSubmit, true);
   window.addEventListener("scroll", onScroll, { passive: true });

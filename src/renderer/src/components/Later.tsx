@@ -9,6 +9,7 @@ import { act, hostOf, useApp, useT } from "../use-cairn";
 import { activeSpace, isTab, locate } from "../../../shared/library";
 import type { TabItem } from "../../../shared/library";
 import { LATER_PRESETS, presetTime } from "../../../shared/later";
+import { WATCH_EVERY } from "../../../shared/watch";
 import type { LaterPreset } from "../../../shared/later";
 import { Favicon } from "./Favicon";
 
@@ -140,8 +141,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Row({ icon, title, sub, onOpen, children }: { icon: ReactNode; title: string; sub: string; onOpen?: () => void; children?: ReactNode }) {
-  return (
+function Row({ icon, title, sub, onOpen, children, below }: { icon: ReactNode; title: string; sub: string; onOpen?: () => void; children?: ReactNode; below?: ReactNode }) {
+  const row = (
     <li className="group flex items-center gap-2.5 rounded-c px-1.5 py-1.5 hover:bg-hover">
       <span className="grid size-5 shrink-0 place-items-center">{icon}</span>
       <button type="button" onClick={onOpen} disabled={!onOpen} className="min-w-0 flex-1 text-left disabled:cursor-default">
@@ -150,6 +151,13 @@ function Row({ icon, title, sub, onOpen, children }: { icon: ReactNode; title: s
       </button>
       {children && <span className="flex shrink-0 gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">{children}</span>}
     </li>
+  );
+  if (!below) return row;
+  return (
+    <>
+      {row}
+      <li>{below}</li>
+    </>
   );
 }
 
@@ -167,6 +175,13 @@ export function LaterTab() {
   const { library } = state;
   const t = useT();
   const when = useWhen();
+  /** The watched page whose "how often" choices are showing. */
+  const [picking, setPicking] = useState<string | null>(null);
+  const every = (m: number) => (m < 60 ? t("watch.minutes", { n: m }) : t("watch.hours", { n: m / 60 }));
+  const nextCheck = (checkedAt: number, m: number) => {
+    const next = checkedAt + m * 60_000;
+    return next - Date.now() < 60_000 ? t("watch.soon") : t("watch.next", { when: when(next) });
+  };
   const tabs = Object.values(library.items).filter(isTab);
   const reminders = tabs.filter((i) => i.remindAt || i.remindSpace).sort((a, b) => (a.remindAt ?? Infinity) - (b.remindAt ?? Infinity));
   const snoozed = tabs.filter((i) => i.snoozeUntil).sort((a, b) => (a.snoozeUntil ?? 0) - (b.snoozeUntil ?? 0));
@@ -207,9 +222,32 @@ export function LaterTab() {
               key={w.id}
               icon={w.changedAt && !w.seen ? <span className="size-2 rounded-full bg-accent" aria-label={t("watch.changed")} /> : <Eye size={14} className="text-ink-3" aria-hidden />}
               title={w.label || hostOf(w.url)}
-              sub={w.error ? t("watch.error") : w.changedAt && !w.seen ? `${t("watch.changed")}: ${w.change}` : w.checkedAt ? t("watch.checked", { when: when(w.checkedAt) }) : t("watch.waiting")}
+              sub={w.error ? t("watch.error") : w.changedAt && !w.seen ? `${t("watch.changed")}: ${w.change}` : w.checkedAt ? `${t("watch.checked", { when: when(w.checkedAt) })} · ${nextCheck(w.checkedAt, w.every)}` : t("watch.waiting")}
               onOpen={() => void act({ type: "watch", op: "open", id: w.id })}
+              below={
+                picking === w.id && (
+                  <div role="group" aria-label={t("watch.howOften")} className="flex flex-wrap gap-1 pb-1 pl-9">
+                    {WATCH_EVERY.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={w.every === m}
+                        onClick={() => {
+                          void act({ type: "watch", op: "every", id: w.id, every: m });
+                          setPicking(null);
+                        }}
+                        className={`press h-6 rounded-[6px] px-2 text-[11.5px] tabular-nums ${w.every === m ? "bg-accent text-white" : "bg-hover text-ink-2 hover:bg-active hover:text-ink"}`}
+                      >
+                        {every(m)}
+                      </button>
+                    ))}
+                  </div>
+                )
+              }
             >
+              <Tiny label={t("watch.howOften")} onClick={() => setPicking(picking === w.id ? null : w.id)}>
+                <Clock size={12} />
+              </Tiny>
               <Tiny label={t("watch.checkNow")} onClick={() => void act({ type: "watch", op: "check", id: w.id })}>
                 <RefreshCw size={12} />
               </Tiny>

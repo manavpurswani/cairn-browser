@@ -9,7 +9,7 @@
  */
 import { iconIsDark } from "./icon-tone";
 import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, screen, session, shell, WebContentsView } from "electron";
-import type { ContextMenuParams, DownloadItem, IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage, Rectangle, Session, WebContents } from "electron";
+import type { ContextMenuParams, DownloadItem, IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage, Rectangle, Session, WebContents } from "electron";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import type { FSWatcher } from "node:fs";
@@ -212,6 +212,8 @@ export class Cairn {
   private readonly loadedAt = new Map<number, number>();
   /** Drafts already offered back this session, so a page doesn't ask twice. */
   private readonly offeredDrafts = new Set<string>();
+  /** Pages closing (by WebContents id) whose last typing may still arrive: which tab, and whether it's in a private space. */
+  private readonly leaving = new Map<number, { id: string; private: boolean }>();
   /** Kept tabs that loaded in the background: compare what's new when you first look at them. */
   private readonly newsPending = new Set<string>();
   /** What's new on a tab, waiting for "Show me". */
@@ -323,15 +325,16 @@ export class Cairn {
       if (e.senderFrame !== e.sender.mainFrame || !raw || typeof raw !== "object") return;
       const { field, label, text } = raw as Record<string, unknown>;
       if (typeof field !== "string" || typeof text !== "string" || field.length > 400) return;
-      const id = this.tabOf(e.sender);
+      const leaving = this.leaving.get(e.sender.id);
+      const id = this.tabOf(e.sender) ?? leaving?.id;
       const key = pageKey(e.sender.getURL());
-      if (!id || !key || locate(this.library, id)?.space?.private) return;
+      if (!id || !key || (leaving ? leaving.private : locate(this.library, id)?.space?.private)) return;
       if (this.memory.keepDraft(key, e.sender.getURL(), field, typeof label === "string" ? label : "", text)) this.emit();
     });
     ipcMain.on("cairn:draft-sent", (e, raw: unknown) => {
       if (e.senderFrame !== e.sender.mainFrame || !Array.isArray(raw)) return;
       const key = pageKey(e.sender.getURL());
-      if (!key || !this.tabOf(e.sender)) return;
+      if (!key || !(this.tabOf(e.sender) ?? this.leaving.get(e.sender.id))) return;
       if (this.memory.sent(key, raw.filter((f): f is string => typeof f === "string").slice(0, 200))) this.emit();
     });
     ipcMain.on("cairn:scroll", (e, raw: unknown) => {
@@ -1208,6 +1211,36 @@ export class Cairn {
     wc.focus();
   }
 
+  /**
+   * Closes a page once it has handed over what you typed in the last moment (src/preload/memory.ts
+   * waits a little after each key): at most 300 ms, silent, and already off screen meanwhile.
+   */
+  private closeAfterFlush(wc: WebContents, id: string, isPrivate: boolean): void {
+    if (wc.isDestroyed()) return;
+    const wcId = wc.id;
+    this.leaving.set(wcId, { id, private: isPrivate });
+    wc.setAudioMuted(true);
+    let done = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      ipcMain.removeListener("cairn:flushed", answered);
+      if (!wc.isDestroyed()) wc.close();
+      this.leaving.delete(wcId);
+    };
+    const answered = (e: IpcMainEvent): void => {
+      if (e.sender === wc) finish();
+    };
+    const timer = setTimeout(finish, 300);
+    ipcMain.on("cairn:flushed", answered);
+    try {
+      wc.send("cairn:flush");
+    } catch {
+      finish();
+    }
+  }
+
   private closePeek(): void {
     const view = this.peekView;
     if (!view) return;
@@ -1319,16 +1352,19 @@ export class Cairn {
     }
   }
 
-  private unload(id: string): void {
+  /** Takes a tab's page away; `secret` says whether it was in a private space (unknown counts as private). */
+  private unload(id: string, secret?: boolean): void {
     const view = this.views.get(id);
     if (!view) return;
+    const where = locate(this.library, id);
+    const isPrivate = secret ?? (!where || where.space?.private === true);
     if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
     this.extensions?.removeTab(view.webContents);
     this.partitions.delete(view.webContents.id);
     if (this.inSplit(id)) this.split = removePane(this.split, id);
     if (this.reader?.tabId === id) this.exitReader();
-    view.webContents.close();
     this.views.delete(id);
+    this.closeAfterFlush(view.webContents, id, isPrivate);
     delete this.live[id];
     this.insertedCss.delete(id);
     const i = this.lru.indexOf(id);
@@ -1752,6 +1788,7 @@ export class Cairn {
     const item = this.tab(id);
     const where = locate(this.library, id);
     if (!item || !where) return;
+    const secret = where.space?.private === true;
     // Closing a tab removes it, pinned ones too (⇧⌘T brings it back). A favorite stays in the
     // dock: closing one only puts its page to sleep.
     if (where.zone !== "favorites") {
@@ -1765,7 +1802,7 @@ export class Cairn {
       removeItem(this.library, id);
     }
     const wasActive = this.activeTabId === id;
-    this.unload(id);
+    this.unload(id, secret);
     if (wasActive) {
       this.activeTabId = null;
       const space = activeSpace(this.library);

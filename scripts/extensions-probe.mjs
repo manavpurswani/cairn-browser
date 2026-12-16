@@ -395,6 +395,28 @@ try {
   }, formTab);
   check("pinching zooms the page", typeof scale === "number" && scale > 1.05, `${scale}; zoom events: ${JSON.stringify(await main(() => globalThis.__cairnZoom))}`);
 
+  // Typing and closing the tab at once (⌘W straight after the last key) still keeps the text.
+  const fast = page.replace("/page", "/form-fast");
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), fast);
+  const fastContents = await waitFor(() => findContents(fast));
+  const fastTab = await findTab(fast);
+  const closedFast = await main(async ({ webContents }, [i, tab]) => {
+    const w = webContents.fromId(i);
+    if (!w) return "no page";
+    try {
+      if (!w.debugger.isAttached()) w.debugger.attach("1.3");
+      await w.debugger.sendCommand("Runtime.evaluate", { expression: "document.getElementById('msg').focus()" });
+      await w.debugger.sendCommand("Input.insertText", { text: "Typed in a hurry and closed the very next moment, before any pause." });
+      w.debugger.detach();
+      await globalThis.__cairnAct({ type: "close", id: tab });
+      return "closed";
+    } catch (e) {
+      return `cdp: ${e?.message ?? e}`;
+    }
+  }, [fastContents, fastTab]);
+  const keptFast = await waitFor(async () => (await main(() => globalThis.__cairnState().drafts)).find((d) => d.url.includes("/form-fast")) ?? null, 20, 250);
+  check("text typed just before closing the tab is kept", keptFast?.words >= 10, `${closedFast}; ${JSON.stringify(keptFast)}`);
+
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
   const privateCount = await main(({ session }) => session.fromPartition("cairn-private").extensions.getAllExtensions().length);

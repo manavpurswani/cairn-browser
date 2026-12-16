@@ -27,7 +27,9 @@ export interface Watch {
 }
 
 export const WATCH_LIMITS = { count: 30, text: 4000 } as const;
-export const WATCH_EVERY = [15, 30, 60, 180, 720] as const;
+/** How often a page can be checked, in minutes; a new watch starts at WATCH_DEFAULT. */
+export const WATCH_EVERY = [5, 15, 30, 60, 180, 720] as const;
+export const WATCH_DEFAULT = 15;
 
 /** Text as compared: spaces collapsed, and the clock-like bits pages update on their own dropped. */
 export function normalizeWatched(text: string): string {

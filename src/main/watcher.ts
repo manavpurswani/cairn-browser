@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { net, WebContentsView } from "electron";
 import { debouncedWriter, readJson } from "./store";
 import { WORLD, watchRead } from "./page-scripts";
-import { nextDue, normalizeWatched, readWatches, WATCH_EVERY, WATCH_LIMITS, whatChanged } from "../shared/watch";
+import { nextDue, normalizeWatched, readWatches, WATCH_DEFAULT, WATCH_EVERY, WATCH_LIMITS, whatChanged } from "../shared/watch";
 import type { Watch } from "../shared/watch";
 import type { WatchInfo } from "../shared/state";
 
@@ -66,7 +66,7 @@ export class Watcher {
     if (this.watches.length >= WATCH_LIMITS.count) return null;
     const existing = this.watches.find((w) => w.url === url && w.selector === selector);
     if (existing) return existing;
-    const watch: Watch = { id: `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, url, account, selector, label: label.slice(0, 160), text: "", every: 60, checkedAt: 0, changedAt: null, seen: true, change: "", error: null };
+    const watch: Watch = { id: `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, url, account, selector, label: label.slice(0, 160), text: "", every: WATCH_DEFAULT, checkedAt: 0, changedAt: null, seen: true, change: "", error: null };
     this.watches.unshift(watch);
     this.save();
     void this.check(watch);
