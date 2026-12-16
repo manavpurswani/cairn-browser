@@ -23,6 +23,11 @@ interface Drop {
 }
 
 export const DRAG_TYPE = "application/x-cairn-item";
+/** Where a drag past the bottom of a folder's last tab lands: just after the folder. */
+interface Exit {
+  index: number;
+  folderId?: string;
+}
 /** A space chip being dragged along the switcher to reorder spaces. */
 const SPACE_DRAG = "application/x-cairn-space";
 
@@ -132,7 +137,8 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     if (!id || !target) return;
     let index = target.index;
     if (target.into && target.folderId) {
-      void act({ type: "move", id, to: "pinned", index: 0, folderId: target.folderId });
+      // Dropped on a folder's name: after everything already in it.
+      void act({ type: "move", id, to: "pinned", index: Number.MAX_SAFE_INTEGER, folderId: target.folderId });
       return;
     }
     const list = lists(target.zone, target.folderId);
@@ -141,13 +147,19 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     void act({ type: "move", id, to: target.zone, index, folderId: target.folderId });
   };
 
-  const dropProps = (zone: Zone, index: number, folderId?: string) => ({
+  /**
+   * Where a drag over a row lands: above it, or below it. The last tab in a folder has two
+   * "below"s: just under its middle stays in the folder, its bottom edge leaves it (`exit`).
+   */
+  const dropProps = (zone: Zone, index: number, folderId?: string, exit?: Exit) => ({
     onDragOver: (e: DragEvent<HTMLElement>) => {
       if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
       e.preventDefault();
+      e.stopPropagation();
       const rect = e.currentTarget.getBoundingClientRect();
-      const after = e.clientY > rect.top + rect.height / 2;
-      setDrop({ zone, index: after ? index + 1 : index, folderId });
+      const y = (e.clientY - rect.top) / rect.height;
+      if (exit && y >= 0.8) setDrop({ zone: "pinned", index: exit.index, folderId: exit.folderId });
+      else setDrop({ zone, index: y >= 0.5 ? index + 1 : index, folderId });
     },
     onDrop,
   });
@@ -164,20 +176,21 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     );
   };
 
-  const row = (id: string, zone: Zone, index: number, depth: number, folderId?: string): ReactNode => {
+  const row = (id: string, zone: Zone, index: number, depth: number, folderId?: string, exit?: Exit): ReactNode => {
     const item = library.items[id];
     if (!item) return null;
     if (item.kind === "folder") {
       const inside = drop?.into && drop.folderId === id;
       return (
         <li key={id}>
-          <DropLine show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
+          <DropLine depth={depth} show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
           <div
             draggable
             onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, id)}
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
               e.preventDefault();
+              e.stopPropagation();
               const rect = e.currentTarget.getBoundingClientRect();
               const y = (e.clientY - rect.top) / rect.height;
               if (y > 0.25 && y < 0.75) setDrop({ zone, index, folderId: id, into: true });
@@ -193,7 +206,15 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             <Folder size={15} aria-hidden />
             {renaming === id ? <RenameInput value={item.name} onDone={(name) => { setRenaming(null); if (name !== null) void act({ type: "rename", id, name }); }} /> : <span className="flex-1 truncate font-medium">{item.name}</span>}
           </div>
-          {item.open && <ul>{item.children.map((c, i) => row(c, "pinned", i, depth + 1, id))}{item.children.length === 0 && <li className="row flex items-center text-ink-3" style={{ paddingLeft: 36 + depth * 14 }}>…</li>}</ul>}
+          {item.open && (
+            <ul>
+              {item.children.map((c, i) => row(c, "pinned", i, depth + 1, id, i === item.children.length - 1 ? { index: index + 1, folderId } : undefined))}
+              {item.children.length === 0 && <li className="row flex items-center text-ink-3" style={{ paddingLeft: 36 + depth * 14 }}>…</li>}
+              <li>
+                <DropLine depth={depth + 1} show={drop?.folderId === id && drop.index === item.children.length && !drop.into} />
+              </li>
+            </ul>
+          )}
         </li>
       );
     }
@@ -209,7 +230,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     const fades = fading(left, hours);
     return (
       <li key={id}>
-        <DropLine show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
+        <DropLine depth={depth} show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
         <div
           role="button"
           tabIndex={0}
@@ -217,7 +238,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           draggable
           title={fades && left !== null ? t("tab.archivesIn", { time: inTime(left, t) }) : undefined}
           onDragStart={(e) => startTabDrag(e, id)}
-          {...dropProps(zone, index, folderId)}
+          {...dropProps(zone, index, folderId, exit)}
           onClick={() => void act({ type: "activate", id })}
           onKeyDown={(e) => e.key === "Enter" && void act({ type: "activate", id })}
           onAuxClick={(e) => e.button === 1 && void act({ type: "close", id })}
@@ -603,8 +624,9 @@ function FavoritesDock({ drop, setDrop, onDrop, startDrag, onMenu, containerDrop
   );
 }
 
-function DropLine({ show }: { show: boolean }) {
-  return <div aria-hidden className={`mx-2 h-0.5 rounded-full ${show ? "bg-accent" : "bg-transparent"}`} />;
+/** Where a dragged row will land, indented to the depth it will land at (inside a folder, or not). */
+function DropLine({ show, depth = 0 }: { show: boolean; depth?: number }) {
+  return <div aria-hidden className={`mr-2 h-0.5 rounded-full ${show ? "bg-accent" : "bg-transparent"}`} style={{ marginLeft: 8 + depth * 14 }} />;
 }
 
 /**
