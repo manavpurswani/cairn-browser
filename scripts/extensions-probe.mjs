@@ -190,6 +190,22 @@ try {
     return o?.kind === "peek" ? o : null;
   }, 25);
   check("a pinned tab's link to another site opens in Peek", peeked?.url?.startsWith(elsewhere(2)) === true, JSON.stringify(peeked?.url ?? null));
+  if (!peeked) {
+    const why = await main(({ BrowserWindow, webContents }, [i, u]) => {
+      const s = globalThis.__cairnState();
+      const space = s.library.spaces.find((x) => x.pinned.includes(i) || x.today.includes(i));
+      return {
+        zone: space ? (space.pinned.includes(i) ? "pinned" : "today") : "none",
+        url: s.library.items[i]?.url,
+        overlay: s.overlay?.kind ?? null,
+        windows: BrowserWindow.getAllWindows().length,
+        contents: webContents.getAllWebContents().map((w) => `${w.getType()} ${w.getURL().slice(0, 80)}`),
+        dispositions: globalThis.__cairnOpens ?? [],
+        u,
+      };
+    }, [peekId, peekFrom]);
+    console.log(`      ${JSON.stringify(why)}`);
+  }
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
 
   // The private space never gets extensions.

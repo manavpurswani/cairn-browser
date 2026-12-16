@@ -108,6 +108,7 @@ void app.whenReady().then(() => {
     const hooks = globalThis as Record<string, unknown>;
     hooks.__cairnAct = (a: Action) => instance.act(a);
     hooks.__cairnState = () => instance.state();
+    hooks.__cairnOpens = [];
     hooks.__cairnBrowsers = () => instance.browsers();
     hooks.__cairnExtensions = instance.extensionTestHooks();
     hooks.__cairnNotice = (url: string) => {

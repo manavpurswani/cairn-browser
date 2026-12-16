@@ -1305,6 +1305,7 @@ export class Cairn {
           },
         };
       }
+      (globalThis as { __cairnOpens?: string[] }).__cairnOpens?.push(`${details.disposition} ${locate(this.library, id)?.zone ?? "?"} ${details.url}`);
       // A link from a tab you keep (or any tab, by setting) to another site: a Peek card, as in Arc.
       if (!local && shouldPeek(this.setup.behavior.peekLinks, locate(this.library, id)?.zone ?? null, wc.getURL(), details.url, details.disposition)) {
         this.peek(details.url, this.partitions.get(wc.id));
