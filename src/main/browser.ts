@@ -1682,8 +1682,9 @@ export class Cairn {
     const item = this.tab(id);
     const where = locate(this.library, id);
     if (!item || !where) return;
-    // Closing a pinned tab or favorite only unloads it; closing a today tab removes it.
-    if (where.zone === "today") {
+    // Closing a tab removes it, pinned ones too (⇧⌘T brings it back). A favorite stays in the
+    // dock: closing one only puts its page to sleep.
+    if (where.zone !== "favorites") {
       this.closed.push({ url: this.live[id]?.url || item.url, title: item.title });
       // Its children move up to its own parent (or the top), keeping their place in the tree.
       for (const other of Object.values(this.library.items)) {
@@ -1698,7 +1699,7 @@ export class Cairn {
     if (wasActive) {
       this.activeTabId = null;
       const space = activeSpace(this.library);
-      const next = where.zone === "today" ? space.today.find((t) => t !== id) : undefined;
+      const next = where.zone !== "favorites" ? space.today.find((t) => t !== id && !this.tab(t)?.snoozeUntil) : undefined;
       if (next) this.activate(next);
       else this.layout();
     }

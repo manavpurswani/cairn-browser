@@ -241,6 +241,10 @@ try {
     console.log(`      ${JSON.stringify({ ...why, before: peekTab, after: pinnedTab, clicked })}`);
   }
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+  // Closing a pinned tab removes it from the sidebar (it used to only put its page to sleep).
+  await main((_e, i) => globalThis.__cairnAct({ type: "close", id: i }), peekId);
+  const pinnedGone = await main((_e, i) => !globalThis.__cairnState().library.items[i] && !globalThis.__cairnState().library.spaces.some((s) => s.pinned.includes(i)), peekId);
+  check("closing a pinned tab removes it", pinnedGone === true);
 
   // The Library's Capture button, then Enter: the whole page, saved to the Library's own folder.
   const capsBefore = await main(() => globalThis.__cairnState().captures.length);
