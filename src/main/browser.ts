@@ -1484,8 +1484,12 @@ export class Cairn {
     this.lru.push(id);
     if (this.view !== "browser" && this.view !== "onboarding") this.view = "browser";
     const selected = this.ensureView(id);
-    // Coming back to the tab whose video popped out: put it back in the page.
-    if (selected) void selected.webContents.executeJavaScript(PIP_EXIT, true).catch(() => undefined);
+    // Coming back to the tab whose video popped out: put it back in the page. It's yours again,
+    // so its links open as usual (the pop-out's short guard against windows ends here).
+    if (selected) {
+      this.pipAt.delete(selected.webContents.id);
+      void selected.webContents.executeJavaScript(PIP_EXIT, true).catch(() => undefined);
+    }
     if (selected) this.extensions?.selectTab(selected.webContents);
     this.layout();
     this.activeContents()?.focus();
