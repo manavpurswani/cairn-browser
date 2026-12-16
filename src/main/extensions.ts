@@ -5,6 +5,7 @@
  * private space's in-memory session never gets extensions (as in Chrome's incognito). The
  * chrome.* APIs Electron lacks (toolbar buttons, popups, tabs, menus, notifications) come from
  * electron-chrome-extensions (MIT), with one check added: a message must come from the extension it names.
+ * chrome.alarms, which the library lacks too, is Cairn's own (src/main/alarms.ts).
  */
 import { app, BrowserWindow, type ContextMenuParams, type MenuItem, type Session, type WebContents } from "electron";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { rm } from "node:fs/promises";
 import { join, normalize, sep } from "node:path";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
 import { fromExtension, type ExtensionInfo } from "../shared/extensions";
+import { ExtensionAlarms } from "./alarms";
 import { isExtensionId } from "./crx";
 import { checkForUpdate, compareVersions, fetchExtension, isVersion, type Unpacked } from "./webstore";
 
@@ -36,7 +38,13 @@ type Listener = { type: string; host?: WebContents };
 export interface Router {
   onExtensionMessage(event: SenderEvent, id: string | undefined, ...rest: unknown[]): Promise<unknown>;
   addListener(listener: Listener, id: string, name: string): void;
+  /** Starts the extension's worker if it has to, then delivers the event. */
+  sendEvent(id: string, name: string, ...args: unknown[]): void;
+  handle(name: string, callback: (event: { extension: { id: string } }, ...args: unknown[]) => unknown, opts?: { permission?: string }): void;
 }
+
+/** Extension pages' and workers' preload: the library's, with chrome.alarms added first (src/preload/extension-api.ts). */
+const EXTENSION_PRELOAD = join(__dirname, "../preload/extension-api.js");
 
 /** Where a message to the extension system came from: the page's address, or the service worker's scope. */
 export function senderUrl(event: SenderEvent): string | undefined {
@@ -48,7 +56,7 @@ export function senderUrl(event: SenderEvent): string | undefined {
  * The library takes the extension ID a page sends at its word. This makes it check: a call or an
  * event listener must come from chrome-extension://<that id>/, so one extension can't act as another.
  */
-export function harden(router: Router): void {
+export function harden(router: Pick<Router, "onExtensionMessage" | "addListener">): void {
   const call = router.onExtensionMessage.bind(router);
   router.onExtensionMessage = (event, id, ...rest) => {
     if (id !== undefined && !fromExtension(senderUrl(event), id)) return Promise.reject(new Error("Cairn: message from outside the extension it names"));
@@ -96,6 +104,7 @@ export function installedIn(dir: string): { id: string; version: string; path: s
 export class Extensions {
   readonly dir = join(app.getPath("userData"), "Extensions");
   private readonly apis = new Map<Session, ElectronChromeExtensions>();
+  private readonly alarms = new Map<Session, ExtensionAlarms>();
   private on = false;
   private timer: NodeJS.Timeout | null = null;
   /** Updates that ask for more than the version you added; they wait until you add the extension again. */
@@ -152,7 +161,21 @@ export class Extensions {
           if (win !== this.host.win && !win.isDestroyed()) win.close();
         },
       });
-      harden((api as unknown as { ctx: { router: Router } }).ctx.router);
+      const router = (api as unknown as { ctx: { router: Router } }).ctx.router;
+      harden(router);
+      // The library's own preload, swapped for one that adds chrome.alarms before the library freezes chrome.
+      s.unregisterPreloadScript("crx-mv2-preload");
+      s.unregisterPreloadScript("crx-mv3-preload");
+      s.registerPreloadScript({ id: "cairn-crx-frame", type: "frame", filePath: EXTENSION_PRELOAD });
+      s.registerPreloadScript({ id: "cairn-crx-worker", type: "service-worker", filePath: EXTENSION_PRELOAD });
+      const alarms = new ExtensionAlarms(join(s.storagePath ?? app.getPath("userData"), "Cairn Extension Alarms.json"), (id, alarm) => router.sendEvent(id, "alarms.onAlarm", alarm), () => this.on);
+      const opts = { permission: "alarms" };
+      router.handle("alarms.create", (e, name, info) => alarms.create(e.extension.id, name, info), opts);
+      router.handle("alarms.get", (e, name) => alarms.get(e.extension.id, name), opts);
+      router.handle("alarms.getAll", (e) => alarms.getAll(e.extension.id), opts);
+      router.handle("alarms.clear", (e, name) => alarms.clear(e.extension.id, name), opts);
+      router.handle("alarms.clearAll", (e) => alarms.clearAll(e.extension.id), opts);
+      this.alarms.set(s, alarms);
       this.apis.set(s, api);
       s.extensions.on("extension-loaded", () => this.host.changed());
       s.extensions.on("extension-unloaded", () => this.host.changed());
@@ -192,7 +215,8 @@ export class Extensions {
       const ext = await s.extensions.loadExtension(path);
       const manifest = ext.manifest as { manifest_version?: number; background?: { service_worker?: string } };
       if (manifest.manifest_version === 3 && manifest.background?.service_worker) {
-        await s.serviceWorkers.startWorkerForScope(`chrome-extension://${ext.id}/`).catch(() => undefined);
+        // A worker that won't start leaves the extension with no popup, icon state or page scripts: say why.
+        await s.serviceWorkers.startWorkerForScope(`chrome-extension://${ext.id}/`).catch((e: unknown) => console.error(`Cairn: the extension ${ext.id}'s background worker didn't start:`, e instanceof Error ? e.message : e));
       }
     } catch (e) {
       console.error(`Cairn: couldn't load the extension in ${path}:`, e instanceof Error ? e.message : e);
@@ -273,6 +297,7 @@ export class Extensions {
         s.extensions.removeExtension(id);
       }
     }
+    for (const alarms of this.alarms.values()) alarms.clearAll(id);
     if (path && this.unpacked.includes(path)) this.unpacked = this.unpacked.filter((p) => p !== path);
     else if (isExtensionId(id)) await rm(join(this.dir, id), { recursive: true, force: true });
     this.host.changed();

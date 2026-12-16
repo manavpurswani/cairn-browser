@@ -95,7 +95,8 @@ function onScroll(): void {
   }, 800);
 }
 
-if (window.top === window) {
+// Web pages only: never extension pages, Cairn's own UI or files.
+if (window.top === window && /^https?:$/.test(location.protocol)) {
   document.addEventListener("input", (e) => onInput(e, null), true);
   document.addEventListener("submit", onSubmit, true);
   window.addEventListener("scroll", onScroll, { passive: true });
