@@ -114,6 +114,8 @@ try {
   check("page script runs", marks?.content === "ran");
   check("page script reaches the background worker", marks?.worker === "worker answered", marks?.worker);
   check("the worker can set alarms (chrome.alarms)", marks?.alarms === "cairn-probe", JSON.stringify(marks?.alarms ?? null));
+  // What the library's preload gave the worker (it logs chrome's keys as it starts).
+  console.log(`      ${(await main(() => globalThis.__swLog.filter((l) => l.includes("chrome has")))).join(" | ") || "worker logged no API list"}`);
   if (marks?.worker !== "worker answered") {
     const seen = await inContents(tab, `JSON.stringify(document.documentElement.dataset)`);
     const log = await main(() => globalThis.__swLog.filter((l) => l.includes("cairn-probe")));
@@ -158,6 +160,8 @@ try {
     }, 25);
     check("popup sees the active tab", seen?.tab === page, seen?.tab);
     check("popup reads what the worker stored", seen?.last === page, seen?.last);
+    const apis = await inContents(popup, `document.body.dataset.apis`);
+    check("popup can open tabs (chrome.tabs.create)", typeof apis === "string" && apis.startsWith("tabs.create function"), apis);
   }
 
   // Not extensions, but they need the real app too: duplicating a tab keeps its back history,
@@ -350,22 +354,18 @@ try {
   }, 25);
   check("text typed into a page is kept", kept?.[0]?.words >= 10, `${typed}; ${JSON.stringify(kept?.[0] ?? null)}`);
 
-  // Pinch to zoom on a trackpad, through the DevTools protocol. A Mac sends a pinch gesture (the
-  // page's visual zoom); Windows and Linux send Ctrl+scroll (the page's zoom).
+  // Pinch to zoom on a trackpad, through the DevTools protocol: a touchpad pinch ("mouse" source),
+  // which every OS delivers as a pinch gesture into the page's visual zoom. (Ctrl+scroll with a
+  // mouse wheel is Cairn's zoom-changed handler; DevTools can't send the wheel ticks that fire it.)
   const scale = await main(async ({ webContents }, i) => {
     const w = webContents.fromId(i);
     if (!w) return "no page";
     try {
       if (!w.debugger.isAttached()) w.debugger.attach("1.3");
-      if (process.platform === "darwin") {
-        await w.debugger.sendCommand("Input.synthesizePinchGesture", { x: 200, y: 200, scaleFactor: 2, gestureSourceType: "touch" });
-      } else {
-        for (let n = 0; n < 3; n++) await w.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseWheel", x: 200, y: 200, deltaX: 0, deltaY: -120, modifiers: 2 });
-        await new Promise((r) => setTimeout(r, 500));
-      }
+      await w.debugger.sendCommand("Input.synthesizePinchGesture", { x: 200, y: 200, scaleFactor: 2, gestureSourceType: "mouse" });
       const r = await w.debugger.sendCommand("Runtime.evaluate", { expression: "visualViewport.scale", returnByValue: true });
       w.debugger.detach();
-      return process.platform === "darwin" ? r?.result?.value : w.getZoomFactor();
+      return r?.result?.value;
     } catch (e) {
       return `cdp: ${e?.message ?? e}`;
     }
@@ -400,6 +400,7 @@ try {
       const s = session.fromPartition("persist:cairn");
       const ext = s.extensions.getExtension(i);
       if (!ext) return { loaded: false };
+      const injection = globalThis.__swLog.filter((l) => l.includes(i) && /injectExtensionAPIs|preload-error/.test(l)).slice(0, 2);
       const m = ext.manifest;
       const running = Object.values(s.serviceWorkers.getAllRunning()).some((w) => w.scope?.startsWith(`chrome-extension://${i}/`));
       const popupPath = m.action?.default_popup;
@@ -416,11 +417,9 @@ try {
         popupText = win.isDestroyed() ? "(closed itself)" : await win.webContents.executeJavaScript("document.body?.innerText.replace(/\\s+/g, ' ').trim().slice(0, 80) ?? ''").catch(() => null);
         if (!win.isDestroyed()) win.destroy();
       }
-      return { loaded: true, version: ext.version, worker: m.background?.service_worker ? running : "none", popup: popupPath ? popupText : "no popup", errors: errors.slice(0, 3) };
+      return { loaded: true, version: ext.version, kind: m.background?.type ?? "classic", injection, worker: m.background?.service_worker ? running : "none", popup: popupPath ? popupText : "no popup", errors: errors.slice(0, 3) };
     }, storeId).catch((e) => ({ loaded: true, errors: [`probe: ${e?.message ?? e}`] })), 30_000, { loaded: true, errors: ["probe: timed out"] });
-    // The sidebar's button, as you see it: its icon, or a letter when Cairn couldn't serve one. When
-    // it's a letter, what the icon address answers (from the main process) says whose fault it is.
-    const iconUrl = `crx://extension-icon/${storeId}/32/2?tabId=-1&partition=${encodeURIComponent("persist:cairn")}`;
+    // The sidebar's button, as you see it: its icon, or a letter when Cairn couldn't serve one.
     const button = await ui.evaluate(async (i) => {
       for (let n = 0; n < 20; n++) {
         const el = document.querySelector("browser-action-list")?.shadowRoot?.getElementById(i);
@@ -429,9 +428,31 @@ try {
       }
       return document.querySelector("browser-action-list")?.shadowRoot?.getElementById(i) ? "no image yet" : "NO BUTTON";
     }, storeId);
-    const served = button === "icon" ? "" : await main(async ({ session }, u) => session.defaultSession.fetch(u).then((r) => `${r.status} ${r.headers.get("content-type") ?? ""}`, (e) => `fetch failed: ${e.message}`), iconUrl);
+    // When it's a letter: the address the button asks for, and what it answers to the sidebar page
+    // and to the main process, say whose fault it is.
+    let served = "";
+    if (button !== "icon") {
+      const asked = await ui.evaluate(async (i) => {
+        const list = document.querySelector("browser-action-list");
+        const el = list?.shadowRoot?.getElementById(i);
+        const url = `crx://extension-icon/${i}/32/2?${new URLSearchParams({ tabId: `${el?.tab ?? -1}`, partition: list?.getAttribute("partition") || "_self" })}`;
+        const page = await fetch(url).then(
+          async (r) => `${r.status} ${r.headers.get("content-type") ?? ""} ${(await r.arrayBuffer()).byteLength} bytes`,
+          (e) => `fetch failed: ${e.message}`,
+        );
+        const img = await new Promise((r) => {
+          const im = new Image();
+          im.onload = () => r(`loads ${im.naturalWidth}x${im.naturalHeight}`);
+          im.onerror = () => r("ERROR");
+          im.src = url;
+        });
+        return { url, page, img };
+      }, storeId);
+      const fromMain = await main(async ({ session }, u) => session.defaultSession.fetch(u).then(async (r) => `${r.status} ${(await r.arrayBuffer()).byteLength} bytes`, (e) => `fetch failed: ${e.message}`), asked.url);
+      served = `${asked.url} · page fetch ${asked.page} · <img> ${asked.img} · main ${fromMain}`;
+    }
     const workerLog = await main((_e, i) => (globalThis.__swLog ?? []).filter((l) => l.includes(i)).slice(-4), storeId);
-    console.log(`  ${name}: button ${button}${served ? ` (icon address answers ${served})` : ""}${workerLog.length ? ` · worker said: ${workerLog.join(" | ")}` : ""}`);
+    console.log(`  ${name}: button ${button}${served ? ` (${served})` : ""}${workerLog.length ? ` · worker said: ${workerLog.join(" | ")}` : ""}`);
     if (storeId === "oldceeleldhonbafppcapldpdifcinji") {
       // It checks no text until you accept its privacy policy, on the page it opens when it hears
       // chrome.runtime.onInstalled (Cairn sends that: Electron doesn't).
@@ -448,7 +469,7 @@ try {
       const popup = await main(({ webContents }, i) => webContents.getAllWebContents().filter((w) => w.getURL().startsWith(`chrome-extension://${i}/popup`)).map((w) => (w.isDestroyed() ? "destroyed" : w.getURL().split("/").pop())), storeId);
       check("LanguageTool's popup opens from its button", popup.length > 0, JSON.stringify(popup));
     }
-    console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}`);
+    console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · ${info.kind} worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}${info.injection?.length ? ` · preload: ${info.injection.join(" | ")}` : ""}`);
   }
 } catch (e) {
   failures.push(`probe crashed: ${e instanceof Error ? e.message : e}`);
