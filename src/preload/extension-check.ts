@@ -31,5 +31,6 @@ if (kind === "service-worker" || (typeof location !== "undefined" && location.hr
   };
   look("as it starts");
   // Once the extension's own script has run too: APIs the library added can still be lost after.
-  setTimeout(() => look("3 s later"), 3000);
+  // A worker's preload has no timers; pages do.
+  if (typeof globalThis.setTimeout === "function") globalThis.setTimeout(() => look("3 s later"), 3000);
 }
