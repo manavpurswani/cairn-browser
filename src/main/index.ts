@@ -40,6 +40,11 @@ if (testProfile) {
 // Cairn's own UI is served from cairn://app/. Local pages are kept from reading other local files by src/shared/file-guard.ts.
 // crx:// carries extensions' toolbar icons into that UI (electron-chrome-extensions); it has to count as
 // secure too, or the secure cairn:// page blocks the icons as mixed content.
+// Every renderer sandboxed, the ones Cairn doesn't make too: extensions' background workers run in
+// processes of their own, and their preload (chrome.tabs.create, windows, commands from
+// electron-chrome-extensions) only works in a sandboxed one. Cairn's own pages already were.
+app.enableSandbox();
+
 protocol.registerSchemesAsPrivileged([
   { scheme: "cairn", privileges: { standard: true, secure: true, supportFetchAPI: true } },
   { scheme: "crx", privileges: { secure: true, supportFetchAPI: true } },
