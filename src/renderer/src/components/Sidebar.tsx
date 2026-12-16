@@ -5,7 +5,7 @@ import { createElement, useEffect, useLayoutEffect, useRef, useState } from "rea
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
-import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, scheduledSpace, SPACE_TINTS, TEXT_SIZES } from "../../../shared/library";
+import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, scheduledSpace, SPACE_TINTS, tabsIn, TEXT_SIZES } from "../../../shared/library";
 import { archiveIn, descendants, fading, slotEnd, stackTabs, tabTree, unreadCount } from "../../../shared/sidebar";
 import type { Entry } from "../../../shared/sidebar";
 import type { Account, ScheduleSlot, Space } from "../../../shared/library";
@@ -82,6 +82,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const now = useNow();
   const [drop, setDrop] = useState<Drop | null>(null);
   const [menu, setMenu] = useState<{ id: string; y: number } | null>(null);
+  const [folderMenu, setFolderMenu] = useState<{ id: string; y: number } | null>(null);
   const [accountMenu, setAccountMenu] = useState<{ id: string; y: number } | null>(null);
   const [editing, setEditing] = useState<Space | "new" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -206,6 +207,10 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             onDrop={onDrop}
             onClick={() => void act({ type: "toggleFolder", id })}
             onDoubleClick={() => setRenaming(id)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setFolderMenu({ id, y: e.clientY });
+            }}
             className={`row flex cursor-default items-center gap-2 rounded-c pr-2 text-ink-2 hover:bg-hover ${inside ? "bg-hover ring-2 ring-accent/60" : ""}`}
             style={{ paddingLeft: 8 + depth * 14 }}
           >
@@ -530,6 +535,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
 
       <AnimatePresence>
         {menu && <TabMenu key="menu" id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
+        {folderMenu && <FolderMenu key="folder-menu" id={folderMenu.id} y={folderMenu.y} onClose={() => setFolderMenu(null)} onRename={() => setRenaming(folderMenu.id)} />}
         {accountMenu && <AccountMenu key="account" id={accountMenu.id} y={accountMenu.y} onClose={() => setAccountMenu(null)} />}
         {editing && <SpaceEditor key="editor" space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       </AnimatePresence>
@@ -1324,6 +1330,28 @@ function MenuItem({ onClick, children, danger }: { onClick: () => void; children
     <button type="button" role="menuitem" onClick={onClick} className={`flex h-8 w-full items-center rounded-[8px] px-2.5 text-left hover:bg-hover ${danger ? "text-[#c0392b]" : ""}`}>
       {children}
     </button>
+  );
+}
+
+/** A folder's right-click menu: rename it, or remove it (keeping its tabs, or closing them with it). */
+function FolderMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose: () => void; onRename: () => void }) {
+  const { library } = useApp();
+  const t = useT();
+  const folder = library.items[id];
+  if (folder?.kind !== "folder") return null;
+  const count = tabsIn(library, [id]).length;
+  const go = (fn: () => void) => () => {
+    fn();
+    onClose();
+  };
+  return (
+    <Popover y={y} onClose={onClose}>
+      <MenuItem onClick={go(onRename)}>{t("folder.rename")}</MenuItem>
+      <MenuItem onClick={go(() => void act({ type: "deleteFolder", id, keepTabs: true }))}>{t("folder.ungroup")}</MenuItem>
+      <MenuItem danger onClick={go(() => void act({ type: "deleteFolder", id, keepTabs: false }))}>
+        {count > 1 ? t("folder.deleteCount", { n: count }) : t("folder.delete")}
+      </MenuItem>
+    </Popover>
   );
 }
 

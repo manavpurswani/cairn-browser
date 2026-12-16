@@ -269,6 +269,8 @@ export type Action =
   | { type: "rename"; id: string; name: string }
   | { type: "newFolder" }
   | { type: "toggleFolder"; id: string }
+  /** keepTabs: the folder goes and its tabs take its place; otherwise its tabs close with it. */
+  | { type: "deleteFolder"; id: string; keepTabs: boolean }
   | { type: "move"; id: string; to: "pinned" | "today" | "favorites"; index: number; folderId?: string }
   | { type: "clearToday" }
   | { type: "switchSpace"; id: string }

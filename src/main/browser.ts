@@ -3114,6 +3114,29 @@ export class Cairn {
       case "close":
         this.closeTab(a.id);
         break;
+      case "deleteFolder": {
+        const folder = this.library.items[a.id];
+        const where = locate(this.library, a.id);
+        if (folder?.kind !== "folder" || !where) break;
+        if (a.keepTabs) {
+          // Its tabs (and folders) take its place, in order.
+          where.list.splice(where.list.indexOf(a.id), 1, ...folder.children);
+          delete this.library.items[a.id];
+        } else {
+          for (const id of tabsIn(this.library, [a.id])) {
+            const tab = this.tab(id);
+            if (tab) this.closed.push({ url: this.live[id]?.url || tab.url, title: tab.title });
+            this.unload(id);
+          }
+          removeItem(this.library, a.id);
+          if (this.activeTabId && !this.library.items[this.activeTabId]) {
+            this.activeTabId = null;
+            this.layout();
+          }
+        }
+        this.saveLibrary();
+        break;
+      }
       case "later":
         return this.later(a.id, a.op, a.at);
       case "notes":
