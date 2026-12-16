@@ -105,6 +105,8 @@ export class Extensions {
   readonly dir = join(app.getPath("userData"), "Extensions");
   private readonly apis = new Map<Session, ElectronChromeExtensions>();
   private readonly alarms = new Map<Session, ExtensionAlarms>();
+  /** The page Cairn is telling the library about, while it does (see removeTab). */
+  private forgetting: WebContents | null = null;
   private on = false;
   private timer: NodeJS.Timeout | null = null;
   /** Updates that ask for more than the version you added; they wait until you add the extension again. */
@@ -155,7 +157,11 @@ export class Extensions {
           return [wc, this.host.win];
         },
         selectTab: (wc) => this.host.selectTab(wc),
-        removeTab: (wc) => this.host.closeTab(wc),
+        // chrome.tabs.remove. The library also calls this when Cairn says a page is gone (removeTab
+        // below), and that page's tab must stay: a sleeping or snoozed tab only lost its page.
+        removeTab: (wc) => {
+          if (wc !== this.forgetting) this.host.closeTab(wc);
+        },
         createWindow: async (details) => this.extensionWindow(s, details),
         removeWindow: (win) => {
           if (win !== this.host.win && !win.isDestroyed()) win.close();
@@ -338,11 +344,15 @@ export class Extensions {
     }
   }
 
+  /** A tab's page is gone (closed, asleep or snoozed): extensions stop seeing it. The tab itself is Cairn's business. */
   removeTab(wc: WebContents): void {
+    this.forgetting = wc;
     try {
       this.api(wc)?.removeTab(wc);
     } catch {
       // not tracked
+    } finally {
+      this.forgetting = null;
     }
   }
 
