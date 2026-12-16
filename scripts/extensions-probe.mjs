@@ -187,7 +187,8 @@ try {
   // Back to that tab: the first link moved you to the new one, and a page in the background can't open windows.
   await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), peekId);
   await sleep(500);
-  await inContents(peekTab, `window.open(${JSON.stringify(elsewhere(2))}); true`);
+  const pinnedTab = await waitFor(() => findContents(peekFrom));
+  const clicked = await inContents(pinnedTab, `window.open(${JSON.stringify(elsewhere(2))}) !== null`);
   const peeked = await waitFor(async () => {
     const o = await main(() => globalThis.__cairnState().overlay);
     return o?.kind === "peek" ? o : null;
@@ -207,7 +208,7 @@ try {
         u,
       };
     }, [peekId, peekFrom]);
-    console.log(`      ${JSON.stringify(why)}`);
+    console.log(`      ${JSON.stringify({ ...why, before: peekTab, after: pinnedTab, clicked })}`);
   }
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
 
