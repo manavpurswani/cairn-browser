@@ -37,7 +37,12 @@ if (testProfile) {
 }
 
 // Cairn's own UI is served from cairn://app/. Local pages are kept from reading other local files by src/shared/file-guard.ts.
-protocol.registerSchemesAsPrivileged([{ scheme: "cairn", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// crx:// carries extensions' toolbar icons into that UI (electron-chrome-extensions); it has to count as
+// secure too, or the secure cairn:// page blocks the icons as mixed content and shows a letter instead.
+protocol.registerSchemesAsPrivileged([
+  { scheme: "cairn", privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: "crx", privileges: { secure: true, supportFetchAPI: true } },
+]);
 const RENDERER_DIR = join(__dirname, "../renderer");
 
 if (!app.requestSingleInstanceLock()) app.quit();
