@@ -33,6 +33,7 @@ import { checkForUpdate } from "./updates";
 import { canSelfUpdate, selfUpdate } from "./auto-update";
 import type { SelfUpdate } from "./auto-update";
 import { browserUserAgent } from "./user-agent";
+import { gmailAccount, googleEmail, GOOGLE_SIGNED_IN } from "./google-account";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
 import { citeApa, citeMla } from "../shared/cite";
 import { jsonViewer, LINK_HINTS, PAGE_META, WORLD } from "./page-scripts";
@@ -47,9 +48,6 @@ const SIDES: Side[] = ["left", "right", "top", "bottom"];
 const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmail.google.com%2Fmail%2F";
 
 /** The signed-in address in Google's ListAccounts answer (the same request Chrome makes for its profile menu). */
-export function googleEmail(text: string): string | undefined {
-  return /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(text)?.[0];
-}
 import type { HistoryHit } from "./history";
 import { ElectronChromeExtensions } from "electron-chrome-extensions";
 import { displayName, Extensions } from "./extensions";
@@ -1185,6 +1183,10 @@ export class Cairn {
     wc.on("page-title-updated", (_e, title) => {
       update({ title });
       if (this.remembers(id)) this.history.title(wc.getURL(), title);
+      // Gmail's title names the signed-in account ("Inbox (3) - you@gmail.com - Gmail"). Only
+      // mail.google.com is trusted for this: any other site could put any address in its title.
+      const signedInAs = gmailAccount(wc.getURL(), title);
+      if (signedInAs) this.setAccountEmail(this.partitions.get(wc.id), signedInAs);
       const item = this.tab(id);
       const where = locate(this.library, id);
       if (item && where?.zone === "today") {
@@ -1775,25 +1777,36 @@ export class Cairn {
     this.emailTimers.set(account.id, setTimeout(() => void this.refreshEmail(account.id), 3000));
   }
 
-  /** Asks Google which account is signed in to an account's session, to show it beside its spaces. */
+  /** Records which Google account a session is signed in to; it shows beside the spaces that use it. */
+  private setAccountEmail(partition: string | undefined, email: string): void {
+    const account = this.library.accounts.find((a) => a.partition === partition);
+    if (!account || account.email === email) return;
+    account.email = email;
+    this.saveLibrary();
+    this.emit();
+  }
+
+  /**
+   * Asks Google which account is signed in to an account's session, to show it beside its spaces.
+   * The email is only forgotten when the session has no Google sign-in cookie at all: Google's
+   * account list isn't a documented API, so an answer without an address changes nothing.
+   */
   private async refreshEmail(accountId: string): Promise<void> {
     const account = this.library.accounts.find((a) => a.id === accountId);
     if (!account) return;
     const ses = this.sessionFor(account.partition);
-    const signedIn = await ses.cookies.get({ domain: ".google.com", name: "SID" }).catch(() => []);
-    let email: string | undefined;
-    if (signedIn.length) {
-      // Main-process requests leave cookies out unless told otherwise; without them Google says "signed out".
-      const res = await ses.fetch("https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard", { credentials: "include" } as RequestInit).catch(() => null);
-      const text = res?.ok ? await res.text().catch(() => "") : "";
-      email = googleEmail(text);
-      if (!email && text === "") return; // offline: keep what we knew
+    const cookies = await ses.cookies.get({ domain: ".google.com" }).catch(() => []);
+    if (!cookies.some((c) => GOOGLE_SIGNED_IN.has(c.name))) {
+      if (account.email === undefined) return;
+      delete account.email;
+      this.saveLibrary();
+      this.emit();
+      return;
     }
-    if (account.email === email) return;
-    if (email) account.email = email;
-    else delete account.email;
-    this.saveLibrary();
-    this.emit();
+    // Main-process requests leave cookies out unless told otherwise; without them Google says "signed out".
+    const res = await ses.fetch("https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard", { credentials: "include" } as RequestInit).catch(() => null);
+    const email = googleEmail(res?.ok ? await res.text().catch(() => "") : "");
+    if (email) this.setAccountEmail(account.partition, email);
   }
 
   /** History is on, and this tab isn't in a private space. */
