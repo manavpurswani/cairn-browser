@@ -24,7 +24,8 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 - Netflix, Spotify and most protected video play, using the Widevine module Google provides to browsers. Cairn downloads it the first time you open it.
 - Send a site to a space and its links open there. Links from other apps open in a card where you pick the space.
 - Spaces can follow a timetable, and a focus timer shuts the other spaces for 25 or 50 minutes.
-- Copy a citation (APA or MLA), click links from the keyboard (⌘J), and change any shortcut in Settings.
+- Copy a citation (APA or MLA), click links from the keyboard (⌘J), duplicate a tab with its history (⇧⌘D), and change any shortcut in Settings.
+- Extensions from the Chrome Web Store, as a preview you turn on in Settings. Cairn checks Google's signature on each one before installing it. Many popular ones work, such as Dark Reader, Bitwarden, Proton Pass and Grammarly; some, like 1Password and LastPass, don't yet. On Linux, extensions can't add right-click items yet.
 - JSON opens as a tree; type "localhost" in ⌘T to find your dev servers.
 - Text size per space, a large layout, a high-contrast theme, and optional sync through iCloud Drive or Google Drive.
 - Reorder spaces by dragging their icons. Swipe two fingers on the sidebar to switch spaces, or on a page to go back and forward.
@@ -38,6 +39,6 @@ Arc stops working on December 22, 2026. Before then, also export your Arc passwo
 
 ### Not in this preview
 
-Passwords and browser extensions, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and code signing on Windows. No account or telemetry: Cairn sends nothing about you. Google Drive sync only uses a hidden folder of its own in your Drive.
+Saved passwords, passkeys (until Cairn is signed: choose "Try another way" when signing in to Google), and code signing on Windows. No account or telemetry: Cairn sends nothing about you. Google Drive sync only uses a hidden folder of its own in your Drive.
 
 Found a problem? Open an issue on this repository.
