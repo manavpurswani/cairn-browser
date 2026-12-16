@@ -193,16 +193,21 @@ try {
   await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), peekId);
   await sleep(500);
   const pinnedTab = await waitFor(() => findContents(peekFrom));
-  // A real click on a target=_blank link: Chromium's popup blocker lets a scripted window.open through only once.
-  await inContents(pinnedTab, `(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(elsewhere(2))}; a.target = "_blank"; a.textContent = "elsewhere"; a.style.cssText = "position:fixed;inset:0;display:block;z-index:9"; document.body.append(a); return true; })()`);
-  const clicked = await main(({ webContents }, i) => {
+  // A click on a target=_blank link, as a trusted user gesture through the DevTools protocol:
+  // Chromium's popup blocker lets a scripted window.open through only once.
+  const clicked = await main(async ({ webContents }, [i, u]) => {
     const w = webContents.fromId(i);
     if (!w) return "no page";
-    w.focus();
-    w.sendInputEvent({ type: "mouseDown", x: 40, y: 40, button: "left", clickCount: 1 });
-    w.sendInputEvent({ type: "mouseUp", x: 40, y: 40, button: "left", clickCount: 1 });
-    return "sent";
-  }, pinnedTab);
+    const code = `(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(u)}; a.target = "_blank"; document.body.append(a); a.click(); return { visible: document.visibilityState, focus: document.hasFocus(), active: navigator.userActivation?.isActive ?? null }; })()`;
+    try {
+      if (!w.debugger.isAttached()) w.debugger.attach("1.3");
+      const r = await w.debugger.sendCommand("Runtime.evaluate", { expression: code, userGesture: true, returnByValue: true });
+      w.debugger.detach();
+      return r?.result?.value ?? r;
+    } catch (e) {
+      return `cdp: ${e?.message ?? e}`;
+    }
+  }, [pinnedTab, elsewhere(2)]);
   const peeked = await waitFor(async () => {
     const o = await main(() => globalThis.__cairnState().overlay);
     return o?.kind === "peek" ? o : null;
