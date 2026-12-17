@@ -32,3 +32,14 @@ Scopes: `https://www.googleapis.com/auth/drive.appdata`, `openid`, `email` (`src
 ## Windows
 
 Not set up yet. The NSIS installer is unsigned, and Windows SmartScreen warns on first run. A signed installer still builds SmartScreen reputation over time; it doesn't skip the warning on day one.
+
+## Android (Google Play)
+
+| Secret | What it is |
+|---|---|
+| `CAIRN_ANDROID_KEYSTORE_BASE64` | The upload keystore (`cairn-upload.jks`), base64-encoded. |
+| `CAIRN_ANDROID_KEYSTORE_PASSWORD` | Its password. |
+| `CAIRN_ANDROID_KEY_ALIAS` | `cairn-upload`. |
+| `CAIRN_ANDROID_KEY_PASSWORD` | The same password (PKCS12 keystores use one). |
+
+The `android-bundle` workflow (run by hand) signs the store bundle with them. How to make the key and set up Play: [play-setup.md](play-setup.md).

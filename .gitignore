@@ -12,3 +12,6 @@ docs/dev-log/
 .env
 .env.*
 !.env.example
+
+# Editor build output (VS Code Java)
+android/**/bin/
