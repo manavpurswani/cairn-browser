@@ -48,6 +48,11 @@ const STORE = [
 // /watch changes when the probe says so (a watched page); /form has a box to type in.
 let watchValue = "12";
 const server = createServer((req, res) => {
+  // A file to download: not a picture, so the Library asks for its file icon.
+  if (req.url?.startsWith("/probe.pdf")) {
+    res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="probe.pdf"' }).end("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+    return;
+  }
   const body = req.url?.startsWith("/watch")
     ? `<!doctype html><title>Watched</title><main><h1>Price list</h1><p>Today's price is ${watchValue} pounds, and it changes now and then.</p></main>`
     : req.url?.startsWith("/grabby")
@@ -291,6 +296,25 @@ try {
   }, 100, 250);
   const awake = await main((_e, i) => globalThis.__cairnState().library.items[i]?.snoozeUntil === undefined, snoozeId);
   check("the reminder notifies and the snoozed tab comes back", fired !== null && awake === true, JSON.stringify({ fired, awake, notified: await notified(), ...(await laterState()) }));
+
+  // A download lands in the Library and says so, and the Library showing it doesn't take the app
+  // down (app.getFileIcon crashed Cairn on macOS 26 as soon as the Library listed a PDF).
+  await main(() => {
+    globalThis.__cairnNotified.length = 0;
+  });
+  const fileUrl = page.replace(/\/page$/, "/probe.pdf");
+  await main((e, [from, u]) => e.webContents.getAllWebContents().find((w) => w.getURL().startsWith(from))?.downloadURL(u), [`${page}?remind`, fileUrl]);
+  const download = await waitFor(() => main(() => globalThis.__cairnState().downloads.find((d) => d.name.startsWith("probe") && d.state === "completed") ?? null), 100, 200);
+  const announced = await waitFor(async () => ((await notified()).length ? await notified() : null), 40, 250);
+  const thumb = download ? await ui.evaluate((id) => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve("icon");
+    img.onerror = () => resolve("plain");
+    img.src = `cairn://files/download/${id}`;
+  }), download.id) : null;
+  await new Promise((r) => setTimeout(r, 1500));
+  const alive = await main(() => 1).catch(() => 0);
+  check("a download is announced, and the Library shows it without crashing", download !== null && announced !== null && thumb !== null && alive === 1, JSON.stringify({ download, announced, thumb, alive }));
 
   // Find in every open tab.
   await main(() => globalThis.__cairnAct({ type: "openFindAll" }));

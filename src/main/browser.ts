@@ -2517,6 +2517,24 @@ export class Cairn {
     n.show();
   }
 
+  /**
+   * A finished download: a passing message while you're in Cairn (the Library has the file), a
+   * system notification when you're elsewhere, which shows the file in its folder when clicked.
+   */
+  private announceDownload(name: string, path: string): void {
+    const title = this.t("downloads.doneTitle");
+    const record = (globalThis as { __cairnNotified?: { title: string; body: string; tabId: string }[] }).__cairnNotified;
+    if (record) {
+      record.push({ title, body: name, tabId: "" });
+      return;
+    }
+    const here = !this.win.isDestroyed() && this.win.isFocused() && this.win.isVisible() && !this.win.isMinimized();
+    if (here || !Notification.isSupported()) return this.toast(`${title}: ${name}`);
+    const n = new Notification({ title, body: name.slice(0, 200), silent: false });
+    n.on("click", () => shell.showItemInFolder(path));
+    n.show();
+  }
+
   /** Fires reminders that are due, and brings back snoozed tabs whose time has come. */
   private checkLater(): void {
     const now = Date.now();
@@ -2842,6 +2860,10 @@ export class Cairn {
       if (isImageName(path)) {
         image = await nativeImage.createThumbnailFromPath(path, { width: 360, height: 360 }).catch(() => nativeImage.createFromPath(path));
         if (!image.isEmpty() && image.getSize().width > 360) image = image.resize({ width: 360 });
+      } else if (process.platform === "darwin") {
+        // app.getFileIcon kills the whole app on the Mac (a CHECK in Chromium's IconLoader::ReadIcon,
+        // seen on macOS 26 when the Library listed a PDF), so other files get the Library's plain icon.
+        return new Response("Not found", { status: 404 });
       } else {
         image = await app.getFileIcon(path, { size: "large" }).catch(() => nativeImage.createEmpty());
       }
@@ -3161,6 +3183,7 @@ export class Cairn {
         if (state !== "completed") return;
         markDownloaded(entry.path, item.getURL(), (cmd, args, done) => execFile(cmd, args, (err) => done(err)), (path, text) => writeFileSync(path, text));
         if (process.platform === "darwin") app.dock?.downloadFinished(entry.path);
+        this.announceDownload(entry.name, entry.path);
       });
       this.emit();
     });
