@@ -316,6 +316,24 @@ try {
   const alive = await main(() => 1).catch(() => 0);
   check("a download is announced, and the Library shows it without crashing", download !== null && announced !== null && thumb !== null && alive === 1, JSON.stringify({ download, announced, thumb, alive }));
 
+  // A page whose process died while you were elsewhere comes back when you return to it
+  // (it used to stay on Cairn's "stopped" page, or frozen, until a reload).
+  const deadUrl = `${page}?dead`;
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), deadUrl);
+  await waitFor(() => findContents(deadUrl));
+  const deadId = await findTab(deadUrl);
+  await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(u))?.forcefullyCrashRenderer(), deadUrl);
+  const died = await waitFor(() => main((_e, i) => (globalThis.__cairnState().live?.[i]?.crashed ? true : null), deadId), 40, 250);
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?elsewhere`);
+  await waitFor(() => findContents(`${page}?elsewhere`));
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), deadId);
+  const revived = await waitFor(
+    () => main(({ webContents }, [u, i]) => (!globalThis.__cairnState().live?.[i]?.crashed && webContents.getAllWebContents().some((w) => w.getURL().startsWith(u) && !w.isCrashed() && !w.isLoading()) ? true : null), [deadUrl, deadId]),
+    60,
+    250,
+  );
+  check("a page that died in the background comes back when you return to it", died === true && revived === true, JSON.stringify({ died, revived }));
+
   // Find in every open tab.
   await main(() => globalThis.__cairnAct({ type: "openFindAll" }));
   await main(() => globalThis.__cairnAct({ type: "findAll", query: "Probe" }));

@@ -8,7 +8,7 @@
  * session, so a page can't reach the browser's internals.
  */
 import { iconIsDark } from "./icon-tone";
-import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, safeStorage, screen, session, shell, WebContentsView } from "electron";
+import { app, BrowserWindow, clipboard, ClipboardItem, desktopCapturer, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, safeStorage, screen, session, shell, WebContentsView } from "electron";
 import type { ContextMenuParams, DownloadItem, IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions, NativeImage, Rectangle, Session, WebContents } from "electron";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
@@ -307,6 +307,19 @@ export class Cairn {
       webPreferences: { preload: join(__dirname, "../preload/index.js"), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
     });
     this.lockDownUi(this.win.webContents);
+    // Cairn's shortcuts work wherever the keyboard is, the sidebar included: ⌘R reaches a page
+    // even when the page itself has stopped answering.
+    this.claimShortcuts(this.win.webContents);
+    // Back after a while (the Mac slept, the screen locked, or Cairn sat in the background): the
+    // page on screen may have stopped taking clicks, or its process may be gone. Fix both.
+    let awayFrom = 0;
+    this.win.on("blur", () => (awayFrom = Date.now()));
+    this.win.on("focus", () => {
+      if (awayFrom && Date.now() - awayFrom > 5 * 60_000) this.backFromAway();
+      awayFrom = 0;
+    });
+    powerMonitor.on("resume", () => this.backFromAway());
+    powerMonitor.on("unlock-screen", () => this.backFromAway());
     // A swipe on a page moves that tab (or the preview card) back or forward; nothing else can be asked.
     ipcMain.on("cairn:swipe", (e, dir: unknown) => {
       if ((dir !== 1 && dir !== -1) || e.senderFrame !== e.sender.mainFrame) return;
@@ -1380,6 +1393,44 @@ export class Cairn {
    * Cairn's command and the page never gets it. Editing keys (copy, paste, undo) are the menu's
    * roles, not Cairn's commands, so pages keep those.
    */
+  /**
+   * After the Mac sleeps, a page can stay on screen but stop getting clicks until its view is put
+   * back in the window; a page whose process died while you were away is reloaded.
+   */
+  private backFromAway(): void {
+    const id = this.activeTabId;
+    if (!id || this.win.isDestroyed()) return;
+    if (this.live[id]?.crashed) {
+      this.revive(id);
+      this.toast(this.t("toast.revived"));
+      return;
+    }
+    const view = this.views.get(id);
+    if (view && this.win.contentView.children.includes(view)) {
+      this.win.contentView.removeChildView(view);
+      this.layout();
+    }
+  }
+
+  /** Replaces a tab's dead or frozen page with a fresh one at the same address. */
+  private revive(id: string): void {
+    const live = this.live[id];
+    const url = live?.url;
+    const old = this.views.get(id)?.webContents;
+    // A frozen page never answers the reload (or a "leave this page?" question): end it first.
+    if (live?.hung && old && !old.isDestroyed()) {
+      try {
+        old.forcefullyCrashRenderer();
+      } catch {
+        // already gone
+      }
+    }
+    this.unload(id);
+    const view = this.ensureView(id);
+    if (view && url && url !== this.tab(id)?.url) void view.webContents.loadURL(url).catch(() => undefined);
+    this.layout();
+  }
+
   private claimShortcuts(wc: WebContents): void {
     const mac = process.platform === "darwin";
     wc.on("before-input-event", (e, input) => {
@@ -1515,6 +1566,10 @@ export class Cairn {
       update({ loading: false, audible: false, crashed: true });
       this.layout();
     });
+    // A page that stops answering: reloading replaces it (it's never reloaded on its own, since
+    // a frozen editor may still hold what you typed).
+    wc.on("unresponsive", () => update({ hung: true }));
+    wc.on("responsive", () => update({ hung: false }));
     wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
     wc.on("will-navigate", (e) => {
       this.guardScheme(e, e.url, wc);
@@ -1721,6 +1776,11 @@ export class Cairn {
     if (i >= 0) this.lru.splice(i, 1);
     this.lru.push(id);
     if (this.view !== "browser" && this.view !== "onboarding") this.view = "browser";
+    // A page whose process died in the background comes back fresh when you return to it.
+    if (this.live[id]?.crashed) {
+      this.revive(id);
+      this.toast(this.t("toast.revived"));
+    }
     const selected = this.ensureView(id);
     // Coming back to the tab whose video popped out: put it back in the page. It's yours again,
     // so its links open as usual (the pop-out's short guard against windows ends here).
@@ -3587,14 +3647,9 @@ export class Cairn {
         if (a.op === "reload") {
           const id = this.activeTabId;
           const live = id ? this.live[id] : undefined;
-          if (id && live?.crashed) {
-            // A crashed page can't be revived in place: replace it with a fresh one at the same address.
-            const url = live.url;
-            this.unload(id);
-            const view = this.ensureView(id);
-            if (view && url && url !== this.tab(id)?.url) void view.webContents.loadURL(url).catch(() => undefined);
-            this.layout();
-          } else wc.reload();
+          // A crashed or frozen page can't be reloaded in place: replace it with a fresh one.
+          if (id && (live?.crashed || live?.hung)) this.revive(id);
+          else wc.reload();
         }
         if (a.op === "stop") wc.stop();
         break;

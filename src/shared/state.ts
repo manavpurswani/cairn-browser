@@ -18,6 +18,8 @@ export interface LiveTab {
   muted: boolean;
   /** The page's process died; Cairn shows its own "stopped working" page instead. */
   crashed?: boolean;
+  /** The page stopped answering (it may still come back); a reload replaces it. */
+  hung?: boolean;
   /** How far down a long page you've read, 0 to 1 (absent for short pages). */
   progress?: number;
 }
