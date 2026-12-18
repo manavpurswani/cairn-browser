@@ -316,24 +316,6 @@ try {
   const alive = await main(() => 1).catch(() => 0);
   check("a download is announced, and the Library shows it without crashing", download !== null && announced !== null && thumb !== null && alive === 1, JSON.stringify({ download, announced, thumb, alive }));
 
-  // A page whose process died while you were elsewhere comes back when you return to it
-  // (it used to stay on Cairn's "stopped" page, or frozen, until a reload).
-  const deadUrl = `${page}?dead`;
-  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), deadUrl);
-  await waitFor(() => findContents(deadUrl));
-  const deadId = await findTab(deadUrl);
-  await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(u))?.forcefullyCrashRenderer(), deadUrl);
-  const died = await waitFor(() => main((_e, i) => (globalThis.__cairnState().live?.[i]?.crashed ? true : null), deadId), 40, 250);
-  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?elsewhere`);
-  await waitFor(() => findContents(`${page}?elsewhere`));
-  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), deadId);
-  const revived = await waitFor(
-    () => main(({ webContents }, [u, i]) => (!globalThis.__cairnState().live?.[i]?.crashed && webContents.getAllWebContents().some((w) => w.getURL().startsWith(u) && !w.isCrashed() && !w.isLoading()) ? true : null), [deadUrl, deadId]),
-    60,
-    250,
-  );
-  check("a page that died in the background comes back when you return to it", died === true && revived === true, JSON.stringify({ died, revived }));
-
   // Find in every open tab.
   await main(() => globalThis.__cairnAct({ type: "openFindAll" }));
   await main(() => globalThis.__cairnAct({ type: "findAll", query: "Probe" }));
@@ -565,6 +547,26 @@ try {
     console.log(`  ${name}: installed ${info.version ?? "?"} in ${secs}s · ${info.kind} worker ${info.worker === true ? "running" : info.worker === false ? "NOT running" : "none"} · popup ${info.popup === "no popup" ? "none" : info.popup ? `"${info.popup}"` : "EMPTY"}${info.errors?.length ? ` · errors: ${info.errors.join(" | ")}` : ""}${info.injection?.length ? ` · preload: ${info.injection.join(" | ")}` : ""}`);
     for (const l of preloadSaid(storeId)) console.log(`      ${l}`);
   }
+
+  /* ---------- Last, since it crashes a page process on purpose ---------- */
+  // A page whose process died while you were elsewhere comes back when you return to it
+  // (it used to stay on Cairn's "stopped" page, or frozen, until a reload).
+  // Its own site, so its process isn't shared with the other test pages (Linux shares one per site).
+  const deadUrl = `${page.replace("127.0.0.1", "localhost")}?dead`;
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), deadUrl);
+  await waitFor(() => findContents(deadUrl));
+  const deadId = await findTab(deadUrl);
+  await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL().startsWith(u))?.forcefullyCrashRenderer(), deadUrl);
+  const died = await waitFor(() => main(({ webContents }, [u, i]) => (globalThis.__cairnState().live?.[i]?.crashed || webContents.getAllWebContents().some((w) => w.getURL().startsWith(u) && w.isCrashed()) ? true : null), [deadUrl, deadId]), 40, 250);
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?elsewhere`);
+  await waitFor(() => findContents(`${page}?elsewhere`));
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), deadId);
+  const revived = await waitFor(
+    () => main(({ webContents }, [u, i]) => (!globalThis.__cairnState().live?.[i]?.crashed && webContents.getAllWebContents().some((w) => w.getURL().startsWith(u) && !w.isCrashed() && !w.isLoading()) ? true : null), [deadUrl, deadId]),
+    60,
+    250,
+  );
+  check("a page that died in the background comes back when you return to it", died === true && revived === true, JSON.stringify({ died, revived }));
 } catch (e) {
   failures.push(`probe crashed: ${e instanceof Error ? e.message : e}`);
   console.log(`FAIL  probe crashed: ${e instanceof Error ? e.stack : e}`);
