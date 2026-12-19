@@ -123,6 +123,10 @@ export class Cairn {
   private peekView: WebContentsView | null = null;
   /** The tab a Peek card's link came from: kept as a tab, it sits under that one. */
   private peekParent: string | undefined;
+  /** The link the card was opened for, before any redirects: where a tab under another login starts. */
+  private peekStart: string | undefined;
+  /** Takes the card's own listeners off its page, when the page becomes a tab. */
+  private peekOff: (() => void) | null = null;
   private readonly tabSession: Session;
   /** Chrome extensions (Settings → Extensions); null until they're first turned on. */
   private extensions: Extensions | null = null;
@@ -1181,11 +1185,13 @@ export class Cairn {
   peek(url: string, partition?: string, from?: string): void {
     if (this.view === "onboarding") return this.openUrl(url, "new");
     if (this.peekView && this.overlayState?.kind === "peek") {
+      this.peekStart = url;
       void this.peekView.webContents.loadURL(url).catch(() => undefined);
       return;
     }
     this.hideOverlay();
     this.peekParent = from;
+    this.peekStart = url;
     const peekPartition = partition ?? this.spacePartitionOf(activeSpace(this.library));
     this.sessionFor(peekPartition);
     const view = new WebContentsView({
@@ -1200,22 +1206,30 @@ export class Cairn {
       this.overlayState = { ...this.overlayState, url: wc.getURL() || this.overlayState.url, title: wc.getTitle() };
       this.emit();
     };
-    wc.on("page-title-updated", sync);
-    wc.on("did-navigate", sync);
-    wc.on("did-navigate-in-page", sync);
-    wc.on("will-navigate", (e) => this.guardScheme(e, e.url, wc));
-    wc.on("context-menu", (_e, params) => this.contextMenu(wc, params));
+    // Kept so they can come off again: "Open as tab" hands this very page to a tab, which wires its own.
+    const off: (() => void)[] = [];
+    const listen = <A extends unknown[]>(event: string, fn: (...args: A) => void) => {
+      const emitter = wc as unknown as NodeJS.EventEmitter;
+      emitter.on(event, fn as (...args: unknown[]) => void);
+      off.push(() => emitter.removeListener(event, fn as (...args: unknown[]) => void));
+    };
+    listen("page-title-updated", sync);
+    listen("did-navigate", sync);
+    listen("did-navigate-in-page", sync);
+    listen("will-navigate", (e: Electron.Event<Electron.WebContentsWillNavigateEventParams>) => this.guardScheme(e, e.url, wc));
+    listen("context-menu", (_e: Electron.Event, params: ContextMenuParams) => this.contextMenu(wc, params));
     wc.setWindowOpenHandler((details) => {
       if (/^https?:/i.test(details.url)) this.openUrl(details.url, "new");
       return { action: "deny" };
     });
-    wc.on("before-input-event", (e, input) => {
+    listen("before-input-event", (e: Electron.Event, input: Electron.Input) => {
       if (input.type === "keyDown" && input.key === "Escape") {
         e.preventDefault();
         this.hideOverlay();
       }
     });
-    this.claimShortcuts(wc);
+    off.push(this.claimShortcuts(wc));
+    this.peekOff = () => off.forEach((f) => f());
     this.peekView = view;
     this.showOverlay({ kind: "peek", url, title: "", frame: this.peekFrame() });
     this.win.contentView.addChildView(view);
@@ -1254,9 +1268,53 @@ export class Cairn {
     }
   }
 
+  /**
+   * "Open as tab": the card's page itself becomes the tab, as it is (signed in, half-filled, where
+   * the video was), when the tab browses with the same login as the card. Under another login it
+   * can't: the tab starts again from the link that was clicked, not from wherever redirects took
+   * the card, since those can be one step of a sign-in that only works under the login it began
+   * in (a college portal's cookie check failed exactly so).
+   */
+  private peekToTab(): void {
+    const view = this.peekView;
+    const state = this.overlayState;
+    if (!view || state?.kind !== "peek") return;
+    const wc = view.webContents;
+    const parent = this.peekParent;
+    const start = this.peekStart ?? state.url;
+    const url = wc.isDestroyed() ? "" : wc.getURL();
+    const routed = url ? routeFor(this.library, url) : null;
+    const space = routed && !focusOn(this.library, new Date()) ? routed : activeSpace(this.library);
+    if (!url || !/^https?:/i.test(url) || this.partitions.get(wc.id) !== this.spacePartitionOf(space)) {
+      this.hideOverlay();
+      this.openUrl(start, "new", true, parent);
+      return;
+    }
+    // Off the card, still alive: hideOverlay finds no card to close.
+    this.peekOff?.();
+    this.peekOff = null;
+    this.peekView = null;
+    this.hideOverlay();
+    if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
+    const title = wc.getTitle() || url;
+    const item: TabItem = { id: newId("tab"), kind: "tab", url, title, lastActive: new Date().toISOString() };
+    if (parent && locate(this.library, parent)?.space?.id === space.id) item.parent = parent;
+    this.library.items[item.id] = item;
+    space.today.unshift(item.id);
+    this.views.set(item.id, view);
+    this.live[item.id] = { url, title, loading: wc.isLoading(), canGoBack: wc.navigationHistory.canGoBack(), canGoForward: wc.navigationHistory.canGoForward(), audible: wc.isCurrentlyAudible(), muted: wc.isAudioMuted() };
+    this.wireTab(item.id, wc);
+    this.extensions?.addTab(wc);
+    this.applySiteRules(item.id, wc);
+    if (this.remembers(item.id)) this.history.visit(url, title);
+    this.activate(item.id);
+    this.trimLiveTabs();
+  }
+
   private closePeek(): void {
     const view = this.peekView;
     if (!view) return;
+    this.peekOff = null;
     this.peekView = null;
     if (this.win.contentView.children.includes(view)) this.win.contentView.removeChildView(view);
     this.partitions.delete(view.webContents.id);
@@ -1431,9 +1489,10 @@ export class Cairn {
     this.layout();
   }
 
-  private claimShortcuts(wc: WebContents): void {
+  /** Returns how to take the claim off again. */
+  private claimShortcuts(wc: WebContents): () => void {
     const mac = process.platform === "darwin";
-    wc.on("before-input-event", (e, input) => {
+    const claim = (e: Electron.Event, input: Electron.Input): void => {
       const pressed = pressedAccelerator(input, mac);
       if (!pressed) return;
       const menu = Menu.getApplicationMenu();
@@ -1452,7 +1511,9 @@ export class Cairn {
       if (!item || !item.enabled) return;
       e.preventDefault();
       item.click();
-    });
+    };
+    wc.on("before-input-event", claim);
+    return () => wc.removeListener("before-input-event", claim);
   }
 
   private wireTab(id: string, wc: WebContents): void {
@@ -3903,13 +3964,11 @@ export class Cairn {
       }
       case "peekOpen": {
         if (this.overlayState?.kind !== "peek") break;
-        const url = this.peekView?.webContents.getURL() || this.overlayState.url;
-        this.hideOverlay();
         if (a.space && a.space !== this.library.activeSpaceId && this.library.spaces.some((x) => x.id === a.space)) {
           if (!this.mayEnter(a.space)) break;
           this.switchSpace(a.space);
         }
-        this.openUrl(url, "new", true, this.peekParent);
+        this.peekToTab();
         break;
       }
       case "makeDefault": {

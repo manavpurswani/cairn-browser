@@ -48,6 +48,23 @@ const STORE = [
 // /watch changes when the probe says so (a watched page); /form has a box to type in.
 let watchValue = "12";
 const server = createServer((req, res) => {
+  // A college portal's sign-in (Slate, used by MIT and Berkeley): the first stop sets a session
+  // cookie and redirects to "&cookie=1", which shows an error if that cookie didn't come back.
+  // Each case has its own path, so their cookies stay apart.
+  const slate = req.url?.match(/^\/slate(\w)\/(frm|login)/);
+  if (slate) {
+    const [, k, step] = slate;
+    const base = `/slate${k}`;
+    if (step === "frm") {
+      res.writeHead(302, { Location: `${base}/login?r=1`, "Set-Cookie": [`_node=n; Path=${base}/; HttpOnly`, `_hash=h; Path=${base}/; Max-Age=86400; HttpOnly`] }).end();
+    } else if (!req.url.includes("cookie=1")) {
+      res.writeHead(307, { Location: `${base}/login?r=1&cookie=1`, "Set-Cookie": `_cookie_test=1; Path=${base}/; HttpOnly` }).end();
+    } else {
+      const ok = /(^|; )_cookie_test=1/.test(req.headers.cookie ?? "");
+      res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html" }).end(`<!doctype html><title>${ok ? "Login" : "Error"}</title><p>${ok ? "Sign in" : "This browser does not appear to be configured to accept cookies."}</p>`);
+    }
+    return;
+  }
   // A file to download: not a picture, so the Library asks for its file icon.
   if (req.url?.startsWith("/probe.pdf")) {
     res.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="probe.pdf"' }).end("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
@@ -477,6 +494,57 @@ try {
   await main((_e, [id, space]) => globalThis.__cairnAct({ type: "moveToSpace", id, space }), [moveTab, home]);
   const stayed = await main(() => globalThis.__cairnState());
   check("moving a tab you're not on keeps you where you are", stayed.library.activeSpaceId === moved && stayed.library.spaces.find((x) => x.id === home)?.today.includes(moveTab) === true);
+
+  // A college portal's sign-in, reached from another site as a link in Docs or Gmail is: in a tab,
+  // in a Peek card made a tab, and in a card opened into a space with another login. Its cookie
+  // check failed in Cairn for MIT and Berkeley.
+  const portal = (k) => `${page.replace("127.0.0.1", "localhost").replace("/page", `/slate${k}/frm`)}`;
+  const titleAt = (part) =>
+    waitFor(() => main(({ webContents }, p) => {
+      const w = webContents.getAllWebContents().find((x) => x.getURL().includes(p) && x.getURL().includes("cookie=1") && !x.isLoading());
+      return w ? w.getTitle() : null;
+    }, part), 40, 250);
+  await main((_e, id) => globalThis.__cairnAct({ type: "switchSpace", id }), home);
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), portal("A"));
+  const direct = await titleAt("/slateA/");
+  check("a college portal's sign-in works in a tab", direct === "Login", String(direct));
+  const from = `${page}?portals`;
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), from);
+  await waitFor(() => findContents(from));
+  const fromId = await main(() => globalThis.__cairnState().activeTabId);
+  await main((_e, i) => globalThis.__cairnAct({ type: "pin", id: i }), fromId);
+  const peekPortal = async (k) => {
+    await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), fromId);
+    await sleep(400);
+    const contents = await waitFor(() => findContents(from));
+    await main(async ({ webContents }, [i, u]) => {
+      const w = webContents.fromId(i);
+      const code = `(() => { const a = document.createElement("a"); a.href = ${JSON.stringify(u)}; a.target = "_blank"; document.body.append(a); a.click(); return true; })()`;
+      try {
+        if (!w.debugger.isAttached()) w.debugger.attach("1.3");
+        await w.debugger.sendCommand("Runtime.evaluate", { expression: code, userGesture: true, returnByValue: true });
+        w.debugger.detach();
+      } catch {
+        // reported below as no card
+      }
+    }, [contents, portal(k)]);
+    return waitFor(async () => {
+      const o = await main(() => globalThis.__cairnState().overlay);
+      return o?.kind === "peek" && o.url.includes("cookie=1") && o.title ? o.title : null;
+    }, 40, 250);
+  };
+  const inCard = await peekPortal("B");
+  const cardPage = await main(({ webContents }) => webContents.getAllWebContents().find((w) => w.getURL().includes("/slateB/"))?.id ?? null);
+  await main(() => globalThis.__cairnAct({ type: "peekOpen" }));
+  const asTabTitle = await titleAt("/slateB/");
+  const keptPages = await main(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getURL().includes("/slateB/")).map((w) => w.id));
+  check("a college portal's sign-in works in Peek and stays signed in as a tab", inCard === "Login" && asTabTitle === "Login", JSON.stringify({ inCard, asTabTitle }));
+  check("Open as tab keeps the card's page instead of loading it again", keptPages.length === 1 && keptPages[0] === cardPage, JSON.stringify({ cardPage, keptPages }));
+  const otherCard = await peekPortal("C");
+  await main((_e, space) => globalThis.__cairnAct({ type: "peekOpen", space }), moved);
+  const otherTitle = await titleAt("/slateC/");
+  const otherSpace = await main(() => globalThis.__cairnState().library.activeSpaceId);
+  check("opened into a space with another login, it starts the sign-in again there", otherCard === "Login" && otherTitle === "Login" && otherSpace === moved, JSON.stringify({ otherCard, otherTitle, inMoved: otherSpace === moved }));
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
