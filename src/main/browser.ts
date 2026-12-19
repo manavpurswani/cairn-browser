@@ -738,7 +738,10 @@ export class Cairn {
             const id = this.tabIdOf(wc);
             if (id) this.activate(id);
           },
+          // An extension closing a tab (chrome.tabs.remove). The library says the same when a page is
+          // destroyed under it, as every page is while Cairn quits: that must never take the tab away.
           closeTab: (wc) => {
+            if (this.closing || wc.isDestroyed()) return;
             const id = this.tabIdOf(wc);
             if (id) this.closeTab(id);
           },
@@ -754,7 +757,8 @@ export class Cairn {
   }
 
   private tabIdOf(wc: WebContents): string | undefined {
-    return [...this.views].find(([, v]) => v.webContents.id === wc.id)?.[0];
+    // A view whose page is gone has no webContents (as Cairn quits): skip it.
+    return [...this.views].find(([, v]) => v.webContents && !v.webContents.isDestroyed() && v.webContents.id === wc.id)?.[0];
   }
 
   private async removeExtension(id: string): Promise<void> {

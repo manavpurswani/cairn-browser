@@ -731,6 +731,15 @@ try {
     5_000,
     undefined,
   );
+  // The tabs kept on disk before quitting: quitting must not take any of them away.
+  const keptBefore = await within(
+    main(() => {
+      const lib = globalThis.__cairnState().library;
+      return lib.spaces.filter((s) => !s.private).flatMap((s) => [...s.pinned, ...s.today]);
+    }).catch(() => []),
+    5_000,
+    [],
+  );
   const exited = new Promise((r) => app.process().once("exit", r));
   const tail = [];
   app.process().stderr?.on("data", (d) => tail.push(...`${d}`.split("\n").filter((l) => l.trim()).map((l) => l.slice(0, 240))));
@@ -752,6 +761,15 @@ try {
         5_000,
         "no answer",
       );
+  let keptAfter = null;
+  try {
+    const onDisk = JSON.parse((await import("node:fs")).readFileSync(join(profile, "library.json"), "utf8"));
+    keptAfter = onDisk.spaces.flatMap((s) => [...s.pinned, ...s.today]);
+  } catch (e) {
+    keptAfter = String(e).slice(0, 120);
+  }
+  const lost = Array.isArray(keptAfter) ? keptBefore.filter((id) => !keptAfter.includes(id)) : keptBefore;
+  check("quitting keeps every tab", keptBefore.length > 0 && lost.length === 0, `${keptBefore.length} before, ${lost.length} lost${Array.isArray(keptAfter) ? "" : `; ${keptAfter}`}`);
   check(
     "quitting with tabs open shows no errors",
     quit && quitErrors.length === 0,
