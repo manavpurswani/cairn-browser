@@ -4,7 +4,7 @@
  * Everything is read from copies of their files; nothing of theirs is ever changed.
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -118,15 +118,20 @@ export function detectBrowsers(): BrowserSource[] {
   return out;
 }
 
-/** Copies a file to a temp path, runs `use` on the copy, and removes it. */
+/**
+ * Copies a file to a temp path, runs `use` on the copy, and removes it. The copy (another
+ * browser's history or bookmarks) goes in a fresh folder only you can open, never at a guessable
+ * name in a temp folder other people on the computer can write to.
+ */
 function withCopy<T>(file: string, use: (copy: string) => T): T {
-  const copy = join(tmpdir(), `cairn-import-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const dir = mkdtempSync(join(tmpdir(), "cairn-import-"));
+  const copy = join(dir, "copy");
   copyFileSync(file, copy);
   try {
     return use(copy);
   } finally {
     try {
-      unlinkSync(copy);
+      rmSync(dir, { recursive: true, force: true });
     } catch {
       /* already gone */
     }

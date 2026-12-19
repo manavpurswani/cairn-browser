@@ -22,4 +22,11 @@ describe("which Google account a space uses", () => {
     expect(googleEmail('["gaia.l.a.r",[["gaia.l.a",1,"Manu","manu.test@gmail.com","https://lh3.googleusercontent.com/a",1,1,0]]]')).toBe("manu.test@gmail.com");
     expect(googleEmail('["gaia.l.a.r",[]]')).toBeUndefined();
   });
+
+  it("scans a huge title with no address quickly (it used to freeze Cairn for seconds)", () => {
+    const started = performance.now();
+    expect(googleEmail(`${"a".repeat(100_000)}!`)).toBeUndefined();
+    expect(googleEmail(`a@${"a.".repeat(50_000)}!`)).toBeDefined();
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

@@ -1,7 +1,11 @@
 /** Which Google account a session is signed in to, from what Google itself shows. */
 
+/**
+ * Bounded as addresses are (64 before the @, labels of 63): unbounded, a long run of letters with
+ * no @ in a page's title took seconds to scan, and froze all of Cairn while it did.
+ */
 export function googleEmail(text: string): string | undefined {
-  return /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(text)?.[0];
+  return /[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}/.exec(text)?.[0];
 }
 
 /** Cookies Google sets on .google.com only while someone is signed in. */
