@@ -39,7 +39,7 @@ import { canSelfUpdate, selfUpdate } from "./auto-update";
 import type { SelfUpdate } from "./auto-update";
 import { browserUserAgent } from "./user-agent";
 import { gmailAccount, googleEmail, GOOGLE_SIGNED_IN } from "./google-account";
-import { shouldPeek } from "../shared/peek";
+import { shouldPeek, unwrapRedirect } from "../shared/peek";
 import { insertPane, MAX_PANES, panes, paneRects, removePane } from "../shared/split";
 import { citeApa, citeChicago, citeMla } from "../shared/cite";
 import { MISSED_AFTER, presetTime, validLater } from "../shared/later";
@@ -1695,7 +1695,7 @@ export class Cairn {
       (globalThis as { __cairnOpens?: string[] }).__cairnOpens?.push(`${details.disposition} ${locate(this.library, id)?.zone ?? "?"} ${details.url}`);
       // A link from a tab you keep (or any tab, by setting) to another site: a Peek card, as in Arc.
       if (!local && shouldPeek(this.setup.behavior.peekLinks, locate(this.library, id)?.zone ?? null, wc.getURL(), details.url, details.disposition)) {
-        this.peek(details.url, this.partitions.get(wc.id), id);
+        this.peek(unwrapRedirect(details.url), this.partitions.get(wc.id), id);
         return { action: "deny" };
       }
       this.openUrl(details.url, "new", details.disposition !== "background-tab", id);
@@ -1940,7 +1940,10 @@ export class Cairn {
     if (wasActive) {
       this.activeTabId = null;
       const space = activeSpace(this.library);
-      const next = where.zone !== "favorites" ? space.today.find((t) => t !== id && !this.tab(t)?.snoozeUntil) : undefined;
+      // Back to the tab it was opened from, as in Chrome; failing that, the next in Tabs, then the
+      // space's most recent tab (a pinned one too). Never a blank window while tabs are open.
+      const opener = item.parent && item.parent !== id && this.tab(item.parent) && !this.tab(item.parent)?.snoozeUntil ? item.parent : undefined;
+      const next = where.zone !== "favorites" ? (opener ?? space.today.find((t) => t !== id && !this.tab(t)?.snoozeUntil) ?? this.mostRecentTab(space) ?? undefined) : undefined;
       if (next) this.activate(next);
       else this.layout();
     }

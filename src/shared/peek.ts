@@ -36,6 +36,23 @@ export function shouldPeek(mode: PeekLinks, zone: "favorites" | "pinned" | "toda
   if (mode === "off" || disposition !== "foreground-tab") return false;
   if (mode === "pinned" && zone !== "favorites" && zone !== "pinned" && zone !== "folder") return false;
   const a = siteOf(from);
-  const b = siteOf(to);
+  const b = siteOf(unwrapRedirect(to));
   return b !== null && a !== b;
+}
+
+/**
+ * Where a link really goes when a site sends it through its own redirect first. Gmail, Docs,
+ * Calendar and Google Search send every outside link through google.com/url?q=…, which is the
+ * same site as Gmail, so without this a link in an email never got its Peek card.
+ */
+export function unwrapRedirect(url: string): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  if (siteOf(url) !== "google.com" || u.pathname !== "/url") return url;
+  const target = u.searchParams.get("q") ?? u.searchParams.get("url");
+  return target && /^https?:\/\//i.test(target) ? target : url;
 }
