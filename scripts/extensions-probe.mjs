@@ -721,10 +721,31 @@ try {
 } finally {
   // Quit as a person does (⌘Q), with every tab and extension of the run still open: no errors on the way out.
   const exited = new Promise((r) => app.process().once("exit", r));
-  await within(main(({ app: a }) => setTimeout(() => a.quit(), 50)).catch(() => undefined), 5_000, undefined);
+  const tail = [];
+  app.process().stderr?.on("data", (d) => tail.push(...`${d}`.split("\n").filter((l) => l.trim()).map((l) => l.slice(0, 240))));
+  await within(
+    main(({ app: a }) => {
+      setTimeout(() => a.quit(), 50);
+      return true;
+    }).catch((e) => String(e)),
+    5_000,
+    undefined,
+  );
   const quit = await within(exited.then(() => true), 30_000, false);
   await sleep(300);
-  check("quitting with tabs open shows no errors", quit && quitErrors.length === 0, quit ? `${quitErrors.length} error(s)${quitErrors[0] ? `: ${quitErrors.slice(0, 3).join(" || ")}` : ""}` : "didn't quit within 30 s");
+  // When it doesn't quit: what's still open, to say why.
+  const alive = quit
+    ? null
+    : await within(
+        main(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => `${w.isDestroyed() ? "destroyed" : `${w.isVisible() ? "shown" : "hidden"} ${w.webContents.getURL().slice(0, 80)}`}`)).catch((e) => String(e).slice(0, 200)),
+        5_000,
+        "no answer",
+      );
+  check(
+    "quitting with tabs open shows no errors",
+    quit && quitErrors.length === 0,
+    `${quit ? "quit" : "didn't quit within 30 s"}; ${quitErrors.length} error(s)${quitErrors[0] ? `: ${quitErrors.slice(0, 3).join(" || ")}` : ""}${alive ? `; windows: ${JSON.stringify(alive)}; last output: ${JSON.stringify(tail.slice(-8))}` : ""}`,
+  );
   await within(app.close(), 15_000, undefined);
   server.close();
   try {
