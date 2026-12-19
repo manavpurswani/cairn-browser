@@ -341,7 +341,7 @@ function InstallSection({ seen, release }: { seen: Seen; release: Release }) {
   }, [guessed]);
   const first = c.steps[steps];
   return (
-    <section id="install" data-rail="install" className="wash scroll-mt-0 pt-[72px] pb-14" style={{ ["--glow-x" as string]: "50%" }} aria-labelledby="install-title">
+    <section id="install" data-rail="install" className="wash flex scroll-mt-0 flex-col justify-center pt-[72px] pb-14 lg:min-h-[calc(100svh-72px)]" style={{ ["--glow-x" as string]: "50%" }} aria-labelledby="install-title">
       <div className="wrap">
         <Rise>
           <h2 id="install-title" className="text-[32px] md:text-[40px]">{c.title}</h2>
