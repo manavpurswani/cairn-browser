@@ -278,8 +278,12 @@ export type Action =
   /** keepTabs: the folder goes and its tabs take its place; otherwise its tabs close with it. */
   | { type: "deleteFolder"; id: string; keepTabs: boolean }
   | { type: "move"; id: string; to: "pinned" | "today" | "favorites"; index: number; folderId?: string }
-  /** A tab or folder to another space (it was opened or made in the wrong one). */
-  | { type: "moveToSpace"; id: string; space: string }
+  /** Tabs or folders to another space (they were opened or made in the wrong one). */
+  | { type: "moveToSpace"; ids: string[]; space: string }
+  /** Several sidebar items dragged together to one place (as "move" does for one). */
+  | { type: "moveMany"; ids: string[]; to: "pinned" | "today" | "favorites"; index: number; folderId?: string }
+  /** What the sidebar's selection menu does to the items picked (⌘-click, ⇧-click); "folder" answers the new folder's id. */
+  | { type: "many"; op: "close" | "pin" | "unpin" | "folder"; ids: string[] }
   | { type: "clearToday" }
   | { type: "switchSpace"; id: string }
   /** account: an account id, "new" for a fresh one named after the space, or absent for the main one. */

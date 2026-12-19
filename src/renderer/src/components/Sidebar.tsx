@@ -2,7 +2,7 @@ import { AnimatePresence, m } from "framer-motion";
 import { EASE_OUT, POP, SPRING, SPRING_SOFT } from "../motion";
 import { Archive as ArchiveIcon, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronDown, ChevronRight, Clock, Columns2, Copy, EyeOff, File as FileIcon, Folder, FolderOpen, FolderPlus, Globe, Library as LibraryIcon, Lock, NotebookPen, Plus, Puzzle, RotateCw, Settings2, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { DragEvent, ReactNode } from "react";
+import type { DragEvent, MouseEvent as PointerClick, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
 import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, scheduledSpace, spaceOf, SPACE_TINTS, tabsIn, TEXT_SIZES } from "../../../shared/library";
@@ -36,6 +36,8 @@ const SPACE_DRAG = "application/x-cairn-space";
  * it (a drag's data can't be read until the drop). Favorites belong to every space: none takes them.
  */
 let dragging: string | null = null;
+/** A picked group (⌘-click, ⇧-click) being dragged together, in sidebar order; null for a single item. */
+let draggingMany: string[] | null = null;
 
 /** The list an item sits in right now, so a drag within the same list lands where it looks like it will. */
 function useLists() {
@@ -87,6 +89,14 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const now = useNow();
   const [drop, setDrop] = useState<Drop | null>(null);
   const [menu, setMenu] = useState<{ id: string; y: number } | null>(null);
+  /**
+   * Tabs and folders picked with ⌘-click (Ctrl elsewhere) or ⇧-click, to move, group, pin or close
+   * together. `order` is the sidebar's rows top to bottom, gathered as they're drawn, for ⇧-click ranges.
+   */
+  const [picked, setPicked] = useState<string[]>([]);
+  const [manyMenu, setManyMenu] = useState<number | null>(null);
+  const anchor = useRef<string | null>(null);
+  const order: string[] = [];
   const [folderMenu, setFolderMenu] = useState<{ id: string; y: number } | null>(null);
   const [accountMenu, setAccountMenu] = useState<{ id: string; y: number } | null>(null);
   const [editing, setEditing] = useState<Space | "new" | null>(null);
@@ -111,8 +121,58 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     dragging = id;
     e.dataTransfer.setData(DRAG_TYPE, id);
     e.dataTransfer.effectAllowed = "move";
+    if (dragGroup(e, id)) return;
     if (!floating) void act({ type: "dragTab", id });
   };
+  /** Dragging one of several picked items drags them all, under a small "3 items" label. */
+  const dragGroup = (e: DragEvent, id: string): boolean => {
+    const group = chosen();
+    draggingMany = group.length > 1 && group.includes(id) ? group : null;
+    if (!draggingMany) return false;
+    const label = document.createElement("div");
+    label.textContent = t("many.count", { n: draggingMany.length });
+    label.style.cssText = "position:fixed;top:-100px;left:0;padding:4px 10px;border-radius:8px;font:600 12px system-ui;background:var(--surface);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.18)";
+    document.body.append(label);
+    e.dataTransfer.setDragImage(label, 12, 12);
+    setTimeout(() => label.remove(), 0);
+    return true;
+  };
+  const mac = state.platform === "darwin";
+  /** The picked items still there, in sidebar order. */
+  const chosen = () => order.filter((id) => picked.includes(id));
+  /**
+   * A click with ⌘ (Ctrl) or ⇧ picks instead of opening; a plain click clears the picks and opens.
+   * Returns true when the click picked.
+   */
+  const pick = (e: PointerClick, id: string): boolean => {
+    const toggle = mac ? e.metaKey : e.ctrlKey;
+    if (!toggle && !e.shiftKey) {
+      if (picked.length) setPicked([]);
+      anchor.current = id;
+      return false;
+    }
+    e.preventDefault();
+    const here = order.includes(state.activeTabId ?? "") ? state.activeTabId : null;
+    const base = picked.length ? chosen() : here ? [here] : [];
+    if (e.shiftKey) {
+      const from = order.indexOf(anchor.current && order.includes(anchor.current) ? anchor.current : (here ?? id));
+      const to = order.indexOf(id);
+      const range = order.slice(Math.min(from, to), Math.max(from, to) + 1);
+      setPicked(toggle ? [...new Set([...base, ...range])] : range);
+      return true;
+    }
+    setPicked(base.includes(id) ? base.filter((x) => x !== id) : [...base, id]);
+    anchor.current = id;
+    return true;
+  };
+  // Picks belong to one space's list: they go when the space changes, and Esc clears them.
+  useEffect(() => setPicked([]), [space.id]);
+  useEffect(() => {
+    if (!picked.length) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setPicked([]);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [picked.length]);
 
   if (prevSpace.current !== space.id) {
     const from = library.spaces.findIndex((s) => s.id === prevSpace.current);
@@ -149,6 +209,13 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     const target = drop;
     setDrop(null);
     if (!id || !target) return;
+    const group = draggingMany;
+    draggingMany = null;
+    if (group) {
+      const into = target.into && target.folderId;
+      void act({ type: "moveMany", ids: group, to: into ? "pinned" : target.zone, index: into ? Number.MAX_SAFE_INTEGER : target.index, folderId: target.folderId });
+      return;
+    }
     let index = target.index;
     if (target.into && target.folderId) {
       // Dropped on a folder's name: after everything already in it.
@@ -178,6 +245,16 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     onDrop,
   });
 
+  /** Right-click on one of several picked items: the menu for all of them. A click elsewhere drops the picks. */
+  const openMany = (id: string, y: number): boolean => {
+    if (picked.length > 1 && picked.includes(id)) {
+      setManyMenu(y);
+      return true;
+    }
+    if (picked.length) setPicked([]);
+    return false;
+  };
+
   /** The tabs opened from `id`, under it, one step further in. */
   const kidsOf = (id: string, depth: number): ReactNode => {
     const kids = tree.children.get(id);
@@ -193,6 +270,8 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const row = (id: string, zone: Zone, index: number, depth: number, folderId?: string, exit?: Exit): ReactNode => {
     const item = library.items[id];
     if (!item) return null;
+    if (zone !== "favorites") order.push(id);
+    const isPicked = zone !== "favorites" && picked.includes(id);
     if (item.kind === "folder") {
       const inside = drop?.into && drop.folderId === id;
       return (
@@ -203,6 +282,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
             onDragStart={(e) => {
               dragging = id;
               e.dataTransfer.setData(DRAG_TYPE, id);
+              dragGroup(e, id);
             }}
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
@@ -214,13 +294,16 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
               else setDrop({ zone, index: y >= 0.75 ? index + 1 : index, folderId });
             }}
             onDrop={onDrop}
-            onClick={() => void act({ type: "toggleFolder", id })}
+            data-folder={id}
+            data-picked={isPicked || undefined}
+            onClick={(e) => !pick(e, id) && void act({ type: "toggleFolder", id })}
             onDoubleClick={() => setRenaming(id)}
             onContextMenu={(e) => {
               e.preventDefault();
+              if (openMany(id, e.clientY)) return;
               setFolderMenu({ id, y: e.clientY });
             }}
-            className={`row flex cursor-default items-center gap-2 rounded-c pr-2 text-ink-2 hover:bg-hover ${inside ? "bg-hover ring-2 ring-accent/60" : ""}`}
+            className={`row flex cursor-default items-center gap-2 rounded-c pr-2 text-ink-2 hover:bg-hover ${inside ? "bg-hover ring-2 ring-accent/60" : isPicked ? PICKED : ""}`}
             style={{ paddingLeft: 8 + depth * 14 }}
           >
             <ChevronRight size={13} className={item.open ? "rotate-90" : ""} aria-hidden />
@@ -260,17 +343,20 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           aria-current={active ? "page" : undefined}
           draggable
           title={fades && left !== null ? t("tab.archivesIn", { time: inTime(left, t) }) : undefined}
+          data-tab={id}
+          data-picked={isPicked || undefined}
           onDragStart={(e) => startTabDrag(e, id)}
           {...dropProps(zone, index, folderId, exit)}
-          onClick={() => void act({ type: "activate", id })}
+          onClick={(e) => (zone === "favorites" || !pick(e, id)) && void act({ type: "activate", id })}
           onKeyDown={(e) => e.key === "Enter" && void act({ type: "activate", id })}
           onAuxClick={(e) => e.button === 1 && void act({ type: "close", id })}
           onDoubleClick={() => zone !== "today" && setRenaming(id)}
           onContextMenu={(e) => {
             e.preventDefault();
+            if (zone !== "favorites" && openMany(id, e.clientY)) return;
             setMenu({ id, y: e.clientY });
           }}
-          className={`row group relative flex cursor-default items-center gap-2 rounded-c pr-1 ${active ? "bg-tint-ground" : partner ? "bg-hover" : "hover:bg-hover"} ${zone !== "today" && !live ? "text-ink-2" : ""} ${fades ? "opacity-55 hover:opacity-100" : ""}`}
+          className={`row group relative flex cursor-default items-center gap-2 rounded-c pr-1 ${active ? "bg-tint-ground" : partner ? "bg-hover" : "hover:bg-hover"} ${isPicked ? PICKED : ""} ${zone !== "today" && !live ? "text-ink-2" : ""} ${fades ? "opacity-55 hover:opacity-100" : ""}`}
           style={{ paddingLeft: 8 + depth * 14 }}
         >
           {active && <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full" style={{ background: "var(--tint)" }} />}
@@ -421,6 +507,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
       }}
       onDragEnd={() => {
         dragging = null;
+        draggingMany = null;
         setDrop(null);
         if (!floating) void act({ type: "dragTab", id: null });
       }}
@@ -548,6 +635,18 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
 
       <AnimatePresence>
         {menu && <TabMenu key="menu" id={menu.id} y={menu.y} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.id)} />}
+        {manyMenu !== null && (
+          <ManyMenu
+            key="many"
+            ids={chosen()}
+            y={manyMenu}
+            onClose={() => setManyMenu(null)}
+            onDone={(folder) => {
+              setPicked([]);
+              if (folder) setRenaming(folder);
+            }}
+          />
+        )}
         {folderMenu && <FolderMenu key="folder-menu" id={folderMenu.id} y={folderMenu.y} onClose={() => setFolderMenu(null)} onRename={() => setRenaming(folderMenu.id)} />}
         {accountMenu && <AccountMenu key="account" id={accountMenu.id} y={accountMenu.y} onClose={() => setAccountMenu(null)} />}
         {editing && <SpaceEditor key="editor" space={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
@@ -891,7 +990,8 @@ function SpaceRail({ right, onNew, now, libraryOpen, onLibrary }: { right: boole
                   setOver(null);
                   e.preventDefault();
                   e.stopPropagation();
-                  void act({ type: "moveToSpace", id: item, space: s.id });
+                  void act({ type: "moveToSpace", ids: draggingMany ?? [item], space: s.id });
+                  draggingMany = null;
                   return;
                 }
                 const id = e.dataTransfer.getData(SPACE_DRAG);
@@ -1380,7 +1480,7 @@ function FolderMenu({ id, y, onClose, onRename }: { id: string; y: number; onClo
   if (moving) {
     return (
       <Popover y={y} onClose={onClose}>
-        <SpaceChoices id={id} onBack={() => setMoving(false)} onDone={onClose} />
+        <SpaceChoices ids={[id]} onBack={() => setMoving(false)} onDone={onClose} />
       </Popover>
     );
   }
@@ -1402,10 +1502,10 @@ function FolderMenu({ id, y, onClose, onRename }: { id: string; y: number; onClo
 }
 
 /** The other spaces a tab or folder can move to, from its right-click menu. */
-function SpaceChoices({ id, onBack, onDone }: { id: string; onBack: () => void; onDone: () => void }) {
+function SpaceChoices({ ids, onBack, onDone }: { ids: string[]; onBack: () => void; onDone: () => void }) {
   const { library } = useApp();
   const t = useT();
-  const here = spaceOf(library, id);
+  const here = spaceOf(library, ids[0]);
   return (
     <div>
       <div className="flex items-center gap-1 px-1 pb-1">
@@ -1420,7 +1520,7 @@ function SpaceChoices({ id, onBack, onDone }: { id: string; onBack: () => void; 
           <MenuItem
             key={s.id}
             onClick={() => {
-              void act({ type: "moveToSpace", id, space: s.id });
+              void act({ type: "moveToSpace", ids, space: s.id });
               onDone();
             }}
           >
@@ -1435,6 +1535,44 @@ function SpaceChoices({ id, onBack, onDone }: { id: string; onBack: () => void; 
   );
 }
 
+/** How a picked row looks: the space's colour, lightly, with a ring so it reads apart from the open tab. */
+const PICKED = "bg-tint-ground/60 ring-1 ring-inset ring-accent/50";
+
+/** The menu for several picked tabs and folders. */
+function ManyMenu({ ids, y, onClose, onDone }: { ids: string[]; y: number; onClose: () => void; onDone: (folder?: string) => void }) {
+  const { library } = useApp();
+  const t = useT();
+  const [moving, setMoving] = useState(false);
+  const tabs = ids.filter((id) => isTab(library.items[id]));
+  const space = activeSpace(library);
+  const onlyTabs = tabs.length === ids.length;
+  const finish = (folder?: string) => {
+    onDone(folder);
+    onClose();
+  };
+  if (moving) {
+    return (
+      <Popover y={y} onClose={onClose}>
+        <SpaceChoices ids={ids} onBack={() => setMoving(false)} onDone={() => finish()} />
+      </Popover>
+    );
+  }
+  return (
+    <Popover y={y} onClose={onClose}>
+      <p className="px-2.5 pt-1.5 pb-1 text-[12px] font-semibold text-ink-2">{t("many.count", { n: ids.length })}</p>
+      {library.spaces.length > 1 && <MenuItem onClick={() => setMoving(true)}>{t("space.moveTo")}…</MenuItem>}
+      <MenuItem onClick={() => void act({ type: "many", op: "folder", ids }).then((r) => finish(r.message))}>{t("many.folder")}</MenuItem>
+      {onlyTabs && tabs.every((id) => space.today.includes(id)) && <MenuItem onClick={() => void act({ type: "many", op: "pin", ids }).then(() => finish())}>{t("many.pin")}</MenuItem>}
+      {onlyTabs && tabs.every((id) => !space.today.includes(id)) && <MenuItem onClick={() => void act({ type: "many", op: "unpin", ids }).then(() => finish())}>{t("many.unpin")}</MenuItem>}
+      {tabs.length > 0 && (
+        <MenuItem danger onClick={() => void act({ type: "many", op: "close", ids }).then(() => finish())}>
+          {t("many.close", { n: tabs.length })}
+        </MenuItem>
+      )}
+    </Popover>
+  );
+}
+
 function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose: () => void; onRename: () => void }) {
   const { library, activeTabId, split, prefs } = useApp();
   const t = useT();
@@ -1446,7 +1584,7 @@ function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose:
   if (moving) {
     return (
       <Popover y={y} onClose={onClose}>
-        <SpaceChoices id={id} onBack={() => setMoving(false)} onDone={onClose} />
+        <SpaceChoices ids={[id]} onBack={() => setMoving(false)} onDone={onClose} />
       </Popover>
     );
   }

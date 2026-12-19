@@ -2840,11 +2840,14 @@ export class Cairn {
    * A page whose new space browses as another account (or is private, or stops being) reloads as
    * that one, keeping its back and forward history.
    */
-  private moveToSpace(id: string, spaceId: string): ActionResult {
-    const wasPrivate = spaceOf(this.library, id)?.private === true;
-    const moved = moveToSpace(this.library, id, spaceId);
+  private moveToSpace(ids: string[], spaceId: string): ActionResult {
+    const list = this.topLevel(ids, true);
     const target = this.library.spaces.find((s) => s.id === spaceId);
-    if (!moved || !target) return { ok: false };
+    if (!list.length || !target) return { ok: false };
+    const wasPrivate = spaceOf(this.library, list[0])?.private === true;
+    // Each lands on top of its list: the last first, so they keep their order.
+    const moved = [...list].reverse().flatMap((id) => moveToSpace(this.library, id, spaceId) ?? []);
+    if (!moved.length) return { ok: false };
     for (const tabId of moved) {
       if (this.inSplit(tabId)) this.split = removePane(this.split, tabId);
       for (const [space, last] of this.lastTabInSpace) if (last === tabId) this.lastTabInSpace.delete(space);
@@ -2874,6 +2877,76 @@ export class Cairn {
     this.saveLibrary();
     this.toast(this.t("toast.movedTo", { name: target.name }));
     return { ok: true };
+  }
+
+  /**
+   * The items of a selection that move on their own: not those inside a folder that's also picked
+   * (they go with it), nor, with trees, tabs opened from a picked tab (moving to a space takes those along).
+   */
+  private topLevel(ids: string[], trees = false): string[] {
+    const picked = new Set(ids);
+    return [...picked].filter((id) => {
+      if (!this.library.items[id]) return false;
+      for (const other of picked) if (other !== id && this.library.items[other]?.kind === "folder" && this.contains(other, id)) return false;
+      if (trees) {
+        let parent = this.tab(id)?.parent;
+        for (let n = 0; parent && n < 64; n++) {
+          if (picked.has(parent)) return false;
+          parent = this.tab(parent)?.parent;
+        }
+      }
+      return true;
+    });
+  }
+
+  /** A dragged selection: in its order, to where the drop line was. */
+  private moveMany(ids: string[], to: "pinned" | "today" | "favorites", index: number, folderId?: string): void {
+    const target = (): string[] | undefined => {
+      if (folderId) {
+        const folder = this.library.items[folderId];
+        return folder?.kind === "folder" ? folder.children : undefined;
+      }
+      const space = activeSpace(this.library);
+      return to === "favorites" ? this.library.favorites : to === "pinned" ? space.pinned : space.today;
+    };
+    let at = index;
+    for (const id of this.topLevel(ids).filter((x) => x !== folderId)) {
+      const list = target();
+      if (!list) return;
+      const from = list.indexOf(id);
+      if (from >= 0 && from < at) at -= 1;
+      this.move(id, to, at, folderId);
+      if (target()?.includes(id)) at += 1;
+    }
+  }
+
+  /** The selection menu: close, pin or unpin the picked tabs, or put the picked items in a new folder. */
+  private many(op: "close" | "pin" | "unpin" | "folder", ids: string[]): ActionResult {
+    const list = this.topLevel(ids);
+    if (!list.length) return { ok: false };
+    if (op === "close") {
+      for (const id of list) if (this.tab(id)) this.closeTab(id);
+      return { ok: true };
+    }
+    if (op === "pin" || op === "unpin") {
+      // Each goes to the top: the last first, so they keep their order.
+      for (const id of [...list].reverse()) {
+        const zone = locate(this.library, id)?.zone;
+        if (!this.tab(id) || !zone || zone === "favorites") continue;
+        if (op === "pin" && zone === "today") this.move(id, "pinned", 0);
+        if (op === "unpin" && zone !== "today") this.move(id, "today", 0);
+      }
+      return { ok: true };
+    }
+    const space = spaceOf(this.library, list[0]) ?? activeSpace(this.library);
+    const folder = { id: newId("folder"), kind: "folder" as const, name: this.t("sidebar.folder"), children: [] as string[], open: true };
+    this.library.items[folder.id] = folder;
+    // Where the first picked item sat, when that's among the pinned tabs; otherwise on top.
+    const first = space.pinned.indexOf(list[0]);
+    space.pinned.splice(first >= 0 ? first : 0, 0, folder.id);
+    for (const id of list) this.move(id, "pinned", Number.MAX_SAFE_INTEGER, folder.id);
+    this.saveLibrary();
+    return { ok: true, message: folder.id };
   }
 
   private contains(folderId: string, target: string, depth = 0): boolean {
@@ -3546,7 +3619,12 @@ export class Cairn {
         this.move(a.id, a.to, a.index, a.folderId);
         break;
       case "moveToSpace":
-        return this.moveToSpace(a.id, a.space);
+        return this.moveToSpace(a.ids, a.space);
+      case "moveMany":
+        this.moveMany(a.ids, a.to, a.index, a.folderId);
+        break;
+      case "many":
+        return this.many(a.op, a.ids);
       case "clearToday":
         this.hideOverlay();
         this.clearToday();

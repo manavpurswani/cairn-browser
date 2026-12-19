@@ -494,7 +494,7 @@ try {
   // A tab you're not on just leaves; you stay where you are.
   await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?move3`);
   await waitFor(() => findContents(`${page}?move3`));
-  await main((_e, [id, space]) => globalThis.__cairnAct({ type: "moveToSpace", id, space }), [moveTab, home]);
+  await main((_e, [id, space]) => globalThis.__cairnAct({ type: "moveToSpace", ids: [id], space }), [moveTab, home]);
   const stayed = await main(() => globalThis.__cairnState());
   check("moving a tab you're not on keeps you where you are", stayed.library.activeSpaceId === moved && stayed.library.spaces.find((x) => x.id === home)?.today.includes(moveTab) === true);
 
@@ -548,6 +548,43 @@ try {
   const otherTitle = await titleAt("/slateC/");
   const otherSpace = await main(() => globalThis.__cairnState().library.activeSpaceId);
   check("opened into a space with another login, it starts the sign-in again there", otherCard === "Login" && otherTitle === "Login" && otherSpace === moved, JSON.stringify({ otherCard, otherTitle, inMoved: otherSpace === moved }));
+
+  // Several tabs picked at once: ⇧-click a range, ⌘-click (Ctrl) one back out, then the group's menu
+  // puts the rest in a new folder; the folder then moves to another space with everything in it.
+  const multi = [];
+  for (const k of [1, 2, 3]) {
+    await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?multi${k}`);
+    await waitFor(() => findContents(`${page}?multi${k}`));
+    multi.push(await main(() => globalThis.__cairnState().activeTabId));
+  }
+  const toggleKey = process.platform === "darwin" ? "Meta" : "Control";
+  let picking = true;
+  let pickedRows = 0;
+  try {
+    await ui.locator(`[data-tab="${multi[0]}"]`).click({ timeout: 5000 });
+    await ui.locator(`[data-tab="${multi[2]}"]`).click({ modifiers: ["Shift"], timeout: 5000 });
+    await ui.locator(`[data-tab="${multi[1]}"]`).click({ modifiers: [toggleKey], timeout: 5000 });
+    pickedRows = await ui.locator("[data-picked]").count();
+    await ui.locator(`[data-tab="${multi[0]}"]`).click({ button: "right", timeout: 5000 });
+    await ui.getByRole("menuitem", { name: "New folder with these" }).click({ timeout: 5000 });
+  } catch (e) {
+    picking = String(e).slice(0, 200);
+  }
+  const grouped = await waitFor(() => main((_e, ids) => {
+    const s = globalThis.__cairnState();
+    const f = Object.values(s.library.items).find((i) => i.kind === "folder" && i.children.length === 2 && ids.every((id) => i.children.includes(id)));
+    return f ? f.id : null;
+  }, [multi[0], multi[2]]), 25);
+  check("⇧-click and ⌘-click pick tabs, and the picks go into a new folder", picking === true && pickedRows === 2 && grouped !== null, JSON.stringify({ picking, pickedRows, grouped }));
+  if (grouped) {
+    await ui.keyboard.press("Escape");
+    await main((_e, [ids, space]) => globalThis.__cairnAct({ type: "moveToSpace", ids, space }), [[grouped, multi[1]], home]);
+    const homeHas = await main((_e, [f, t]) => {
+      const s = globalThis.__cairnState().library.spaces.find((x) => x.pinned.includes(f));
+      return s ? { space: s.id, tab: s.today.includes(t) } : null;
+    }, [grouped, multi[1]]);
+    check("a picked folder and tab move to another space together", homeHas?.space === home && homeHas.tab === true, JSON.stringify(homeHas));
+  }
 
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
