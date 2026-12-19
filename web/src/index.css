@@ -7,42 +7,66 @@
   font-display: swap;
 }
 
-/* Cairn's own palette: cool slate greys, one terracotta accent. Category tints are derived from the theme. */
+/*
+ * Cairn's own palette, the app's exact tokens (renderer/src/index.css): warm stone grounds and
+ * near-black ink, one accent that means "act here". The customizer sets --accent, --r and
+ * --ui-font, and data-theme, just as the app does from its Setup.
+ */
 :root {
-  --bg: #eef0f2;
-  --surface: #f8f9fa;
-  --chrome: #e2e5e9;
-  --ink: #1a1d21;
-  --ink-2: #545b66;
-  --ink-3: #656c76;
-  --line: color-mix(in srgb, var(--ink) 12%, transparent);
+  --stone: #efedea;
+  --stone-2: #fbfaf8;
+  --ink: #1d1b19;
   --accent: #d4573b;
+  --r: 10px;
+  --ui-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --bg: var(--stone);
+  --surface: var(--stone-2);
+  --chrome: color-mix(in oklab, var(--ink) 6%, var(--stone));
+  --ink-2: color-mix(in oklab, var(--ink) 70%, var(--stone));
+  --ink-3: color-mix(in oklab, var(--ink) 60%, var(--stone));
+  --line: color-mix(in oklab, var(--ink) 12%, transparent);
   --on-accent: #ffffff;
-  /* Button fill: the accent a touch deeper, so white text on it passes WCAG AA (4.97:1). */
-  --accent-fill: color-mix(in srgb, var(--accent) 88%, #000);
-  --accent-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  /* Button fill: the accent a touch deeper, so white text on it passes WCAG AA. */
+  --accent-fill: color-mix(in srgb, var(--accent) 86%, #000);
+  --accent-ink: color-mix(in srgb, var(--accent) 74%, var(--ink));
   --mark: color-mix(in srgb, var(--accent) 30%, var(--bg));
   --page: #ffffff;
   --page-ink: #24272c;
-  color-scheme: light dark;
+  color-scheme: light;
 }
+:root[data-theme="dark"] {
+  --stone: #181716;
+  --stone-2: #22201e;
+  --ink: #edebe8;
+  --chrome: color-mix(in oklab, black 22%, var(--stone));
+  --line: color-mix(in oklab, white 10%, transparent);
+  --accent-ink: color-mix(in srgb, var(--accent) 64%, var(--ink));
+  --mark: color-mix(in srgb, var(--accent) 38%, var(--bg));
+  --page: #f3f5f7;
+  color-scheme: dark;
+}
+/* Before the page's script runs, follow the computer. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15181c;
-    --surface: #1c2025;
-    --chrome: #23272e;
-    --ink: #eef0f2;
-    --ink-2: #9aa1ab;
-    --ink-3: #848b96;
-    --accent-ink: color-mix(in srgb, var(--accent) 70%, var(--ink));
+  :root:not([data-theme]) {
+    --stone: #181716;
+    --stone-2: #22201e;
+    --ink: #edebe8;
+    --chrome: color-mix(in oklab, black 22%, var(--stone));
+    --line: color-mix(in oklab, white 10%, transparent);
+    --accent-ink: color-mix(in srgb, var(--accent) 64%, var(--ink));
     --mark: color-mix(in srgb, var(--accent) 38%, var(--bg));
     --page: #f3f5f7;
+    color-scheme: dark;
   }
 }
 
-@theme {
+@theme inline {
   --font-display: "Bricolage", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--ui-font);
+  --radius-md: calc(var(--r) - 2px);
+  --radius-lg: var(--r);
+  --radius-xl: calc(var(--r) + 2px);
+  --radius-2xl: calc(var(--r) + 6px);
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -62,7 +86,7 @@
 /* Base rules live in the base layer, so Tailwind utilities can override them. */
 @layer base {
   html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 17px; line-height: 1.6; overflow-x: hidden; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--ui-font); font-size: 17px; line-height: 1.6; overflow-x: hidden; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; line-height: 1.08; margin: 0; text-wrap: balance; }
   p, li { text-wrap: pretty; }
   a { color: var(--accent-ink); }
@@ -70,6 +94,26 @@
 .wrap { width: min(1180px, 100% - 32px); margin-inline: auto; }
 
 /* A tinted pair: pale ground and dark ink of one hue, derived from the theme so it works in dark mode. */
+/*
+ * A section in its own colour, the hue its rail chip has (or the accent): a faint wash over the
+ * ground, and a glow where the demo sits (--glow-x). Static, so nothing here costs a frame.
+ */
+.wash {
+  background:
+    radial-gradient(55% 75% at var(--glow-x, 75%) 50%, color-mix(in srgb, var(--hue, var(--accent)) 36%, transparent), transparent 75%),
+    color-mix(in oklab, var(--hue, var(--accent)) 11%, var(--bg));
+}
+/*
+ * Two washes of the same hue meet without a seam: the glow fades out before the band's top and
+ * bottom edges, so only the flat ground (identical on both sides) touches the edge.
+ */
+.wash.seamless {
+  background:
+    linear-gradient(to bottom, var(--wash-ground), transparent 22%, transparent 70%, var(--wash-ground)),
+    radial-gradient(55% 75% at var(--glow-x, 75%) 50%, color-mix(in srgb, var(--hue, var(--accent)) 36%, transparent), transparent 75%),
+    var(--wash-ground);
+}
+.wash { --wash-ground: color-mix(in oklab, var(--hue, var(--accent)) 11%, var(--bg)); }
 .tint { background: color-mix(in srgb, var(--hue) 13%, var(--surface)); color: color-mix(in srgb, var(--hue) 58%, var(--ink)); }
 
 /* Hand-drawn marker swipe behind a phrase. Resting state is the finished mark; the keyframes only define `from`. */

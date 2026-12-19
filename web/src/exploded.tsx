@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useEffect, useRef } from "react";
 import type { CSSProperties, ReactNode } from "react";
+import { useCopy } from "./look";
 
 /*
  * "Take it apart": an exploded drawing of the Cairn window. Each layer lifts off in turn while the
@@ -53,25 +54,22 @@ function Window() {
       <div className="absolute inset-0 rounded-[1.6cqw] shadow-[0_50px_90px_-35px_rgb(0_0_0/0.55)]" style={frame(SLATE)} />
       <div className="x-theme absolute inset-0 rounded-[1.6cqw]" style={frame(TERRACOTTA)} />
       <div className="absolute inset-0 rounded-[1.6cqw] ring-1 ring-line ring-inset" />
-      <div className="absolute top-[2.4%] left-[1.8%] flex gap-[0.7cqw]">
-        {["#ff5f57", "#febc2e", "#28c840"].map((c) => <span key={c} className="size-[1.1cqw] rounded-full" style={{ background: c }} />)}
-      </div>
       <Tag name="theme" className="right-[3%] -bottom-[1.6cqw]" />
 
       {/* layout: the sidebar */}
-      <div className="x-side absolute top-[7.5%] left-[1.4%] flex h-[89%] w-[18.6%] flex-col gap-[1.1cqw] rounded-[1.1cqw] bg-[color-mix(in_srgb,var(--surface)_72%,transparent)] p-[1.1cqw] ring-1 ring-line [transform:translateZ(70px)]">
+      <div className="x-side absolute top-[7.5%] left-[1.4%] flex h-[89%] w-[18.6%] rounded-[1.1cqw] bg-[color-mix(in_srgb,var(--surface)_72%,transparent)] ring-1 ring-line [transform:translateZ(70px)]">
+        {/* the space rail, as in the app: lettered chips down the outside edge */}
+        <div className="flex w-[3.4cqw] shrink-0 flex-col items-center gap-[0.7cqw] border-r border-line pt-[1.4cqw]">
+          {[["S", "#8d939b", false], ["P", "#4a7de0", true], ["W", "#3aa676", false]].map(([l, c, on]) => (
+            <span key={l as string} className="grid size-[2cqw] place-items-center rounded-[0.5cqw] text-[1cqw] font-semibold" style={{ background: `color-mix(in srgb, ${c} ${on ? 32 : 18}%, transparent)`, color: `color-mix(in srgb, ${c} 70%, var(--ink))` }}>{l as string}</span>
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-[1.1cqw] p-[1cqw]">
         <div className="flex items-center gap-[0.6cqw] rounded-[0.7cqw] bg-surface px-[0.8cqw] py-[0.6cqw] text-[1.05cqw] text-ink-3 ring-1 ring-line">
           <span className="size-[0.8cqw] rounded-full ring-[0.15cqw] ring-ink-3" />
           trains.example
         </div>
-        <div className="grid grid-cols-3 gap-[0.6cqw]">
-          {["#d4573b", "#3c6fd9", "#2e9e6b"].map((c) => (
-            <span key={c} className="grid aspect-square place-items-center rounded-[0.7cqw] bg-surface ring-1 ring-line">
-              <span className="size-[1.3cqw] rounded-[0.3cqw]" style={{ background: c }} />
-            </span>
-          ))}
-        </div>
-        <span className="px-[0.3cqw] text-[0.95cqw] font-semibold tracking-wide text-ink-3 uppercase">Personal</span>
+        <span className="px-[0.3cqw] font-display text-[1.25cqw] font-semibold text-ink">Personal</span>
         <div className="grid gap-[0.35cqw] text-[1.1cqw] text-ink">
           {[["Night trains are back", "#8a6df0", true], ["Spending plan", "#d4573b", false], ["Recipes to try", "#2e9e6b", false]].map(([t, c, on]) => (
             <span key={t as string} className={`flex items-center gap-[0.6cqw] truncate rounded-[0.6cqw] px-[0.6cqw] py-[0.55cqw] ${on ? "bg-surface font-semibold ring-1 ring-line" : "text-ink-2"}`}>
@@ -84,8 +82,9 @@ function Window() {
             Trips
           </span>
         </div>
-        <div className="mt-auto flex gap-[0.6cqw] px-[0.3cqw]">
-          {["#d4573b", "#3c6fd9", "#2e9e6b"].map((c, i) => <span key={c} className={`size-[0.9cqw] rounded-full ${i ? "opacity-45" : ""}`} style={{ background: c }} />)}
+        <div className="mt-auto flex gap-[0.9cqw] border-t border-line px-[0.3cqw] pt-[0.9cqw]">
+          {["#d4573b", "#3c6fd9", "#2e9e6b"].map((c) => <span key={c} className="size-[1.3cqw] rounded-[0.3cqw]" style={{ background: c }} />)}
+        </div>
         </div>
         <Tag name="layout" className="-bottom-[1.6cqw] left-[1cqw]" />
       </div>
@@ -159,6 +158,7 @@ const LEGEND: { code: ReactNode; text: string }[] = [
 ];
 
 export function Exploded() {
+  const words = useCopy().exploded;
   const section = useRef<HTMLElement>(null);
   const reduced = useReducedMotion();
   useEffect(() => {
@@ -203,17 +203,17 @@ export function Exploded() {
   }, [reduced]);
 
   return (
-    <section ref={section} className="overflow-x-clip bg-surface py-24" aria-labelledby="x-title">
+    <section ref={section} className="wash seamless overflow-x-clip py-24" style={{ ["--glow-x" as string]: "70%" }} aria-labelledby="x-title">
       <div className="x-pin wrap grid min-h-[80vh] items-center gap-10 md:grid-cols-[5fr_7fr] md:gap-12">
         <div>
-          <h2 id="x-title" className="text-[34px] md:text-[46px]">Take it apart.</h2>
-          <p className="mt-4 max-w-[30em] text-ink-2">Every layer of the window is set by a line of your Setup file. Change the line, and the browser follows.</p>
+          <h2 id="x-title" className="text-[34px] md:text-[46px]">{words.title}</h2>
+          <p className="mt-4 max-w-[30em] text-ink-2">{words.body}</p>
           <ol className="mt-7 grid list-none gap-2.5 p-0 md:gap-3">
-            {LEGEND.map(({ code, text }, i) => (
+            {LEGEND.map(({ code }, i) => (
               <li key={i} className="relative grid gap-0.5 rounded-xl bg-bg px-4 py-2.5 ring-1 ring-line md:py-3">
                 <span className="x-hl pointer-events-none absolute inset-0 rounded-xl bg-[color-mix(in_srgb,var(--accent)_9%,transparent)] opacity-0 ring-2 ring-accent" />
                 <code className="relative font-mono text-[13px] whitespace-nowrap text-accent-ink md:text-[13.5px]">{code}</code>
-                <span className="relative text-[14px] text-ink-2 md:text-[15px]">{text}</span>
+                <span className="relative text-[14px] text-ink-2 md:text-[15px]">{words.layers[i]}</span>
               </li>
             ))}
           </ol>
