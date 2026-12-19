@@ -77,11 +77,13 @@ let quitting = false;
 function quietQuit(): void {
   if (quitting) return;
   quitting = true;
-  const log = (e: unknown) => console.error("Cairn: error while quitting:", e instanceof Error ? (e.stack ?? e.message) : e);
+  const log = (e: unknown) => console.error("Cairn: error while quitting:", (e instanceof Error ? (e.stack ?? e.message) : String(e)).replace(/\s*\n\s*/g, " | "));
   process.on("uncaughtException", log);
   process.on("unhandledRejection", log);
 }
 app.on("before-quit", quietQuit);
+// Test runs say each step of quitting, so a quit that stalls says where.
+if (testProfile) for (const step of ["before-quit", "window-all-closed", "will-quit", "quit"] as const) app.on(step as "quit", () => console.error(`Cairn: quit step ${step}`));
 
 // Accounts set to "sign out when Cairn quits" are cleared before the app exits.
 let forgotten = false;
@@ -158,6 +160,10 @@ void app.whenReady().then(() => {
   for (const arg of process.argv.slice(1)) if (/^https?:\/\//i.test(arg)) instance.openExternalUrl(arg);
 
   instance.win.on("close", quietQuit);
+  if (testProfile) {
+    instance.win.on("close", () => console.error("Cairn: quit step window close"));
+    instance.win.on("closed", () => console.error("Cairn: quit step window closed"));
+  }
   instance.win.on("closed", () => app.quit());
 });
 

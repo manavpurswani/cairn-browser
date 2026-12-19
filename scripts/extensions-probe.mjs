@@ -97,7 +97,9 @@ const app = await electron.launch({ executablePath: electronPath, args: [join(RO
 const appLog = [];
 // Errors thrown while Cairn quits (src/main/index.ts logs them instead of showing dialogs).
 const quitErrors = [];
-app.process().stderr?.on("data", (d) => quitErrors.push(...`${d}`.split("\n").filter((l) => l.includes("Cairn: error while quitting")).map((l) => l.slice(0, 300))));
+app.process().stderr?.on("data", (d) => quitErrors.push(...`${d}`.split("\n").filter((l) => l.includes("Cairn: error while quitting")).map((l) => l.slice(0, 1500))));
+const quitSteps = [];
+app.process().stderr?.on("data", (d) => quitSteps.push(...`${d}`.split("\n").filter((l) => l.includes("Cairn: quit step")).map((l) => `${Date.now() % 100000} ${l.replace(/.*Cairn: quit step /, "").trim()}`)));
 app.process().stderr?.on("data", (d) => appLog.push(...`${d}`.split("\n").filter((l) => /preload|service.?worker|crx|extension/i.test(l)).map((l) => l.slice(0, l.includes("Cairn: extension") ? 1200 : 300))));
 /** What Cairn's preload said about an extension's APIs (src/preload/extension-report.ts). */
 const preloadSaid = (id) => appLog.filter((l) => l.includes(`Cairn: extension ${id}`)).slice(0, 3);
@@ -744,7 +746,7 @@ try {
   check(
     "quitting with tabs open shows no errors",
     quit && quitErrors.length === 0,
-    `${quit ? "quit" : "didn't quit within 30 s"}; ${quitErrors.length} error(s)${quitErrors[0] ? `: ${quitErrors.slice(0, 3).join(" || ")}` : ""}${alive ? `; windows: ${JSON.stringify(alive)}; last output: ${JSON.stringify(tail.slice(-8))}` : ""}`,
+    `${quit ? "quit" : "didn't quit within 30 s"}; steps: ${JSON.stringify(quitSteps)}; ${quitErrors.length} error(s)${quitErrors[0] ? `: ${quitErrors.slice(0, 3).join(" || ")}` : ""}${alive ? `; windows: ${JSON.stringify(alive)}; last output: ${JSON.stringify(tail.slice(-8))}` : ""}`,
   );
   await within(app.close(), 15_000, undefined);
   server.close();
