@@ -722,6 +722,15 @@ try {
   console.log(`FAIL  probe crashed: ${e instanceof Error ? e.stack : e}`);
 } finally {
   // Quit as a person does (⌘Q), with every tab and extension of the run still open: no errors on the way out.
+  // One account signs out on quit, so the quit goes through that path too (it used to leave Cairn running).
+  await within(
+    main(() => {
+      const a = globalThis.__cairnState().library.accounts.find((x) => x.id !== "main");
+      return a ? globalThis.__cairnAct({ type: "account", op: "forget", id: a.id, on: true }) : null;
+    }).catch(() => undefined),
+    5_000,
+    undefined,
+  );
   const exited = new Promise((r) => app.process().once("exit", r));
   const tail = [];
   app.process().stderr?.on("data", (d) => tail.push(...`${d}`.split("\n").filter((l) => l.trim()).map((l) => l.slice(0, 240))));

@@ -1328,6 +1328,7 @@ export class Cairn {
   }
 
   private showOverlay(next: Overlay): void {
+    if (this.closing || this.win.isDestroyed()) return;
     this.overlayState = next;
     if (!this.overlayShown) {
       this.win.contentView.addChildView(this.overlay);
@@ -1363,6 +1364,8 @@ export class Cairn {
     this.findState = null;
     this.suggestions = [];
     this.historyHits = [];
+    // A toast's timer can end after the window has gone, as Cairn quits.
+    if (this.closing || this.win.isDestroyed()) return;
     if (this.overlayShown) {
       this.win.contentView.removeChildView(this.overlay);
       this.overlayShown = false;
@@ -4217,10 +4220,16 @@ export class Cairn {
     this.peek(url);
   }
 
-  /** Sign out of every account set to forget, before quitting. */
+  /** Whether quitting has accounts to sign out of first. */
+  forgetsOnQuit(): boolean {
+    return this.library.accounts.some((a) => a.forgetOnQuit);
+  }
+
+  /** Sign out of every account set to forget, before quitting; then every login's cookies are written out. */
   async forgetAccounts(): Promise<void> {
     const forget = this.library.accounts.filter((a) => a.forgetOnQuit);
     await Promise.all(forget.map((a) => session.fromPartition(a.partition).clearStorageData().catch(() => undefined)));
+    await Promise.all([...this.configured].map((s) => s.cookies.flushStore().catch(() => undefined)));
   }
 
   /** ⌘J: labels on every link; type one to click it. */

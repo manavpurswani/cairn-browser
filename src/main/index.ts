@@ -89,9 +89,12 @@ if (testProfile) for (const step of ["before-quit", "window-all-closed", "will-q
 let forgotten = false;
 app.on("will-quit", (e) => {
   if (forgotten || !cairn) return;
-  e.preventDefault();
   forgotten = true;
-  void cairn.forgetAccounts().finally(() => app.quit());
+  if (!cairn.forgetsOnQuit()) return;
+  e.preventDefault();
+  // Electron ignores app.quit() once quitting has come this far: Cairn used to stay running after
+  // its window closed, with no window, until the system ended it. Exit once the sign-out is done.
+  void cairn.forgetAccounts().finally(() => app.exit(0));
 });
 
 // Pages never get <webview> or Node, whatever they ask for.
