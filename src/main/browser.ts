@@ -966,11 +966,17 @@ export class Cairn {
     void this.selfUpdater.then((u) => u?.install());
   }
 
+  /** Set once the window starts closing: pages and timers still fire as Cairn quits, with nothing left to show them in. */
+  private closing = false;
+
   private emit(): void {
-    if (this.emitQueued) return;
+    if (this.emitQueued || this.closing) return;
     this.emitQueued = true;
     setImmediate(() => {
       this.emitQueued = false;
+      // Reading a closed window's webContents throws ("Object has been destroyed"): during quit
+      // that was an error dialog for every page and timer still running.
+      if (this.closing || this.win.isDestroyed()) return;
       const state = this.state();
       for (const wc of [this.win.webContents, this.overlay.webContents, this.notesView?.webContents]) if (wc && !wc.isDestroyed()) wc.send("cairn:state", state);
     });
@@ -4167,6 +4173,7 @@ export class Cairn {
   }
 
   private beforeClose(): void {
+    this.closing = true;
     if (!this.win.isFullScreen() && !this.win.isMinimized()) {
       this.prefs.window = this.win.getBounds();
     }

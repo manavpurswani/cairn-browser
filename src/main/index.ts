@@ -69,6 +69,20 @@ app.on("second-instance", (_e, argv) => {
   for (const arg of argv.slice(1)) if (/^https?:\/\//i.test(arg)) cairn.openExternalUrl(arg);
 });
 
+/**
+ * Once Cairn is quitting, nothing is left to recover or show: a page or timer that throws on its
+ * way out goes to the log, not to an error dialog (there used to be a pile of them at every quit).
+ */
+let quitting = false;
+function quietQuit(): void {
+  if (quitting) return;
+  quitting = true;
+  const log = (e: unknown) => console.error("Cairn: error while quitting:", e instanceof Error ? (e.stack ?? e.message) : e);
+  process.on("uncaughtException", log);
+  process.on("unhandledRejection", log);
+}
+app.on("before-quit", quietQuit);
+
 // Accounts set to "sign out when Cairn quits" are cleared before the app exits.
 let forgotten = false;
 app.on("will-quit", (e) => {
@@ -143,6 +157,7 @@ void app.whenReady().then(() => {
   for (const url of pendingUrls.splice(0)) instance.openExternalUrl(url);
   for (const arg of process.argv.slice(1)) if (/^https?:\/\//i.test(arg)) instance.openExternalUrl(arg);
 
+  instance.win.on("close", quietQuit);
   instance.win.on("closed", () => app.quit());
 });
 

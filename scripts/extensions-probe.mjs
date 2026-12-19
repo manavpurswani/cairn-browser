@@ -95,6 +95,9 @@ const check = (name, ok, detail = "") => {
 const app = await electron.launch({ executablePath: electronPath, args: [join(ROOT, "out", "main", "index.js")], env: { ...process.env, CAIRN_USER_DATA: profile, ELECTRON_ENABLE_LOGGING: "1" }, timeout: 60_000 });
 // Electron's own log (preload and service-worker errors), printed when a check needs explaining.
 const appLog = [];
+// Errors thrown while Cairn quits (src/main/index.ts logs them instead of showing dialogs).
+const quitErrors = [];
+app.process().stderr?.on("data", (d) => quitErrors.push(...`${d}`.split("\n").filter((l) => l.includes("Cairn: error while quitting")).map((l) => l.slice(0, 300))));
 app.process().stderr?.on("data", (d) => appLog.push(...`${d}`.split("\n").filter((l) => /preload|service.?worker|crx|extension/i.test(l)).map((l) => l.slice(0, l.includes("Cairn: extension") ? 1200 : 300))));
 /** What Cairn's preload said about an extension's APIs (src/preload/extension-report.ts). */
 const preloadSaid = (id) => appLog.filter((l) => l.includes(`Cairn: extension ${id}`)).slice(0, 3);
@@ -679,6 +682,12 @@ try {
   failures.push(`probe crashed: ${e instanceof Error ? e.message : e}`);
   console.log(`FAIL  probe crashed: ${e instanceof Error ? e.stack : e}`);
 } finally {
+  // Quit as a person does (⌘Q), with every tab and extension of the run still open: no errors on the way out.
+  const exited = new Promise((r) => app.process().once("exit", r));
+  await within(main(({ app: a }) => setTimeout(() => a.quit(), 50)).catch(() => undefined), 5_000, undefined);
+  const quit = await within(exited.then(() => true), 30_000, false);
+  await sleep(300);
+  check("quitting with tabs open shows no errors", quit && quitErrors.length === 0, quit ? `${quitErrors.length} error(s)${quitErrors[0] ? `: ${quitErrors.slice(0, 3).join(" || ")}` : ""}` : "didn't quit within 30 s");
   await within(app.close(), 15_000, undefined);
   server.close();
   try {
