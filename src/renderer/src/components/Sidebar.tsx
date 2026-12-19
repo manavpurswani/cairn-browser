@@ -5,7 +5,7 @@ import { createElement, useEffect, useLayoutEffect, useRef, useState } from "rea
 import type { DragEvent, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
 import type { SiteRule } from "../../../shared/setup";
-import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, scheduledSpace, SPACE_TINTS, tabsIn, TEXT_SIZES } from "../../../shared/library";
+import { accountOf, activeSpace, focusOn, isTab, MAIN_ACCOUNT, scheduledSpace, spaceOf, SPACE_TINTS, tabsIn, TEXT_SIZES } from "../../../shared/library";
 import { archiveIn, descendants, fading, slotEnd, stackTabs, tabTree, unreadCount } from "../../../shared/sidebar";
 import type { Entry } from "../../../shared/sidebar";
 import type { Account, ScheduleSlot, Space } from "../../../shared/library";
@@ -31,6 +31,11 @@ interface Exit {
 }
 /** A space chip being dragged along the switcher to reorder spaces. */
 const SPACE_DRAG = "application/x-cairn-space";
+/**
+ * The sidebar item being dragged right now, so a space in the rail can say whether it would take
+ * it (a drag's data can't be read until the drop). Favorites belong to every space: none takes them.
+ */
+let dragging: string | null = null;
 
 /** The list an item sits in right now, so a drag within the same list lands where it looks like it will. */
 function useLists() {
@@ -103,6 +108,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
   const lists = useLists();
   /** A tab drag: reorders in the sidebar, or (not from the floating sidebar) drops onto the page to split it. */
   const startTabDrag = (e: DragEvent, id: string) => {
+    dragging = id;
     e.dataTransfer.setData(DRAG_TYPE, id);
     e.dataTransfer.effectAllowed = "move";
     if (!floating) void act({ type: "dragTab", id });
@@ -194,7 +200,10 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
           <DropLine depth={depth} show={drop?.zone === zone && drop.index === index && drop.folderId === folderId && !drop.into} />
           <div
             draggable
-            onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, id)}
+            onDragStart={(e) => {
+              dragging = id;
+              e.dataTransfer.setData(DRAG_TYPE, id);
+            }}
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
               e.preventDefault();
@@ -411,6 +420,7 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null);
       }}
       onDragEnd={() => {
+        dragging = null;
         setDrop(null);
         if (!floating) void act({ type: "dragTab", id: null });
       }}
@@ -866,7 +876,9 @@ function SpaceRail({ right, onNew, now, libraryOpen, onLibrary }: { right: boole
                 e.dataTransfer.effectAllowed = "move";
               }}
               onDragOver={(e) => {
-                if (!e.dataTransfer.types.includes(SPACE_DRAG)) return;
+                // A space being reordered, or a tab or folder dropped on another space to move it there.
+                const tab = e.dataTransfer.types.includes(DRAG_TYPE) && dragging !== null && spaceOf(library, dragging) !== undefined && spaceOf(library, dragging)?.id !== s.id;
+                if (!e.dataTransfer.types.includes(SPACE_DRAG) && !tab) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "move";
                 setOver(s.id);
@@ -874,6 +886,14 @@ function SpaceRail({ right, onNew, now, libraryOpen, onLibrary }: { right: boole
               onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
               onDragEnd={() => setOver(null)}
               onDrop={(e) => {
+                const item = e.dataTransfer.getData(DRAG_TYPE);
+                if (item) {
+                  setOver(null);
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void act({ type: "moveToSpace", id: item, space: s.id });
+                  return;
+                }
                 const id = e.dataTransfer.getData(SPACE_DRAG);
                 setOver(null);
                 if (!id || id === s.id) return;
@@ -1354,8 +1374,16 @@ function MenuItem({ onClick, children, danger }: { onClick: () => void; children
 function FolderMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose: () => void; onRename: () => void }) {
   const { library } = useApp();
   const t = useT();
+  const [moving, setMoving] = useState(false);
   const folder = library.items[id];
   if (folder?.kind !== "folder") return null;
+  if (moving) {
+    return (
+      <Popover y={y} onClose={onClose}>
+        <SpaceChoices id={id} onBack={() => setMoving(false)} onDone={onClose} />
+      </Popover>
+    );
+  }
   const count = tabsIn(library, [id]).length;
   const go = (fn: () => void) => () => {
     fn();
@@ -1364,6 +1392,7 @@ function FolderMenu({ id, y, onClose, onRename }: { id: string; y: number; onClo
   return (
     <Popover y={y} onClose={onClose}>
       <MenuItem onClick={go(onRename)}>{t("folder.rename")}</MenuItem>
+      {library.spaces.length > 1 && <MenuItem onClick={() => setMoving(true)}>{t("space.moveTo")}…</MenuItem>}
       <MenuItem onClick={go(() => void act({ type: "deleteFolder", id, keepTabs: true }))}>{t("folder.ungroup")}</MenuItem>
       <MenuItem danger onClick={go(() => void act({ type: "deleteFolder", id, keepTabs: false }))}>
         {count > 1 ? t("folder.deleteCount", { n: count }) : t("folder.delete")}
@@ -1372,13 +1401,55 @@ function FolderMenu({ id, y, onClose, onRename }: { id: string; y: number; onClo
   );
 }
 
+/** The other spaces a tab or folder can move to, from its right-click menu. */
+function SpaceChoices({ id, onBack, onDone }: { id: string; onBack: () => void; onDone: () => void }) {
+  const { library } = useApp();
+  const t = useT();
+  const here = spaceOf(library, id);
+  return (
+    <div>
+      <div className="flex items-center gap-1 px-1 pb-1">
+        <button type="button" aria-label={t("library.close")} onClick={onBack} className="press grid size-7 place-items-center rounded-[7px] text-ink-2 hover:bg-hover hover:text-ink">
+          <ArrowLeft size={14} />
+        </button>
+        <span className="text-[12px] font-semibold text-ink-2">{t("space.moveTo")}</span>
+      </div>
+      {library.spaces
+        .filter((s) => s.id !== here?.id)
+        .map((s) => (
+          <MenuItem
+            key={s.id}
+            onClick={() => {
+              void act({ type: "moveToSpace", id, space: s.id });
+              onDone();
+            }}
+          >
+            <span className="mr-2">
+              <SpaceMark space={s} size={20} />
+            </span>
+            <span className="flex-1 truncate">{s.name}</span>
+          </MenuItem>
+        ))}
+      <p className="px-2.5 pt-1 pb-1.5 text-[11.5px] text-ink-3">{t("space.moveHint")}</p>
+    </div>
+  );
+}
+
 function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose: () => void; onRename: () => void }) {
   const { library, activeTabId, split, prefs } = useApp();
   const t = useT();
   const [later, setLater] = useState<"remind" | "snooze" | null>(null);
+  const [moving, setMoving] = useState(false);
   const item = library.items[id];
   const space = activeSpace(library);
   if (!isTab(item)) return null;
+  if (moving) {
+    return (
+      <Popover y={y} onClose={onClose}>
+        <SpaceChoices id={id} onBack={() => setMoving(false)} onDone={onClose} />
+      </Popover>
+    );
+  }
   if (later) {
     return (
       <Popover y={y} onClose={onClose}>
@@ -1415,6 +1486,7 @@ function TabMenu({ id, y, onClose, onRename }: { id: string; y: number; onClose:
           {web && synced && <MenuItem onClick={run(() => void act({ type: "sendToPhone", id }))}>{t("tab.sendToPhone")}</MenuItem>}
         </>
       )}
+      {!isFav && library.spaces.length > 1 && <MenuItem onClick={() => setMoving(true)}>{t("space.moveTo")}…</MenuItem>}
       <MenuItem onClick={run(() => void act({ type: "duplicate", id }))}>{t("tab.duplicate")}</MenuItem>
       <MenuItem onClick={run(() => void act({ type: "copyLink", id }))}>{t("tab.copyLink")}</MenuItem>
       <MenuItem onClick={run(() => void act({ type: "close", id }))}>{t("tab.close")}</MenuItem>

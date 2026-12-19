@@ -441,6 +441,43 @@ try {
   const keptFast = await waitFor(async () => (await main(() => globalThis.__cairnState().drafts)).find((d) => d.url.includes("/form-fast")) ?? null, 20, 250);
   check("text typed just before closing the tab is kept", keptFast?.words >= 10, `${closedFast}; ${JSON.stringify(keptFast)}`);
 
+  // Moving a tab to another space from its right-click menu: the tab you're on goes with you, keeps
+  // its page and back history, and browses as that space's login (another account's cookies).
+  const home = await main(() => globalThis.__cairnState().library.activeSpaceId);
+  await main(() => globalThis.__cairnAct({ type: "newSpace", name: "Moved", icon: "", tint: "#2f6fdf", account: "new" }));
+  const moved = await main(() => globalThis.__cairnState().library.activeSpaceId);
+  await main((_e, id) => globalThis.__cairnAct({ type: "switchSpace", id }), home);
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?move1`);
+  const moveContents = await waitFor(() => findContents(`${page}?move1`));
+  await inContents(moveContents, "document.cookie = 'probe=home; max-age=3600; path=/'");
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "current" }), `${page}?move2`);
+  await waitFor(() => findContents(`${page}?move2`));
+  const moveTab = await main(() => globalThis.__cairnState().activeTabId);
+  let menuMoved = true;
+  try {
+    await ui.locator('[aria-current="page"]').first().click({ button: "right", timeout: 5000 });
+    await ui.getByRole("menuitem", { name: /Move to space/ }).click({ timeout: 5000 });
+    await ui.getByRole("menuitem", { name: "Moved" }).click({ timeout: 5000 });
+  } catch (e) {
+    menuMoved = String(e).slice(0, 200);
+  }
+  const followed = await waitFor(async () => {
+    const s = await main(() => globalThis.__cairnState());
+    const there = s.library.spaces.find((x) => x.id === moved)?.today.includes(moveTab);
+    return there && s.library.activeSpaceId === moved && s.activeTabId === moveTab ? s : null;
+  }, 25);
+  const page2 = await waitFor(() => findContents(`${page}?move2`), 25);
+  const after2 = page2 ? await inContents(page2, "JSON.stringify({ cookie: document.cookie, back: history.length })") : null;
+  const seen = after2 && after2 !== "timed out" ? JSON.parse(after2) : null;
+  check("a tab moves to another space from its menu, and you go with it", menuMoved === true && followed !== null, JSON.stringify({ menuMoved, followed: followed !== null }));
+  check("the moved tab keeps its page and history, as that space's login", seen !== null && !seen.cookie.includes("probe=home") && seen.back >= 2, JSON.stringify(seen ?? after2));
+  // A tab you're not on just leaves; you stay where you are.
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), `${page}?move3`);
+  await waitFor(() => findContents(`${page}?move3`));
+  await main((_e, [id, space]) => globalThis.__cairnAct({ type: "moveToSpace", id, space }), [moveTab, home]);
+  const stayed = await main(() => globalThis.__cairnState());
+  check("moving a tab you're not on keeps you where you are", stayed.library.activeSpaceId === moved && stayed.library.spaces.find((x) => x.id === home)?.today.includes(moveTab) === true);
+
   // The private space never gets extensions.
   await main(() => globalThis.__cairnAct({ type: "privateSpace" }));
   const privateCount = await main(({ session }) => session.fromPartition("cairn-private").extensions.getAllExtensions().length);

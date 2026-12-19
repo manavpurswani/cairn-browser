@@ -19,7 +19,7 @@ import { execFile } from "node:child_process";
 import { backupArc, readArcMarkdown } from "./arc-files";
 import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
-import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, moveSpace, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
+import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, moveSpace, moveToSpace, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, spaceOf, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
 import type { Library, Space, TabItem } from "../shared/library";
 import { diffSetup, PRESETS, readSetup, resolveInput, ruleMatches, serializeSetup } from "../shared/setup";
 import type { Setup, SetupProblem } from "../shared/setup";
@@ -2767,6 +2767,48 @@ export class Cairn {
     this.saveLibrary();
   }
 
+  /**
+   * A tab or folder to another space. The tab you're on goes with you into that space (unless a
+   * focus session keeps you here); any other just leaves this list, and a toast says where it went.
+   * A page whose new space browses as another account (or is private, or stops being) reloads as
+   * that one, keeping its back and forward history.
+   */
+  private moveToSpace(id: string, spaceId: string): ActionResult {
+    const wasPrivate = spaceOf(this.library, id)?.private === true;
+    const moved = moveToSpace(this.library, id, spaceId);
+    const target = this.library.spaces.find((s) => s.id === spaceId);
+    if (!moved || !target) return { ok: false };
+    for (const tabId of moved) {
+      if (this.inSplit(tabId)) this.split = removePane(this.split, tabId);
+      for (const [space, last] of this.lastTabInSpace) if (last === tabId) this.lastTabInSpace.delete(space);
+      const view = this.views.get(tabId);
+      if (!view || this.partitions.get(view.webContents.id) === this.partitionFor(tabId)) continue;
+      const wc = view.webContents;
+      if (!wc.isDestroyed()) {
+        const entries = wc.navigationHistory.getAllEntries();
+        const index = wc.navigationHistory.getActiveIndex();
+        if (entries.length > 0 && index >= 0) this.restoreHistory.set(tabId, { entries, index });
+      }
+      this.unload(tabId, wasPrivate);
+    }
+    const active = this.activeTabId;
+    if (active && moved.includes(active)) {
+      const focus = focusOn(this.library, new Date());
+      if (!focus || focus.id === target.id) {
+        this.switchCause = { space: target.id, by: "pointer", at: Date.now() };
+        this.activate(active);
+        return { ok: true };
+      }
+      this.activeTabId = null;
+      const next = activeSpace(this.library).today.find((t) => !this.tab(t)?.snoozeUntil);
+      if (next) this.activate(next);
+    }
+    this.layout();
+    this.saveLibrary();
+    this.toast(this.t("toast.movedTo", { name: target.name }));
+    return { ok: true };
+  }
+
   private contains(folderId: string, target: string, depth = 0): boolean {
     if (depth > 32) return true;
     const folder = this.library.items[folderId];
@@ -3436,6 +3478,8 @@ export class Cairn {
       case "move":
         this.move(a.id, a.to, a.index, a.folderId);
         break;
+      case "moveToSpace":
+        return this.moveToSpace(a.id, a.space);
       case "clearToday":
         this.hideOverlay();
         this.clearToday();

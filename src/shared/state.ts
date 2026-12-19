@@ -278,6 +278,8 @@ export type Action =
   /** keepTabs: the folder goes and its tabs take its place; otherwise its tabs close with it. */
   | { type: "deleteFolder"; id: string; keepTabs: boolean }
   | { type: "move"; id: string; to: "pinned" | "today" | "favorites"; index: number; folderId?: string }
+  /** A tab or folder to another space (it was opened or made in the wrong one). */
+  | { type: "moveToSpace"; id: string; space: string }
   | { type: "clearToday" }
   | { type: "switchSpace"; id: string }
   /** account: an account id, "new" for a fresh one named after the space, or absent for the main one. */

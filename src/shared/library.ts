@@ -353,6 +353,57 @@ export function locate(lib: Library, id: string): { list: string[]; space?: Spac
   return null;
 }
 
+/** The space an item sits in: its Today, its pinned tabs, or anywhere inside its folders. Favorites have none. */
+export function spaceOf(lib: Library, id: string): Space | undefined {
+  const inTree = (ids: string[], depth: number): boolean =>
+    depth <= 32 && ids.some((x) => {
+      const item = lib.items[x];
+      return x === id || (item?.kind === "folder" && inTree(item.children, depth + 1));
+    });
+  return lib.spaces.find((s) => s.today.includes(id) || inTree(s.pinned, 0));
+}
+
+/**
+ * Moves a tab or folder to another space, for when it was opened or made in the wrong one.
+ * A Today tab goes to the top of that space's Today, with the tabs opened from it; a pinned tab
+ * or a folder (everything in it too) goes to the top of its pinned tabs. Returns the tabs that
+ * moved, or null when nothing can (a favorite belongs to every space; the same space; unknown ids).
+ */
+export function moveToSpace(lib: Library, id: string, spaceId: string): string[] | null {
+  const item = lib.items[id];
+  const where = locate(lib, id);
+  const from = spaceOf(lib, id);
+  const to = lib.spaces.find((s) => s.id === spaceId);
+  if (!item || !where || where.zone === "favorites" || !from || !to || from.id === to.id) return null;
+  let moved: string[];
+  if (where.zone === "today") {
+    // The tabs opened from it (and from those) go with it, keeping their order and their tree.
+    const tree = new Set([id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const t of from.today) {
+        const x = lib.items[t];
+        if (!tree.has(t) && isTab(x) && x.parent && tree.has(x.parent)) {
+          tree.add(t);
+          grew = true;
+        }
+      }
+    }
+    moved = from.today.filter((t) => tree.has(t));
+    from.today = from.today.filter((t) => !tree.has(t));
+    to.today.unshift(...moved);
+  } else {
+    where.list.splice(where.list.indexOf(id), 1);
+    to.pinned.unshift(id);
+    moved = tabsIn(lib, [id]);
+  }
+  // It leaves the tree it was opened in; anything left behind that came from it moves up to the top.
+  if (isTab(item)) delete item.parent;
+  const gone = new Set(moved);
+  for (const other of Object.values(lib.items)) if (isTab(other) && !gone.has(other.id) && other.parent && gone.has(other.parent)) delete other.parent;
+  return moved;
+}
+
 /** Removes an item (and a folder's contents) from the library entirely. */
 export function removeItem(lib: Library, id: string): void {
   const where = locate(lib, id);
