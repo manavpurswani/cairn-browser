@@ -18,11 +18,6 @@ export type Copy = {
     otherMac: string;
     other: string;
     title: string;
-    version: (v: string) => string;
-    yours: string;
-    pick: string;
-    soonLead: string;
-    soonLink: string;
     mine: string;
     download: (f: string) => string;
     checking: (f: string) => string;
@@ -88,11 +83,6 @@ export const COPY: Record<Lang, Copy> = {
       otherMac: "Different Mac or computer?",
       other: "Other computers",
       title: "Install Cairn on your computer.",
-      version: (v) => `Version ${v}, free and open source. `,
-      yours: "Yours is marked. If that's the wrong one, every build is here.",
-      pick: "Pick your computer.",
-      soonLead: "The first public release is on its way: ",
-      soonLink: "watch for it on GitHub",
       mine: "Your computer",
       download: (f) => `Download ${f}`,
       checking: (f) => `${f}, checking…`,
@@ -255,11 +245,6 @@ export const COPY: Record<Lang, Copy> = {
       otherMac: "¿Otra Mac u otra computadora?",
       other: "Otras computadoras",
       title: "Instala Cairn en tu computadora.",
-      version: (v) => `Versión ${v}, gratis y de código abierto. `,
-      yours: "La tuya está marcada. Si no es esa, aquí están todas las versiones.",
-      pick: "Elige tu computadora.",
-      soonLead: "La primera versión pública está en camino: ",
-      soonLink: "síguela en GitHub",
       mine: "Tu computadora",
       download: (f) => `Descargar ${f}`,
       checking: (f) => `${f}, revisando…`,

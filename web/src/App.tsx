@@ -341,34 +341,25 @@ function InstallSection({ seen, release }: { seen: Seen; release: Release }) {
   }, [guessed]);
   const first = c.steps[steps];
   return (
-    <section id="install" data-rail="install" className="wash scroll-mt-8 py-24" style={{ ["--glow-x" as string]: "50%" }} aria-labelledby="install-title">
+    <section id="install" data-rail="install" className="wash scroll-mt-0 pt-14 pb-14" style={{ ["--glow-x" as string]: "50%" }} aria-labelledby="install-title">
       <div className="wrap">
         <Rise>
-          <h2 id="install-title" className="text-[34px] md:text-[46px]">{c.title}</h2>
-          <p className="mt-4 max-w-[36em] text-ink-2">
-            {typeof release === "object" ? c.version(release.version) : ""}
-            {guessed ? c.yours : c.pick}
-            {release === "none" && (
-              <>
-                {" "}
-                {c.soonLead}
-                <a href={`${GITHUB}/releases`}>{c.soonLink}</a>.
-              </>
-            )}
-          </p>
+          <h2 id="install-title" className="text-[32px] md:text-[40px]">{c.title}</h2>
         </Rise>
-        <ul className="mt-10 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="mt-9 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
           {BUILDS.map((b) => {
             const mine = b.sys === guessed;
             const words = c.builds[b.sys];
             return (
-              <li key={b.sys} className={`relative flex flex-col rounded-2xl bg-bg p-5 ${mine ? "ring-2 ring-accent" : "ring-1 ring-line"}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <b.Mark className="h-7 w-7 text-ink" />
-                  {mine && <TabTag hue="var(--accent)">{c.mine}</TabTag>}
-                </div>
-                <h3 className="mt-4 text-[20px]">{words.name}</h3>
-                <p className="mt-1 mb-5 text-[14.5px] text-ink-2">{words.detail}</p>
+              <li key={b.sys} className={`relative flex flex-col rounded-2xl bg-bg p-4 ${mine ? "ring-2 ring-accent" : "ring-1 ring-line"}`}>
+                <b.Mark className="h-7 w-7 text-ink" />
+                {mine && (
+                  <span className="absolute top-3.5 right-3.5">
+                    <TabTag hue="var(--accent)">{c.mine}</TabTag>
+                  </span>
+                )}
+                <h3 className="mt-3 text-[19px]">{words.name}</h3>
+                <p className="mt-1 mb-4 text-[14.5px] text-ink-2">{words.detail}</p>
                 <div className="mt-auto grid gap-2">
                   {b.files.map((f) => {
                     const a = asset(release, f);
@@ -391,9 +382,9 @@ function InstallSection({ seen, release }: { seen: Seen; release: Release }) {
         </ul>
         <div className="mt-12 grid gap-8 md:grid-cols-[5fr_7fr]">
           <div>
-            <h3 className="text-[24px]">{c.firstTitle}</h3>
+            <h3 className="text-[22px]">{c.firstTitle}</h3>
             <p className="mt-2 text-[15.5px] text-ink-2">{c.firstBody}</p>
-            <div role="group" aria-label={c.stepsFor} className="mt-5 inline-flex rounded-[var(--r)] bg-ink/8 p-1">
+            <div role="group" aria-label={c.stepsFor} className="mt-4 inline-flex rounded-[var(--r)] bg-ink/8 p-1">
               {(["mac", "windows", "linux"] as const).map((k) => (
                 <button
                   key={k}
@@ -406,17 +397,17 @@ function InstallSection({ seen, release }: { seen: Seen; release: Release }) {
                 </button>
               ))}
             </div>
+            <p className="mt-6 text-[14px] text-ink-2">{c.phone}</p>
           </div>
-          <ol className="grid list-none content-start gap-3 p-0" aria-label={c.firstOn(first.title)}>
+          <ol className="grid list-none content-start gap-2.5 p-0" aria-label={c.firstOn(first.title)}>
             {first.steps.map((s, i) => (
-              <li key={s} className="flex gap-4 rounded-[var(--r)] bg-bg p-4 ring-1 ring-line">
+              <li key={s} className="flex gap-4 rounded-[var(--r)] bg-bg px-4 py-3 ring-1 ring-line">
                 <span className="font-mono text-[15px] font-semibold text-accent-ink tabular-nums">{i + 1}</span>
                 <span>{s}</span>
               </li>
             ))}
           </ol>
         </div>
-        <p className="mt-12 text-[15px] text-ink-2">{c.phone}</p>
       </div>
     </section>
   );
@@ -517,7 +508,7 @@ function Page() {
           <InstallSection seen={seen} release={release} />
         </main>
 
-        <footer className="wrap flex flex-wrap items-center justify-between gap-4 border-t border-line py-10 text-[15px] text-ink-2">
+        <footer className="wrap flex flex-wrap items-center justify-between gap-4 border-t border-line py-6 text-[15px] text-ink-2">
           <p className="m-0">{c.footer.licence}</p>
           <nav aria-label="Footer" className="flex flex-wrap gap-5">
             <a href={GITHUB}>{c.footer.github}</a>
