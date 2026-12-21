@@ -20,6 +20,7 @@ import { parse } from "tldts-experimental";
 import { ElectronBlocker } from "@ghostery/adblocker-electron";
 import { ruleMatches } from "../shared/setup";
 import { fileGuard } from "../shared/file-guard";
+import { isGoogleRejection, isGoogleSignIn, REJECTION_COOKIES, signInUserAgent } from "./user-agent";
 import type { SiteRule } from "../shared/setup";
 
 /** Cairn's cosmetic preload, built next to the UI preload. */
@@ -82,11 +83,22 @@ export class AdBlock {
       if (!b || !this.sessions.get(session) || this.allowed(pageHost(d.url, d.resourceType, d.webContents?.getURL()))) return cb({});
       b.onBeforeRequest(d, cb);
     });
-    // What a local page may load from the web goes without cookies (see file-guard.ts).
+    // Electron keeps one onBeforeSendHeaders listener per session too, so both jobs live here:
+    // what a local page loads from the web goes without cookies (see file-guard.ts), and Google's
+    // sign-in pages get Electron's own user agent (see user-agent.ts).
     session.webRequest.onBeforeSendHeaders({ urls: ["http://*/*", "https://*/*"] }, (d, cb) => {
-      if (fileGuard(d.url, d.resourceType, requester(d)) !== "anonymous") return cb({});
-      const requestHeaders = Object.fromEntries(Object.entries(d.requestHeaders).filter(([k]) => k.toLowerCase() !== "cookie"));
-      cb({ requestHeaders });
+      const anonymous = fileGuard(d.url, d.resourceType, requester(d)) === "anonymous";
+      const signIn = isGoogleSignIn(d.url);
+      if (!anonymous && !signIn) return cb({});
+      let headers = d.requestHeaders;
+      if (anonymous) headers = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== "cookie"));
+      if (signIn) {
+        const key = Object.keys(headers).find((k) => k.toLowerCase() === "user-agent") ?? "User-Agent";
+        headers = { ...headers, [key]: signInUserAgent(headers[key] ?? session.getUserAgent(), process.versions.electron) };
+        // Refused once, Google refuses that space every time after: start the next try clean.
+        if (isGoogleRejection(d.url)) for (const name of REJECTION_COOKIES) void session.cookies.remove("https://accounts.google.com/", name).catch(() => undefined);
+      }
+      cb({ requestHeaders: headers });
     });
     if (this.wanted && this.blocker) this.attach(session);
   }
