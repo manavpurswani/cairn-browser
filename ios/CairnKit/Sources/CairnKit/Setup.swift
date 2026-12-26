@@ -191,7 +191,7 @@ public func resolveInput(_ input: String, search: Search) -> String {
     if text.matches(#"^(https?|file)://"#, caseInsensitive: true) { return text }
     if text.matches("^about:blank$", caseInsensitive: true) { return text }
     if !text.matches(#"\s"#) {
-        if text.matches(#"^localhost(:[0-9]+)?(/.*)?$"#, caseInsensitive: true) || text.matches(#"^[0-9]{1,3}(\.[0-9]{1,3}){3}(:[0-9]+)?(/.*)?$"#) { return "http://\(text)" }
+        if text.matches(#"^([a-z0-9-]+\.)*(localhost|[a-z0-9-]+\.(local|lan|internal|test|home\.arpa))(:[0-9]+)?(/.*)?$"#, caseInsensitive: true) || text.matches(#"^[0-9]{1,3}(\.[0-9]{1,3}){3}(:[0-9]+)?(/.*)?$"#) { return "http://\(text)" }
         if text.matches(#"^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:[0-9]+)?(/.*)?$"#, caseInsensitive: true) { return "https://\(text)" }
     }
     return search.url(for: text)

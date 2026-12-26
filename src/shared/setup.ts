@@ -323,7 +323,8 @@ export function resolveInput(input: string, search: Setup["search"]): string {
   if (/^(https?|file):\/\//i.test(text)) return text;
   if (/^about:blank$/i.test(text)) return text;
   if (!/\s/.test(text)) {
-    if (/^localhost(:\d+)?(\/.*)?$/i.test(text) || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/.test(text)) return `http://${text}`;
+    // Loopback and names that only exist on a local network get plain http, as in Chrome.
+    if (/^([a-z0-9-]+\.)*(localhost|[a-z0-9-]+\.(local|lan|internal|test|home\.arpa))(:\d+)?(\/.*)?$/i.test(text) || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?(\/.*)?$/.test(text)) return `http://${text}`;
     if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(text)) return `https://${text}`;
   }
   return searchUrl(search, text);

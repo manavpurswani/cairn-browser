@@ -66,6 +66,11 @@ describe("resolveInput", () => {
   it("tells addresses from searches", () => {
     expect(resolveInput("github.com/x", ddg)).toBe("https://github.com/x");
     expect(resolveInput("localhost:3000", ddg)).toBe("http://localhost:3000");
+    expect(resolveInput("myapp.localhost:5173", ddg)).toBe("http://myapp.localhost:5173");
+    expect(resolveInput("printer.local", ddg)).toBe("http://printer.local");
+    expect(resolveInput("nas.home.arpa/admin", ddg)).toBe("http://nas.home.arpa/admin");
+    expect(resolveInput("localhost.example.com", ddg)).toBe("https://localhost.example.com");
+    expect(resolveInput("test", ddg)).toContain("duckduckgo.com");
     expect(resolveInput("https://a.b", ddg)).toBe("https://a.b");
     expect(resolveInput("how tall is everest", ddg)).toBe("https://duckduckgo.com/?q=how%20tall%20is%20everest");
     expect(resolveInput("javascript:alert(1)", ddg)).toContain("duckduckgo.com");

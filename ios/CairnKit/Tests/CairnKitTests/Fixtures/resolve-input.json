@@ -87,6 +87,62 @@
   "search": {
    "engine": "duckduckgo"
   },
+  "input": "myapp.localhost:5173/x",
+  "url": "http://myapp.localhost:5173/x"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "printer.local",
+  "url": "http://printer.local"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "nas.lan:5000",
+  "url": "http://nas.lan:5000"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "api.internal",
+  "url": "http://api.internal"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "site.test",
+  "url": "http://site.test"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "router.home.arpa",
+  "url": "http://router.home.arpa"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "localhost.example.com",
+  "url": "https://localhost.example.com"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
+  "input": "test",
+  "url": "https://duckduckgo.com/?q=test"
+ },
+ {
+  "search": {
+   "engine": "duckduckgo"
+  },
   "input": "10.0.0.1",
   "url": "http://10.0.0.1"
  },
@@ -278,6 +334,62 @@
   },
   "input": "192.168.1.1:8080",
   "url": "http://192.168.1.1:8080"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "myapp.localhost:5173/x",
+  "url": "http://myapp.localhost:5173/x"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "printer.local",
+  "url": "http://printer.local"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "nas.lan:5000",
+  "url": "http://nas.lan:5000"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "api.internal",
+  "url": "http://api.internal"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "site.test",
+  "url": "http://site.test"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "router.home.arpa",
+  "url": "http://router.home.arpa"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "localhost.example.com",
+  "url": "https://localhost.example.com"
+ },
+ {
+  "search": {
+   "engine": "google"
+  },
+  "input": "test",
+  "url": "https://www.google.com/search?q=test"
  },
  {
   "search": {
@@ -486,6 +598,70 @@
   },
   "input": "192.168.1.1:8080",
   "url": "http://192.168.1.1:8080"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "myapp.localhost:5173/x",
+  "url": "http://myapp.localhost:5173/x"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "printer.local",
+  "url": "http://printer.local"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "nas.lan:5000",
+  "url": "http://nas.lan:5000"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "api.internal",
+  "url": "http://api.internal"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "site.test",
+  "url": "http://site.test"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "router.home.arpa",
+  "url": "http://router.home.arpa"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "localhost.example.com",
+  "url": "https://localhost.example.com"
+ },
+ {
+  "search": {
+   "engine": "custom",
+   "customUrl": "https://s.example/find?q=%s&lang=en"
+  },
+  "input": "test",
+  "url": "https://s.example/find?q=test&lang=en"
  },
  {
   "search": {
