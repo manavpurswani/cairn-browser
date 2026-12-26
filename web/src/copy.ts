@@ -137,7 +137,7 @@ export const COPY: Record<Lang, Copy> = {
         tag: "Switching",
         title: "Bring your browser with you.",
         body: "Bookmarks and history from Chrome, Brave, Edge, Vivaldi, Opera, Firefox and Safari. From Arc, your spaces, pinned tabs and folders too. Cairn only reads the other browser's files.",
-        note: "Arc stopped opening on December 22, 2026, but its files stay on your Mac or PC. Cairn reads them without Arc running, so Air Traffic Control rules and archived tabs come over too, and its saved passwords go to a file for your password manager. Arc is a trademark of The Browser Company. Cairn is independent and isn't affiliated with it.",
+        note: "Arc stopped opening on December 22, 2026, but its files stay on your Mac or PC. Cairn reads them without Arc running, so Air Traffic Control rules, archived tabs and bookmarks come over too. Its saved passwords go to a file for your password manager, and its extensions can be added again from the Chrome Web Store. Arc is a trademark of The Browser Company. Cairn is independent and isn't affiliated with it.",
       },
     ],
     more: {
@@ -301,7 +301,7 @@ export const COPY: Record<Lang, Copy> = {
         tag: "Cambiarte",
         title: "Trae tu navegador contigo.",
         body: "Marcadores e historial de Chrome, Brave, Edge, Vivaldi, Opera, Firefox y Safari. De Arc, también tus espacios, pestañas fijadas y carpetas. Cairn solo lee los archivos del otro navegador.",
-        note: "Arc dejó de abrir el 22 de diciembre de 2026, pero sus archivos siguen en tu Mac o PC. Cairn los lee sin abrir Arc, así que también llegan las reglas de Air Traffic Control y las pestañas archivadas, y sus contraseñas guardadas van a un archivo para tu gestor de contraseñas. Arc es una marca de The Browser Company. Cairn es independiente y no tiene relación con ella.",
+        note: "Arc dejó de abrir el 22 de diciembre de 2026, pero sus archivos siguen en tu Mac o PC. Cairn los lee sin abrir Arc, así que también llegan las reglas de Air Traffic Control, las pestañas archivadas y los marcadores. Sus contraseñas guardadas van a un archivo para tu gestor de contraseñas, y sus extensiones se pueden volver a agregar desde la Chrome Web Store. Arc es una marca de The Browser Company. Cairn es independiente y no tiene relación con ella.",
       },
     ],
     more: {
