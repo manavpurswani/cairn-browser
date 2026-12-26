@@ -340,11 +340,16 @@ try {
 
   // Find in every open tab.
   await main(() => globalThis.__cairnAct({ type: "openFindAll" }));
-  await main(() => globalThis.__cairnAct({ type: "findAll", query: "Probe" }));
+  // A slow runner's background pages can miss one search's time limit: search again until two answer.
   const hits = await waitFor(async () => {
-    const o = await main(() => globalThis.__cairnState().overlay);
-    return o?.kind === "findAll" && !o.busy && o.results.length ? o.results : null;
-  }, 25);
+    await main(() => globalThis.__cairnAct({ type: "findAll", query: "Probe" }));
+    const o = await waitFor(async () => {
+      const x = await main(() => globalThis.__cairnState().overlay);
+      return x?.kind === "findAll" && !x.busy ? x : null;
+    }, 30, 200);
+    const found = o?.results.filter((h) => h.count > 0) ?? [];
+    return found.length >= 2 ? o.results : null;
+  }, 6, 500);
   check("find in all tabs finds the text in open pages", (hits?.filter((h) => h.count > 0).length ?? 0) >= 2, `${hits?.length ?? 0} result(s)`);
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
 
