@@ -198,8 +198,13 @@ final class CairnUITests: XCTestCase {
         let server = try launchWithPage("/article")
         app.buttons["Page actions"].tap()
         try tapVisible("Bigger Text")
-        app.buttons["Page actions"].tap()
-        XCTAssertTrue(app.buttons["110%"].waitForExistence(timeout: 3), "one step up from 100%")
+        // The menu may stay open after a size step, or close with an animation that swallows a tap
+        // made during it. Reopen it only once it has closed, and try again if a tap was lost.
+        let size = app.buttons["110%"]
+        for _ in 0..<4 where !size.waitForExistence(timeout: 2) {
+            if !app.buttons.matching(identifier: "Bigger Text").allElementsBoundByIndex.contains(where: \.isHittable) { app.buttons["Page actions"].tap() }
+        }
+        XCTAssertTrue(size.exists, "one step up from 100%")
         try tapVisible("Find on Page")
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5) || app.textFields.firstMatch.waitForExistence(timeout: 1))
         _ = server
