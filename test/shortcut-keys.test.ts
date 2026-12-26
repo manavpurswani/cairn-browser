@@ -49,3 +49,14 @@ describe("Cairn's shortcuts beat the page's", () => {
     }
   });
 });
+
+describe("Ctrl+Tab on a Mac", () => {
+  it("moves between tabs beside the Setup's own keys, unless a key already uses it", async () => {
+    const { macTabAliases } = await import("../src/shared/shortcuts");
+    expect(macTabAliases({}, true)).toEqual([{ key: "Ctrl+Tab", id: "nextTab" }, { key: "Ctrl+Shift+Tab", id: "prevTab" }]);
+    expect(macTabAliases({}, false)).toEqual([]);
+    expect(macTabAliases({ nextTab: "Ctrl+Tab" }, true)).toEqual([{ key: "Ctrl+Shift+Tab", id: "prevTab" }]);
+    expect(macTabAliases({ notes: "Control+Shift+Tab" }, true)).toEqual([{ key: "Ctrl+Tab", id: "nextTab" }]);
+  });
+});
+

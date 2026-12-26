@@ -51,6 +51,17 @@ export function keyFor(keys: Record<string, string>, id: ShortcutId, mac: boolea
   return id in keys ? keys[id] : defaultKey(id, mac);
 }
 
+/**
+ * Ctrl+Tab and Ctrl+Shift+Tab move between tabs in every Mac browser, so on a Mac they work
+ * here too, beside the Setup's own next and previous keys. Left out when a key is already
+ * set to one of them, so the Setup always wins.
+ */
+export function macTabAliases(keys: Record<string, string>, mac: boolean): { key: string; id: "nextTab" | "prevTab" }[] {
+  if (!mac) return [];
+  const taken = new Set(SHORTCUTS.map((s) => keyFor(keys, s.id, mac)).filter(Boolean).map((k) => normalAccelerator(k, mac)));
+  return ([["Ctrl+Tab", "nextTab"], ["Ctrl+Shift+Tab", "prevTab"]] as const).filter(([key]) => !taken.has(normalAccelerator(key, mac))).map(([key, id]) => ({ key, id }));
+}
+
 /** "CmdOrCtrl+Shift+T" as people read it: "⇧⌘T" on a Mac, "Ctrl+Shift+T" elsewhere. */
 export function showKey(accel: string, mac: boolean): string {
   if (!accel) return "";

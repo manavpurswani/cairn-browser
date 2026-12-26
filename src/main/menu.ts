@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
 import type { Cairn } from "./browser";
-import { keyFor } from "../shared/shortcuts";
+import { keyFor, macTabAliases } from "../shared/shortcuts";
 import type { ShortcutId } from "../shared/shortcuts";
 
 export function buildMenu(c: Cairn): void {
@@ -108,6 +108,7 @@ export function buildMenu(c: Cairn): void {
         { label: "→", accelerator: k("nextSpace"), visible: false, click: () => c.cycleSpace(1) },
         { label: "←", accelerator: k("prevSpace"), visible: false, click: () => c.cycleSpace(-1) },
         ...spaces,
+        ...macTabAliases(c.keys, mac).map(({ key, id }): MenuItemConstructorOptions => ({ label: key, accelerator: key, visible: false, click: () => c.cycleTab(id === "nextTab" ? 1 : -1) })),
       ],
     },
     { label: t("menu.window"), role: "windowMenu" },

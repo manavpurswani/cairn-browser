@@ -425,6 +425,17 @@ try {
   check("on a page that leaves ⌘F alone, Cairn's find bar opens", plainFind === true, JSON.stringify({ plainFind }));
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
 
+  // Ctrl+Tab moves to another tab from inside a page, on a Mac too (where the menu's own key is ⌘⌥↓).
+  const fromTab = await main(() => globalThis.__cairnState().activeTabId);
+  await main(({ webContents }, url) => {
+    const w = webContents.getAllWebContents().find((x) => x.getURL() === url);
+    w.focus();
+    w.sendInputEvent({ type: "keyDown", keyCode: "Tab", modifiers: ["control"] });
+    w.sendInputEvent({ type: "keyUp", keyCode: "Tab", modifiers: ["control"] });
+  }, page + "?plainfind");
+  const toTab = await waitFor(() => main((_e, from) => { const id = globalThis.__cairnState().activeTabId; return id && id !== from ? id : null; }, fromTab), 25);
+  check("Ctrl+Tab in a page moves to another tab", Boolean(toTab), JSON.stringify({ fromTab, toTab }));
+
   // Watch a page: the first check sets what it looks like, the next one notices a change.
   const watched = page.replace("/page", "/watch");
   await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), watched);
