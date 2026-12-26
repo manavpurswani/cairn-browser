@@ -1,7 +1,8 @@
 import { m } from "framer-motion";
 import { SPRING, SPRING_SOFT } from "../motion";
 import { BellRing, Check, MoveHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { BrowserSource } from "../../../shared/state";
 import { accountOf, activeSpace } from "../../../shared/library";
 import { PRESET_IDS, PRESETS } from "../../../shared/setup";
 import type { PresetId } from "../../../shared/setup";
@@ -12,6 +13,7 @@ import { Button, Segmented } from "./Controls";
 import { PresetPreview } from "./PresetPreview";
 import { PresetGuide } from "./PresetGuide";
 import { ImportDialog } from "./ImportDialog";
+import { ArcPasswords } from "./ArcPasswords";
 import { accountName } from "./Sidebar";
 
 /** First run: language, a layout, bring your tabs from another browser, then which account each space uses. */
@@ -22,6 +24,12 @@ export function Onboarding() {
   const [preset, setPreset] = useState<PresetId>(state.setup.basedOn);
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
+  // Arc's files on this computer, found before anything else: people coming from Arc start there.
+  const [arc, setArc] = useState<BrowserSource | null>(null);
+  const [arcImported, setArcImported] = useState(false);
+  useEffect(() => {
+    void window.cairn.browsers().then((list) => setArc(list.find((b) => b.id === "arc" && b.spaces && (b.counts?.spaces ?? 0) > 0) ?? null));
+  }, []);
 
   const choose = (id: PresetId) => {
     setPreset(id);
@@ -52,9 +60,23 @@ export function Onboarding() {
             <BrandMark size={56} />
             <h1 className="mt-6 font-display text-[52px] leading-[1.02] font-semibold tracking-[-0.03em]">{t("onboard.title")}</h1>
             <p className="mt-4 max-w-lg text-[16px] leading-relaxed text-ink-2">{t("onboard.lead")}</p>
-            <div className="mt-8">
-              <Button primary onClick={() => setStep(1)}>{t("onboard.continue")}</Button>
-            </div>
+            {arc ? (
+              <ArcFound
+                source={arc}
+                onDone={(msg) => {
+                  // Arc's layout is Classic's: skip picking one and land on the spaces that came over.
+                  choose("classic");
+                  setImported(msg);
+                  setArcImported(true);
+                  setStep(2);
+                }}
+                onFresh={() => setStep(1)}
+              />
+            ) : (
+              <div className="mt-8">
+                <Button primary onClick={() => setStep(1)}>{t("onboard.continue")}</Button>
+              </div>
+            )}
           </m.div>
         )}
 
@@ -94,11 +116,14 @@ export function Onboarding() {
 
         {step === 2 && (
           <m.div key="s2" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT}>
-            <h1 className="font-display text-[36px] font-semibold tracking-[-0.02em]">{t("onboard.importTitle")}</h1>
-            <p className="mt-2 max-w-lg text-[14px] text-ink-2">{t("import.hint")}</p>
+            <h1 className="font-display text-[36px] font-semibold tracking-[-0.02em]">{t(arcImported ? "onboard.arcDoneTitle" : "onboard.importTitle")}</h1>
+            {!arcImported && <p className="mt-2 max-w-lg text-[14px] text-ink-2">{t("import.hint")}</p>}
 
             {imported ? (
-              <ImportedSpaces message={imported} />
+              <>
+                <ImportedSpaces message={imported} />
+                {arcImported && <ArcPasswords available={Boolean(arc?.passwords)} />}
+              </>
             ) : (
               <div className="mt-6">
                 <Button primary onClick={() => setImporting(true)}>{t("import.title")}</Button>
@@ -133,6 +158,53 @@ export function Onboarding() {
         )}
       </div>
     </div>
+  );
+}
+
+/** "Arc's spaces are still here": what Arc left on this computer, brought over in one click. */
+function ArcFound({ source, onDone, onFresh }: { source: BrowserSource; onDone: (message: string) => void; onFresh: () => void }) {
+  const t = useT();
+  const { platform } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const c = source.counts;
+  const go = async () => {
+    setBusy(true);
+    setError("");
+    const r = await act({ type: "importBrowser", id: "arc", library: true, history: source.history, backup: true });
+    setBusy(false);
+    if (r.ok) onDone(r.message ?? "");
+    else setError(r.message ?? t("onboard.arcFailed"));
+  };
+  const stats: [number, MessageKey, MessageKey][] = c
+    ? [
+        [c.spaces, "onboard.arcStat.space", "onboard.arcStat.spaces"],
+        [c.pinned + c.favorites + c.today, "onboard.arcStat.tab", "onboard.arcStat.tabs"],
+        [c.folders, "onboard.arcStat.folder", "onboard.arcStat.folders"],
+        [c.archived ?? 0, "onboard.arcStat.archived", "onboard.arcStat.archived"],
+      ]
+    : [];
+  return (
+    <section aria-labelledby="arc-found" className="mt-8 max-w-xl rounded-[16px] bg-surface p-5 ring-1 ring-line">
+      <h2 id="arc-found" className="text-[16px] font-semibold">{t(platform === "darwin" ? "onboard.arcFound" : "onboard.arcFoundPc")}</h2>
+      <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">{t("onboard.arcBody")}</p>
+      {stats.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={t("onboard.arcWhat")}>
+          {stats.filter(([n]) => n > 0).map(([n, one, many]) => (
+            <li key={one} className="rounded-[8px] bg-hover px-2.5 py-1 text-[12.5px] text-ink-2">
+              <span className="font-mono font-semibold text-ink tabular-nums">{n}</span> {t(n === 1 ? one : many)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <Button primary disabled={busy} onClick={() => void go()}>{busy ? t("onboard.arcBusy") : t("onboard.arcGo")}</Button>
+        <button type="button" onClick={onFresh} disabled={busy} className="press h-9 rounded-[10px] px-3 text-[13px] text-ink-2 hover:bg-hover hover:text-ink">
+          {t("onboard.arcFresh")}
+        </button>
+      </div>
+      <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{error}</p>
+    </section>
   );
 }
 
@@ -177,7 +249,7 @@ function ImportedSpaces({ message }: { message: string }) {
   const current = activeSpace(library);
   return (
     <div className="mt-6 max-w-lg">
-      <p className="text-[14px] font-semibold" role="status">{message}</p>
+      <p className="text-[14px] leading-relaxed text-ink-2" role="status">{message}</p>
       <ul className="mt-3 grid gap-1.5">
         {library.spaces.slice(0, 8).map((s, i) => (
           <m.li

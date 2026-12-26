@@ -145,6 +145,10 @@ export interface BrowserSource {
   history: boolean;
   /** macOS protects its files (Safari): Cairn needs Full Disk Access first. */
   needsAccess?: boolean;
+  /** Arc left saved passwords that Cairn can write to a file for a password manager. */
+  passwords?: boolean;
+  /** What Arc left, counted before importing (Arc only). */
+  counts?: { spaces: number; pinned: number; today: number; favorites: number; folders: number; routes?: number; archived?: number };
 }
 
 export interface ArcStatus {
@@ -342,7 +346,8 @@ export type Action =
   | { type: "clearHistory"; since: "hour" | "day" | "all" }
   | { type: "importBrowser"; id: string; library: boolean; history: boolean; backup: boolean }
   | { type: "fullDiskAccess" }
-  | { type: "arcPasswords"; op: "copy" | "openArc" }
+  /** Save Arc's passwords to a file (Arc no longer opens to export them), open the Passwords app, or bin the file. */
+  | { type: "arcPasswords"; op: "export" | "openManager" | "trash" }
   | { type: "download"; id: number; op: "open" | "reveal" | "cancel" }
   | { type: "clearDownloads" }
   | { type: "privateSpace" }

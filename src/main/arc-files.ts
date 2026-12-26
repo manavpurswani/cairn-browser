@@ -3,15 +3,16 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkS
 import { homedir, tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { parseArcMarkdown, parseArcSidebar } from "../shared/arc";
+import { applyArcRouting, parseArcArchive, parseArcMarkdown, parseArcSidebar } from "../shared/arc";
 import type { ImportResult } from "../shared/arc";
 import type { ArcStatus } from "../shared/state";
 
-/** The Arc folder that holds StorableSidebar.json, on macOS or Windows. */
-export function arcFolder(): string | null {
+/** Arc's data folder on macOS or Windows, if it's still there (Arc itself no longer opens, but its files stay). */
+export function arcRoot(): string | null {
+  const has = (dir: string) => existsSync(join(dir, "StorableSidebar.json")) || existsSync(join(dir, "User Data"));
   if (process.platform === "darwin") {
     const dir = join(homedir(), "Library", "Application Support", "Arc");
-    return existsSync(join(dir, "StorableSidebar.json")) ? dir : null;
+    return has(dir) ? dir : null;
   }
   if (process.platform === "win32" && process.env.LOCALAPPDATA) {
     const packages = join(process.env.LOCALAPPDATA, "Packages");
@@ -19,7 +20,7 @@ export function arcFolder(): string | null {
       const pkg = readdirSync(packages).find((n) => n.startsWith("TheBrowserCompany.Arc_"));
       if (pkg) {
         const dir = join(packages, pkg, "LocalCache", "Local", "Arc");
-        if (existsSync(join(dir, "StorableSidebar.json"))) return dir;
+        if (has(dir)) return dir;
       }
     } catch {
       return null;
@@ -28,10 +29,24 @@ export function arcFolder(): string | null {
   return null;
 }
 
+/** The Arc folder that holds StorableSidebar.json (spaces and tabs), on macOS or Windows. */
+export function arcFolder(): string | null {
+  const dir = arcRoot();
+  return dir && existsSync(join(dir, "StorableSidebar.json")) ? dir : null;
+}
+
+/** What Arc left here, counted without the site icons (quick enough for the first screen). */
+export function arcCounts(): ImportResult["counts"] | undefined {
+  try {
+    return readArcFiles().counts;
+  } catch {
+    return undefined;
+  }
+}
+
 export function readArc(): ImportResult {
-  const dir = arcFolder();
-  if (!dir) throw new Error("Arc's sidebar file wasn't found.");
-  const result = parseArcSidebar(JSON.parse(readFileSync(join(dir, "StorableSidebar.json"), "utf8")));
+  const result = readArcFiles();
+  const dir = arcFolder() as string;
   const tabs = Object.values(result.items).filter((i) => i.kind === "tab");
   const icons = arcFavicons(dir, tabs.map((t) => t.url));
   for (const tab of tabs) {
@@ -39,6 +54,29 @@ export function readArc(): ImportResult {
     if (icon) tab.favicon = icon;
   }
   return result;
+}
+
+function readArcFiles(): ImportResult {
+  const dir = arcFolder();
+  if (!dir) throw new Error("Arc's sidebar file wasn't found.");
+  const result = parseArcSidebar(JSON.parse(readFileSync(join(dir, "StorableSidebar.json"), "utf8")));
+  // Air Traffic Control and the archive are extras: a missing or unreadable file just means none.
+  const routing = readJson(join(dir, "StorableLinkRouting.json"));
+  if (routing !== undefined) result.counts.routes = applyArcRouting(routing, result.spaces).added;
+  const archive = readJson(join(dir, "StorableArchiveItems.json"));
+  if (archive !== undefined) {
+    result.archive = parseArcArchive(archive, result.spaces);
+    result.counts.archived = result.archive.length;
+  }
+  return result;
+}
+
+function readJson(path: string): unknown {
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -99,16 +137,21 @@ export function arcStatus(): ArcStatus {
   const dir = arcFolder();
   if (!dir) return { found: false };
   try {
-    return { found: true, path: join(dir, "StorableSidebar.json"), counts: readArc().counts };
+    return { found: true, path: join(dir, "StorableSidebar.json"), counts: readArcFiles().counts };
   } catch (e) {
     return { found: true, path: join(dir, "StorableSidebar.json"), error: e instanceof Error ? e.message : String(e) };
   }
 }
 
 /**
- * Copies Arc's small sidebar, archive, Air Traffic Control and Boost files
- * (not browsing data, cookies or passwords) into Documents. Returns the folder.
+ * The files the backup keeps: spaces and tabs, the archive, Air Traffic Control, Boosts,
+ * windows and key bindings. Never Arc's sign-in, encryption-key or membership files
+ * (StorableAuthState, StorableFirebaseEncryptionKey, StorableMembershipCard and the like),
+ * and never browsing data, cookies or passwords.
  */
+export const ARC_BACKUP = /^Storable(Sidebar|ArchiveItems|Archive|LinkRouting|Boosts?|Windows|KeyBindings)(\.[\d-]+)?\.json$/;
+
+/** Copies Arc's sidebar files (see ARC_BACKUP) into Documents. Returns the folder. */
 export function backupArc(): string {
   const dir = arcFolder();
   if (!dir) throw new Error("Arc's sidebar file wasn't found.");
@@ -116,7 +159,7 @@ export function backupArc(): string {
   const target = join(homedir(), "Documents", `Arc backup ${stamp}`);
   mkdirSync(target, { recursive: true });
   for (const name of readdirSync(dir)) {
-    if (/^Storable.*\.json$/.test(name)) copyFileSync(join(dir, name), join(target, name));
+    if (ARC_BACKUP.test(name)) copyFileSync(join(dir, name), join(target, name));
   }
   return target;
 }

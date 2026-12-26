@@ -1,15 +1,15 @@
 /**
  * Reads Arc's sidebar file (StorableSidebar.json) straight from disk, so the
- * import works without Arc running, and after Arc stops working on
- * December 22, 2026, as long as the file is still there.
+ * import works without Arc running. Arc stopped opening on December 22, 2026;
+ * its files stay on the computer, and this keeps reading them.
  *
  * Written from the format as documented by Firefox's Arc migrator (MPL-2.0)
  * and community notes; no code is copied. Arc encodes Swift dictionaries as
  * flat [key, value, key, value] arrays, and keys can be plain strings or
  * tagged objects like {"pinned": {}}.
  */
-import { newId, SPACE_TINTS } from "./library";
-import type { FolderItem, Item, TabItem } from "./library";
+import { cleanRoute, newId, SPACE_TINTS } from "./library";
+import type { ArchivedTab, FolderItem, Item, TabItem } from "./library";
 
 export interface ImportedSpace {
   name: string;
@@ -19,13 +19,19 @@ export interface ImportedSpace {
   today: string[];
   /** Arc profile the space used ("default", or a folder name like "Profile 1"); spaces on one profile share logins. */
   profile?: string;
+  /** Arc's own id for the space, so Air Traffic Control rules and archived tabs can find it. */
+  arcId?: string;
+  /** Sites that open in this space wherever they're clicked (from Arc's Air Traffic Control). */
+  routes?: string[];
 }
 
 export interface ImportResult {
   spaces: ImportedSpace[];
   favorites: string[];
   items: Record<string, Item>;
-  counts: { spaces: number; pinned: number; today: number; favorites: number; folders: number };
+  /** Tabs Arc had archived, newest first, for Cairn's own archive. */
+  archive?: ArchivedTab[];
+  counts: { spaces: number; pinned: number; today: number; favorites: number; folders: number; routes?: number; archived?: number };
 }
 
 type Json = unknown;
@@ -150,8 +156,9 @@ export function parseArcSidebar(file: Json): ImportResult {
   const spaces: ImportedSpace[] = [];
   const seen = new Set<string>();
   let index = 0;
-  for (const [, value] of pairs(container.spaces)) {
+  for (const [key, value] of pairs(container.spaces)) {
     if (!isObj(value)) continue;
+    const arcId = typeof value.id === "string" ? value.id : typeof key === "string" ? key : undefined;
     const roles = new Map<string, string>();
     for (const [k, v] of pairs(value.containerIDs ?? value.newContainerIDs)) {
       const name = keyName(k);
@@ -170,6 +177,7 @@ export function parseArcSidebar(file: Json): ImportResult {
       pinned: fromRole("pinned", "pinned"),
       today: fromRole("unpinned", "today"),
       profile: profileOf(value),
+      ...(arcId ? { arcId } : {}),
     });
     index += 1;
   }
@@ -201,6 +209,80 @@ export function parseArcSidebar(file: Json): ImportResult {
   return { spaces, favorites, items, counts };
 }
 
+/** Every string anywhere inside a value (Arc nests ids in tagged enums like {"space": {"_0": …}}). */
+function strings(v: Json, depth = 0, out: string[] = []): string[] {
+  if (depth > 8) return out;
+  if (typeof v === "string") out.push(v);
+  else if (Array.isArray(v)) for (const x of v) strings(x, depth + 1, out);
+  else if (isObj(v)) for (const x of Object.values(v)) strings(x, depth + 1, out);
+  return out;
+}
+
+/**
+ * Arc's Air Traffic Control (StorableLinkRouting.json): a rule that sends a site to one
+ * particular space becomes a route on that space, so the site keeps opening there.
+ * Rules Cairn can't say the same way are skipped and counted: ones that send links to
+ * "the space you were in last" or to Little Arc (Cairn's default already does that),
+ * and ones that also depend on which app the link came from.
+ */
+export function applyArcRouting(file: Json, spaces: ImportedSpace[]): { added: number; skipped: number } {
+  const rules = isObj(file) && Array.isArray(file.rules) ? file.rules : [];
+  const byArcId = new Map(spaces.filter((s) => s.arcId).map((s) => [s.arcId as string, s]));
+  let added = 0;
+  let skipped = 0;
+  for (const rule of rules.slice(0, 500)) {
+    if (!isObj(rule)) continue;
+    const target = strings(rule.destination).map((id) => byArcId.get(id)).find(Boolean);
+    const parts = Array.isArray(rule.sourceComponents) ? rule.sourceComponents.filter(isObj) : [];
+    const urls: string[] = [];
+    let other = false;
+    for (const part of parts) {
+      const match = isObj(part.componentType) && isObj(part.componentType.urlMatch) ? part.componentType.urlMatch : null;
+      const text = match && typeof match._1 === "string" ? match._1 : null;
+      if (!text) {
+        other = true;
+        continue;
+      }
+      const route = cleanRoute(text);
+      if (route && route.includes(".")) urls.push(route);
+      else other = true;
+    }
+    if (!target || other || urls.length === 0) {
+      skipped += 1;
+      continue;
+    }
+    target.routes = [...new Set([...(target.routes ?? []), ...urls])].slice(0, 100);
+    added += urls.length;
+  }
+  return { added, skipped };
+}
+
+/** Arc counts time in seconds since 2001-01-01 (Apple's reference date). */
+const APPLE_EPOCH = Date.UTC(2001, 0, 1);
+
+/**
+ * Arc's archive (StorableArchiveItems.json): the tabs it tidied away, newest first, with
+ * the name of the space each came from. Only web addresses are kept.
+ */
+export function parseArcArchive(file: Json, spaces: ImportedSpace[], limit = 2000): ArchivedTab[] {
+  const names = new Map(spaces.filter((s) => s.arcId).map((s) => [s.arcId as string, s.name]));
+  const out: { tab: ArchivedTab; at: number }[] = [];
+  for (const [, value] of pairs(isObj(file) ? file.items : undefined)) {
+    if (!isObj(value) || !isObj(value.sidebarItem)) continue;
+    const node = value.sidebarItem;
+    const tab = isObj(node.data) && isObj(node.data.tab) ? node.data.tab : null;
+    const url = tab && typeof tab.savedURL === "string" && /^https?:/i.test(tab.savedURL) ? tab.savedURL : null;
+    if (!tab || !url) continue;
+    const seconds = typeof value.archivedAt === "number" && Number.isFinite(value.archivedAt) ? value.archivedAt : 0;
+    const at = APPLE_EPOCH + seconds * 1000;
+    const title = (typeof node.title === "string" && node.title.trim()) || (typeof tab.savedTitle === "string" && tab.savedTitle.trim()) || url;
+    const from = strings(value.source).map((id) => names.get(id)).find(Boolean);
+    out.push({ tab: { url, title: title.slice(0, 300), spaceName: from ?? "Arc", archivedAt: new Date(at).toISOString() }, at });
+  }
+  out.sort((a, b) => b.at - a.at);
+  return out.slice(0, limit).map((x) => x.tab);
+}
+
 /**
  * Fallback: Arc's own "Export Data" Markdown file (Arc Data Export.md), with
  * one heading per space and links under it. Folders flatten; links become
@@ -219,14 +301,16 @@ export function parseArcMarkdown(text: string): ImportResult {
       spaces.push(current);
       continue;
     }
-    for (const m of line.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)/g)) {
-      const url = m[2];
+    // Markdown links, or bare addresses one per line (Arc Search's "Export Open Tabs" list).
+    const links: (readonly [string, string])[] = [...line.matchAll(/\[([^\]]*)\]\(([^)\s]+)\)/g)].map((m) => [m[1], m[2]] as const);
+    if (!links.length) for (const m of line.matchAll(/https?:\/\/[^\s<>()"']+/g)) links.push(["", m[0].replace(/[.,;:!?]+$/, "")] as const);
+    for (const [label, url] of links) {
       if (!ALLOWED.test(url)) continue;
       if (!current) {
         current = { name: "Imported", icon: "", tint: SPACE_TINTS[0], pinned: [], today: [] };
         spaces.push(current);
       }
-      const item: TabItem = { id: newId("tab"), kind: "tab", url, title: m[1].trim() || url, lastActive: now };
+      const item: TabItem = { id: newId("tab"), kind: "tab", url, title: label.trim() || url, lastActive: now };
       items[item.id] = item;
       current.pinned.push(item.id);
       pinned += 1;

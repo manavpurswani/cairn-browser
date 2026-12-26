@@ -12,7 +12,8 @@ import { bookmarksToImport, chromiumBookmarkRoots, safariBookmarkRoots } from ".
 import type { BNode } from "../shared/bookmarks";
 import type { ImportResult } from "../shared/arc";
 import type { BrowserSource } from "../shared/state";
-import { arcFolder, readArc } from "./arc-files";
+import { arcCounts, arcFolder, arcRoot, readArc } from "./arc-files";
+import { arcHasPasswords } from "./arc-passwords";
 import type { History } from "./history";
 
 type Kind = "arc" | "chromium" | "firefox" | "safari";
@@ -50,7 +51,7 @@ const chromium = (id: string, name: string, macDir: string, winDir: string, linu
 });
 
 const KNOWN: Known[] = [
-  { id: "arc", name: "Arc", kind: "arc", dir: () => arcFolder() },
+  { id: "arc", name: "Arc", kind: "arc", dir: () => arcRoot() },
   chromium("chrome", "Google Chrome", "Google/Chrome", "Google/Chrome", "google-chrome"),
   chromium("brave", "Brave", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser"),
   chromium("edge", "Microsoft Edge", "Microsoft Edge", "Microsoft/Edge", "microsoft-edge"),
@@ -104,7 +105,7 @@ export function detectBrowsers(): BrowserSource[] {
   for (const b of KNOWN) {
     const dir = b.dir();
     if (!dir) continue;
-    if (b.kind === "arc") out.push({ id: b.id, name: b.name, spaces: true, bookmarks: false, history: true });
+    if (b.kind === "arc") out.push({ id: b.id, name: b.name, spaces: arcFolder() !== null, bookmarks: false, history: existsSync(join(dir, "User Data")), passwords: arcHasPasswords(dir), counts: arcCounts() });
     else if (b.kind === "chromium") {
       const profiles = chromiumProfiles(dir);
       if (profiles.length) out.push({ id: b.id, name: b.name, spaces: false, bookmarks: profiles.some((p) => existsSync(join(p, "Bookmarks"))), history: profiles.some((p) => existsSync(join(p, "History"))) });

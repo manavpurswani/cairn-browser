@@ -16,7 +16,8 @@ import type { FSWatcher } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { execFile } from "node:child_process";
-import { backupArc, readArcMarkdown } from "./arc-files";
+import { arcRoot, backupArc, readArcMarkdown } from "./arc-files";
+import { exportArcPasswords } from "./arc-passwords";
 import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
 import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, moveSpace, moveToSpace, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, spaceOf, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
@@ -2196,7 +2197,7 @@ export class Cairn {
       [...this.views].map(async ([id, view]) => {
         const wc = view.webContents;
         if (wc.isDestroyed() || !this.tab(id)) return;
-        const r = (await within(wc.executeJavaScriptInIsolatedWorld(WORLD.find, [{ code: findText(q) }]).catch(() => null), 1500)) as { count: number; snippets: string[] } | null;
+        const r = (await within(wc.executeJavaScriptInIsolatedWorld(WORLD.find, [{ code: findText(q) }]).catch(() => null), 3000)) as { count: number; snippets: string[] } | null;
         if (r && r.count > 0) results.push({ tabId: id, title: wc.getTitle() || this.tab(id)?.title || "", url: wc.getURL(), count: r.count, snippets: (r.snippets ?? []).slice(0, 2).map((x) => String(x).slice(0, 200)), asleep: false });
       }),
     );
@@ -3469,6 +3470,7 @@ export class Cairn {
     const byProfile = new Map<string, string>();
     const spaces: Space[] = result.spaces.map((s) => {
       const space: Space = { id: newId("space"), name: s.name, icon: s.icon, tint: s.tint, pinned: s.pinned, today: s.today };
+      if (s.routes?.length) space.routes = s.routes;
       if (s.profile && s.profile !== "default") {
         if (!byProfile.has(s.profile)) byProfile.set(s.profile, this.accountFor("new", s.name));
         space.account = byProfile.get(s.profile);
@@ -3483,6 +3485,12 @@ export class Cairn {
       if (url && !known.has(url)) this.library.favorites.push(id);
       else delete this.library.items[id];
     }
+    // Arc's archive joins Cairn's, newest first, without repeating an address already there.
+    if (result.archive?.length) {
+      const seen = new Set(this.library.archive.map((x) => x.url));
+      const merged = [...this.library.archive, ...result.archive.filter((x) => !seen.has(x.url) && seen.add(x.url))];
+      this.library.archive = merged.sort((a, b) => b.archivedAt.localeCompare(a.archivedAt)).slice(0, 2000);
+    }
     // Land on what was just imported, even when it was added beside existing spaces.
     if (spaces[0]) this.library.activeSpaceId = spaces[0].id;
     this.activeTabId = null;
@@ -3490,6 +3498,43 @@ export class Cairn {
     this.layout();
     const tabs = result.counts.pinned + result.counts.today + result.counts.favorites;
     return { ok: true, message: this.t("import.done", { spaces: result.counts.spaces, tabs }), counts: result.counts };
+  }
+
+  /** Where Arc's passwords were last saved, so the file can go to the Trash once imported. */
+  private arcPasswordFile: string | null = null;
+
+  /** Arc can't open anymore: save its passwords to a file a password manager imports, then bin it. */
+  private async arcPasswords(op: "export" | "openManager" | "trash"): Promise<ActionResult> {
+    if (op === "openManager") {
+      if (process.platform === "darwin") execFile("open", ["-b", "com.apple.Passwords"], () => undefined);
+      return { ok: true };
+    }
+    if (op === "trash") {
+      const file = this.arcPasswordFile;
+      if (!file || !existsSync(file)) return { ok: true, message: this.t("arcpw.gone") };
+      try {
+        await shell.trashItem(file);
+        this.arcPasswordFile = null;
+        return { ok: true, message: this.t("arcpw.trashed") };
+      } catch {
+        return { ok: false, message: this.t("arcpw.trashFailed", { file: basename(file) }) };
+      }
+    }
+    const dir = arcRoot();
+    if (!dir) return { ok: false, message: this.t("arcpw.noArc") };
+    const r = await dialog.showSaveDialog(this.win, { defaultPath: join(app.getPath("documents"), "Arc passwords.csv"), filters: [{ name: "CSV", extensions: ["csv"] }] });
+    if (r.canceled || !r.filePath) return { ok: false };
+    try {
+      const { written, unreadable } = exportArcPasswords(dir, r.filePath);
+      if (written === 0 && unreadable === 0) return { ok: false, message: this.t("arcpw.none") };
+      if (written > 0) this.arcPasswordFile = r.filePath;
+      else rmSync(r.filePath, { force: true });
+      const saved = written > 0 ? this.t("arcpw.saved", { n: written, file: basename(r.filePath) }) : "";
+      return { ok: written > 0, message: [saved, unreadable ? this.t("arcpw.unreadable", { n: unreadable }) : ""].filter(Boolean).join(" ") };
+    } catch (e) {
+      if (e instanceof Error && e.message === "NO_KEY") return { ok: false, message: this.t("arcpw.noKey") };
+      return { ok: false, message: this.t("arcpw.failed") };
+    }
   }
 
   /* ---------- Actions from the UI ---------- */
@@ -3965,7 +4010,9 @@ export class Cairn {
           const tabs = r.library ? r.library.counts.pinned + r.library.counts.today + r.library.counts.favorites : 0;
           if (r.library && (r.library.spaces.length || r.library.favorites.length)) this.mergeImport(r.library);
           const name = detectBrowsers().find((x) => x.id === a.id)?.name ?? a.id;
-          return { ok: true, message: this.t("import.result", { tabs, pages: r.history, browser: name }) };
+          const c = r.library?.counts;
+          const extras = [c?.routes ? this.t("import.arcRoutes", { n: c.routes }) : "", c?.archived ? this.t("import.arcArchive", { n: c.archived }) : ""].filter(Boolean);
+          return { ok: true, message: [a.id === "arc" ? this.t("import.resultArc", { tabs, pages: r.history }) : this.t("import.result", { tabs, pages: r.history, browser: name }), ...extras].join(" ") };
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (msg === "NEEDS_ACCESS") return { ok: false, message: this.t("import.needsAccess") };
@@ -4108,9 +4155,7 @@ export class Cairn {
         this.dragFile(a.kind, a.id);
         break;
       case "arcPasswords":
-        if (a.op === "copy") clipboard.writeText("arc://password-manager/settings");
-        else if (process.platform === "darwin") execFile("open", ["-b", "company.thebrowser.Browser"], () => undefined);
-        break;
+        return this.arcPasswords(a.op);
       case "clearArchive":
         this.library.archive = [];
         this.saveLibrary();

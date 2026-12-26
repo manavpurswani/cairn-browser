@@ -148,7 +148,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
           )}
         </div>
         <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
-        {arcDone && <ArcPasswords />}
+        {source?.id === "arc" && (arcDone || !source.spaces) && <ArcPasswords available={Boolean(source.passwords)} />}
       </m.div>
     </div>
   );

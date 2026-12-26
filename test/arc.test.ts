@@ -81,6 +81,11 @@ describe("parseArcMarkdown", () => {
     const r = parseArcMarkdown(md);
     expect(r.spaces.map((s) => [s.name, s.pinned.length])).toEqual([["Personal", 2], ["Work", 1]]);
   });
+  it("reads a plain list of addresses, like Arc Search's exported open tabs", () => {
+    const r = parseArcMarkdown("https://news.example.com/a\nhttps://shop.example.com/b, \nnot a link\njavascript:alert(1)\n");
+    expect(r.spaces).toHaveLength(1);
+    expect(r.spaces[0].pinned.map((id) => r.items[id])).toEqual([expect.objectContaining({ url: "https://news.example.com/a" }), expect.objectContaining({ url: "https://shop.example.com/b" })]);
+  });
   it("fails clearly on a file with no links", () => {
     expect(() => parseArcMarkdown("just text")).toThrow(/No links/);
   });
