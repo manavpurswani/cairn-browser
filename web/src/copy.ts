@@ -11,7 +11,7 @@ type Group = { group: string; items: [string, string][] };
 export type Copy = {
   skip: string;
   nav: { features: string; customize: string; sections: string };
-  hero: { a: string; swipe: string; b: string; body: string; try: string; scroll: string };
+  hero: { a: string; swipe: string; b: string; body: string; try: string; scroll: string; arc: string; arcLink: string };
   install: {
     button: { mobile: string; any: string; soon: (sys: string) => string; get: (sys: string) => string };
     note: { mobile: string; any: string; soon: string; version: (v: string, size: string) => string; free: string };
@@ -70,6 +70,8 @@ export const COPY: Record<Lang, Copy> = {
       body: "Pick the colours, shapes, font, layout and language. Start from a preset, then change anything in Settings or in one readable file.",
       try: "Try it on this page",
       scroll: "Scroll to see what it does",
+      arc: "Coming from Arc? Cairn reads the files Arc left on your computer and brings over your spaces, pinned tabs and folders.",
+      arcLink: "See how",
     },
     install: {
       button: { mobile: "Get it for your computer", any: "See the downloads", soon: (s) => `Coming soon for ${s}`, get: (s) => `Install for ${s}` },
@@ -135,7 +137,7 @@ export const COPY: Record<Lang, Copy> = {
         tag: "Switching",
         title: "Bring your browser with you.",
         body: "Bookmarks and history from Chrome, Brave, Edge, Vivaldi, Opera, Firefox and Safari. From Arc, your spaces, pinned tabs and folders too. Cairn only reads the other browser's files.",
-        note: "Arc stopped opening on December 22, 2026, but its files stay on your Mac or PC. Cairn reads them without Arc running, so Air Traffic Control rules and archived tabs come over too. Arc is a trademark of The Browser Company. Cairn is independent and isn't affiliated with it.",
+        note: "Arc stopped opening on December 22, 2026, but its files stay on your Mac or PC. Cairn reads them without Arc running, so Air Traffic Control rules and archived tabs come over too, and its saved passwords go to a file for your password manager. Arc is a trademark of The Browser Company. Cairn is independent and isn't affiliated with it.",
       },
     ],
     more: {
@@ -193,9 +195,9 @@ export const COPY: Record<Lang, Copy> = {
       body: "There's no Cairn account and no Cairn server, so there's nothing to send your browsing to.",
       items: [
         "No telemetry or crash reports. Sync only through your own iCloud Drive or Google Drive, and only if you turn it on.",
-        "No history leaving your computer. Cookies are encrypted with your keychain.",
+        "No history leaving your computer. On Mac and Windows, cookies are encrypted with a key your system keeps.",
         "No search suggestions until you turn them on.",
-        "Only three requests of its own, carrying nothing about you: Google's Widevine module, Ghostery's ad-block lists and a twice-daily check with GitHub for a new version.",
+        "Three requests of its own carry nothing about you: Google's Widevine module, Ghostery's ad-block lists and a twice-daily check with GitHub for a new version. When a space is signed in to Google, Cairn also asks Google which account it is, to show it by the space.",
       ],
     },
     footer: { licence: "Cairn Browser is free, open-source software under the MIT licence.", github: "GitHub", problem: "Report a problem", privacy: "Privacy", terms: "Terms", pause: "Pause animations", play: "Play animations" },
@@ -232,6 +234,8 @@ export const COPY: Record<Lang, Copy> = {
       body: "Elige los colores, las formas, la letra, la disposición y el idioma. Empieza con un estilo base y cambia lo que quieras en Ajustes o en un archivo que se lee fácil.",
       try: "Pruébalo en esta página",
       scroll: "Baja para ver lo que hace",
+      arc: "¿Vienes de Arc? Cairn lee los archivos que Arc dejó en tu computadora y trae tus espacios, pestañas fijadas y carpetas.",
+      arcLink: "Mira cómo",
     },
     install: {
       button: { mobile: "Descárgalo para tu computadora", any: "Ver las descargas", soon: (s) => `Pronto para ${s}`, get: (s) => `Instalar para ${s}` },
@@ -297,7 +301,7 @@ export const COPY: Record<Lang, Copy> = {
         tag: "Cambiarte",
         title: "Trae tu navegador contigo.",
         body: "Marcadores e historial de Chrome, Brave, Edge, Vivaldi, Opera, Firefox y Safari. De Arc, también tus espacios, pestañas fijadas y carpetas. Cairn solo lee los archivos del otro navegador.",
-        note: "Arc dejó de abrir el 22 de diciembre de 2026, pero sus archivos siguen en tu Mac o PC. Cairn los lee sin abrir Arc, así que también llegan las reglas de Air Traffic Control y las pestañas archivadas. Arc es una marca de The Browser Company. Cairn es independiente y no tiene relación con ella.",
+        note: "Arc dejó de abrir el 22 de diciembre de 2026, pero sus archivos siguen en tu Mac o PC. Cairn los lee sin abrir Arc, así que también llegan las reglas de Air Traffic Control y las pestañas archivadas, y sus contraseñas guardadas van a un archivo para tu gestor de contraseñas. Arc es una marca de The Browser Company. Cairn es independiente y no tiene relación con ella.",
       },
     ],
     more: {
@@ -355,9 +359,9 @@ export const COPY: Record<Lang, Copy> = {
       body: "No hay cuenta de Cairn ni servidor de Cairn, así que no hay adónde mandar lo que navegas.",
       items: [
         "Nada de telemetría ni informes de errores. La sincronización va solo por tu propio iCloud Drive o Google Drive, y solo si la activas.",
-        "Tu historial no sale de tu computadora. Las cookies se cifran con tu llavero.",
+        "Tu historial no sale de tu computadora. En Mac y Windows, las cookies se cifran con una clave que guarda tu sistema.",
         "Sin sugerencias de búsqueda hasta que las actives.",
-        "Solo tres pedidos propios, sin nada sobre ti: el módulo Widevine de Google, las listas de bloqueo de Ghostery y una consulta dos veces al día a GitHub por una versión nueva.",
+        "Tres solicitudes propias no llevan nada sobre ti: el módulo Widevine de Google, las listas de bloqueo de Ghostery y una consulta dos veces al día a GitHub por una versión nueva. Cuando un espacio tiene sesión de Google, Cairn también le pregunta a Google qué cuenta es, para mostrarla junto al espacio.",
       ],
     },
     footer: { licence: "Cairn Browser es software libre y de código abierto, con licencia MIT.", github: "GitHub", problem: "Reportar un problema", privacy: "Privacidad", terms: "Términos", pause: "Pausar animaciones", play: "Reanudar animaciones" },

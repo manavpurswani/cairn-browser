@@ -459,6 +459,10 @@ function Page() {
                 </h1>
                 <p className="mt-6 max-w-[30em] text-[19px] text-ink-2 lg:text-[21px]">{c.hero.body}</p>
                 <HeroInstall seen={seen} release={release} sectionLink={sectionLink} />
+                <p className="mt-5 max-w-[34em] border-l-2 border-ink/15 pl-3 text-[14px] text-ink-2">
+                  {c.hero.arc}{" "}
+                  <a href="#import" onClick={sectionLink}>{c.hero.arcLink}</a>
+                </p>
               </div>
               <StyleDemo />
             </section>
