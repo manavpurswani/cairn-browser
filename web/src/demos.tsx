@@ -163,7 +163,7 @@ export function PreviewDemo() {
           ) : (
             <PageBody title="Saturday's on!" lines={2}>
               <div className="mb-3 rounded-lg bg-page-ink/6 p-3 text-[12px]">
-                Tickets are here: <span className="text-[#3c6fd9] underline">tickets.example/saturday</span>
+                Tickets are here: <span className="text-[#2f62cc] underline">tickets.example/saturday</span>
               </div>
             </PageBody>
           )
