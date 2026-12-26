@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { BrowserSource } from "../../../shared/state";
 import { act, useT } from "../use-cairn";
+import { ArcExtensions } from "./ArcExtensions";
 import { ArcPasswords } from "./ArcPasswords";
 import { Button } from "./Controls";
 
@@ -150,6 +151,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
         </div>
         <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
         {source?.id === "arc" && (arcDone || !source.spaces) && <ArcPasswords available={Boolean(source.passwords)} />}
+        {source?.id === "arc" && (arcDone || !source.spaces) && <ArcExtensions list={source.extensions ?? []} />}
       </m.div>
     </div>
   );

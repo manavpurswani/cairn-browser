@@ -13,6 +13,7 @@ import { Button, Segmented } from "./Controls";
 import { PresetPreview } from "./PresetPreview";
 import { PresetGuide } from "./PresetGuide";
 import { ImportDialog } from "./ImportDialog";
+import { ArcExtensions } from "./ArcExtensions";
 import { ArcPasswords } from "./ArcPasswords";
 import { accountName } from "./Sidebar";
 
@@ -123,6 +124,7 @@ export function Onboarding() {
               <>
                 <ImportedSpaces message={imported} />
                 {arcImported && <ArcPasswords available={Boolean(arc?.passwords)} />}
+                {arcImported && <ArcExtensions list={arc?.extensions ?? []} />}
               </>
             ) : (
               <div className="mt-6">

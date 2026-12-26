@@ -149,6 +149,8 @@ export interface BrowserSource {
   passwords?: boolean;
   /** What Arc left, counted before importing (Arc only). */
   counts?: { spaces: number; pinned: number; today: number; favorites: number; folders: number; routes?: number; archived?: number };
+  /** Chrome Web Store extensions Arc had, to add again by name (Arc only). */
+  extensions?: { id: string; name: string }[];
 }
 
 export interface ArcStatus {

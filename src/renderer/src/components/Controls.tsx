@@ -41,10 +41,11 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
-export function Button({ children, onClick, primary, disabled }: { children: ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean }) {
+export function Button({ children, onClick, primary, disabled, "aria-label": label }: { children: ReactNode; onClick: () => void; primary?: boolean; disabled?: boolean; "aria-label"?: string }) {
   return (
     <button
       type="button"
+      aria-label={label}
       disabled={disabled}
       onClick={onClick}
       className={`press h-9 rounded-[10px] px-4 text-[13px] font-semibold disabled:opacity-40 ${primary ? "bg-accent text-on-accent" : "bg-hover hover:bg-active"}`}

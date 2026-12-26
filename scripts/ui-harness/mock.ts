@@ -76,6 +76,13 @@ const exampleArchive = {
   items: ["a1", { reason: "auto", archivedAt: 819000000, source: { space: { _0: "S3" } }, sidebarItem: { id: "a1", title: null, data: { tab: { savedURL: "https://www.npmjs.com/", savedTitle: "npm" } } } }],
 };
 
+/** Invented extensions (made-up names and ids) for the Arc import screens. */
+const arcExtensionsExample = [
+  { id: "abcdefghijklmnopabcdefghijklmnop", name: "Example Password Vault" },
+  { id: "bcdefghijklmnopabcdefghijklmnopa", name: "Example Reading Mode" },
+  { id: "cdefghijklmnopabcdefghijklmnopab", name: "Example Tab Notes" },
+];
+
 function live(tab: TabItem): LiveTab {
   return { url: tab.url, title: tab.rename ?? tab.title, loading: false, canGoBack: false, canGoForward: false, audible: false, muted: false };
 }
@@ -277,6 +284,15 @@ export function install(opts: Options = {}) {
       case "closeOverlay":
         state.overlay = null;
         break;
+      case "extensions":
+        state.extensions = { ...state.extensions, on: a.on };
+        break;
+      case "addExtension": {
+        const ext = arcExtensionsExample.find((x) => x.id === a.id);
+        if (!state.extensions.on) result = { ok: false, message: t("ext.off") };
+        else if (ext) state.extensions = { ...state.extensions, list: [...state.extensions.list, { id: ext.id, name: ext.name, version: "1.0", unpacked: false }] };
+        break;
+      }
       default:
         break;
     }
@@ -287,7 +303,7 @@ export function install(opts: Options = {}) {
   const arcPreview = parseArcSidebar(exampleArc());
   const counts = { ...arcPreview.counts, routes: applyArcRouting(exampleRouting, arcPreview.spaces).added, archived: parseArcArchive(exampleArchive, arcPreview.spaces).length };
   const sources: Record<string, BrowserSource> = {
-    arc: { id: "arc", name: "Arc", spaces: true, bookmarks: false, history: true, passwords: true, counts },
+    arc: { id: "arc", name: "Arc", spaces: true, bookmarks: false, history: true, passwords: true, counts, extensions: arcExtensionsExample },
     "arc-no-sidebar": { id: "arc", name: "Arc", spaces: false, bookmarks: false, history: true, passwords: true },
     chrome: { id: "chrome", name: "Google Chrome", spaces: false, bookmarks: true, history: true },
     safari: { id: "safari", name: "Safari", spaces: false, bookmarks: true, history: true, needsAccess: true },
