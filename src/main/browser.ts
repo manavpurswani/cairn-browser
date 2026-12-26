@@ -4021,13 +4021,13 @@ export class Cairn {
       case "importBrowser": {
         try {
           if (a.backup && a.id === "arc") backupArc();
-          const labels = { other: this.t("bookmarks.other"), mobile: this.t("bookmarks.mobile"), menu: this.t("bookmarks.menu") };
+          const labels = { other: this.t("bookmarks.other"), mobile: this.t("bookmarks.mobile"), menu: this.t("bookmarks.menu"), arcBookmarks: this.t("import.arcBookmarksSpace") };
           const r = importBrowser(a.id, { library: a.library, history: a.history }, this.history, labels);
           const tabs = r.library ? r.library.counts.pinned + r.library.counts.today + r.library.counts.favorites : 0;
           if (r.library && (r.library.spaces.length || r.library.favorites.length)) this.mergeImport(r.library);
           const name = detectBrowsers().find((x) => x.id === a.id)?.name ?? a.id;
           const c = r.library?.counts;
-          const extras = [c?.routes ? this.t("import.arcRoutes", { n: c.routes }) : "", c?.archived ? this.t("import.arcArchive", { n: c.archived }) : ""].filter(Boolean);
+          const extras = [c?.routes ? this.t("import.arcRoutes", { n: c.routes }) : "", c?.archived ? this.t("import.arcArchive", { n: c.archived }) : "", c?.bookmarks ? this.t("import.arcBookmarks", { n: c.bookmarks }) : ""].filter(Boolean);
           return { ok: true, message: [a.id === "arc" ? this.t("import.resultArc", { tabs, pages: r.history }) : this.t("import.result", { tabs, pages: r.history, browser: name }), ...extras].join(" ") };
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);

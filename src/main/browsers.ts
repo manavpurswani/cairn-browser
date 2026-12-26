@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSyn
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { bookmarksToImport, chromiumBookmarkRoots, safariBookmarkRoots } from "../shared/bookmarks";
+import { addArcBookmarks, bookmarksToImport, chromiumBookmarkRoots, safariBookmarkRoots } from "../shared/bookmarks";
 import type { BNode } from "../shared/bookmarks";
 import type { ImportResult } from "../shared/arc";
 import type { BrowserSource } from "../shared/state";
@@ -106,7 +106,7 @@ export function detectBrowsers(): BrowserSource[] {
   for (const b of KNOWN) {
     const dir = b.dir();
     if (!dir) continue;
-    if (b.kind === "arc") out.push({ id: b.id, name: b.name, spaces: arcFolder() !== null, bookmarks: false, history: existsSync(join(dir, "User Data")), passwords: arcHasPasswords(dir), counts: arcCounts(), extensions: arcExtensions(dir) });
+    if (b.kind === "arc") out.push({ id: b.id, name: b.name, spaces: arcFolder() !== null, bookmarks: hasUrl(arcBookmarkRoots(dir, { other: "", mobile: "" })), history: existsSync(join(dir, "User Data")), passwords: arcHasPasswords(dir), counts: arcCounts(), extensions: arcExtensions(dir) });
     else if (b.kind === "chromium") {
       const profiles = chromiumProfiles(dir);
       if (profiles.length) out.push({ id: b.id, name: b.name, spaces: false, bookmarks: profiles.some((p) => existsSync(join(p, "Bookmarks"))), history: profiles.some((p) => existsSync(join(p, "History"))) });
@@ -182,14 +182,30 @@ export interface BrowserImport {
  * Imports from one browser. Bookmarks and Arc's spaces come back as an ImportResult to merge;
  * history goes straight into Cairn's history store. Throws with a readable message on failure.
  */
-export function importBrowser(id: string, what: { library: boolean; history: boolean }, history: History, labels: { other: string; mobile: string; menu: string }): BrowserImport {
+const hasUrl = (nodes: BNode[]): boolean => nodes.some((n) => Boolean(n.url) || hasUrl(n.children ?? []));
+
+/** The bookmarks in Arc's Chrome-style Bookmarks files. A file that won't read is skipped, not fatal. */
+function arcBookmarkRoots(dir: string, labels: { other: string; mobile: string }): BNode[] {
+  return chromiumProfiles(join(dir, "User Data")).flatMap((p) => {
+    try {
+      return chromiumBookmarkRoots(JSON.parse(readFileSync(join(p, "Bookmarks"), "utf8")), labels);
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function importBrowser(id: string, what: { library: boolean; history: boolean }, history: History, labels: { other: string; mobile: string; menu: string; arcBookmarks?: string }): BrowserImport {
   const b = KNOWN.find((k) => k.id === id);
   const dir = b?.dir();
   if (!b || !dir) throw new Error("That browser wasn't found on this computer.");
   let library: ImportResult | null = null;
   let pages = 0;
   if (b.kind === "arc") {
-    if (what.library) library = readArc();
+    if (what.library) {
+      library = readArc();
+      addArcBookmarks(library, arcBookmarkRoots(dir, labels), labels.arcBookmarks ?? "Arc bookmarks");
+    }
     if (what.history) pages = history.importChromium(chromiumProfiles(join(dir, "User Data")).map((p) => join(p, "History")).filter((f) => existsSync(f)));
   } else if (b.kind === "chromium") {
     const profiles = chromiumProfiles(dir);

@@ -18,13 +18,13 @@ const MAX_DEPTH = 32;
 /** Beyond this, bookmarks are left out rather than making the sidebar unusable. */
 export const MAX_BOOKMARKS = 5000;
 
-export function bookmarksToImport(spaceName: string, roots: BNode[], tint = SPACE_TINTS[1]): ImportResult {
+export function bookmarksToImport(spaceName: string, roots: BNode[], tint = SPACE_TINTS[1], skip: Iterable<string> = []): ImportResult {
   const items: Record<string, Item> = {};
   const now = new Date().toISOString();
   let tabs = 0;
   let folders = 0;
   // Several profiles often hold the same bookmarks: each address comes over once.
-  const seen = new Set<string>();
+  const seen = new Set<string>(skip);
   const walk = (nodes: BNode[], depth: number): string[] => {
     const ids: string[] = [];
     if (depth > MAX_DEPTH) return ids;
@@ -54,6 +54,23 @@ export function bookmarksToImport(spaceName: string, roots: BNode[], tint = SPAC
     items,
     counts: { spaces: pinned.length ? 1 : 0, pinned: tabs, today: 0, favorites: 0, folders },
   };
+}
+
+/**
+ * Arc kept a Chrome-style Bookmarks file apart from its sidebar (often what it once imported
+ * from Chrome). Whatever isn't already in the sidebar import comes over as one more space.
+ * Returns how many bookmarks were added.
+ */
+export function addArcBookmarks(result: ImportResult, roots: BNode[], spaceName: string): number {
+  const known = Object.values(result.items).flatMap((i) => (i.kind === "tab" ? [i.url] : []));
+  const extra = bookmarksToImport(spaceName, roots, SPACE_TINTS[result.spaces.length % SPACE_TINTS.length], known);
+  if (!extra.spaces.length) return 0;
+  result.spaces.push(...extra.spaces);
+  Object.assign(result.items, extra.items);
+  result.counts.spaces += 1;
+  result.counts.folders += extra.counts.folders;
+  result.counts.bookmarks = extra.counts.pinned;
+  return extra.counts.pinned;
 }
 
 type Obj = Record<string, unknown>;

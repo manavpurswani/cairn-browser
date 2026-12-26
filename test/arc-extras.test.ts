@@ -158,3 +158,23 @@ describe("counts of one", () => {
     expect(translate("es", "arcpw.saved", { n: 1, file: "x.csv" })).toBe("Se guardó 1 contraseña en x.csv.");
   });
 });
+
+describe("Arc's own Bookmarks file", () => {
+  it("brings what isn't already in the sidebar as one more space", async () => {
+    const { addArcBookmarks, chromiumBookmarkRoots } = await import("../src/shared/bookmarks");
+    const result = { spaces: [{ name: "Home", icon: "", tint: "#888888", pinned: ["t1"], today: [] }], favorites: [], items: { t1: { id: "t1", kind: "tab" as const, url: "https://in-sidebar.example/", title: "x", lastActive: "" } }, counts: { spaces: 1, pinned: 1, today: 0, favorites: 0, folders: 0 } };
+    const file = { roots: { bookmark_bar: { type: "folder", children: [
+      { type: "url", name: "Sidebar copy", url: "https://in-sidebar.example/" },
+      { type: "url", name: "Recipes", url: "https://recipes.example/" },
+      { type: "folder", name: "Work", children: [{ type: "url", name: "Wiki", url: "https://wiki.example/" }] },
+    ] }, other: { type: "folder", children: [] }, synced: { type: "folder", children: [] } } };
+    expect(addArcBookmarks(result, chromiumBookmarkRoots(file, { other: "Other", mobile: "Mobile" }), "Arc bookmarks")).toBe(2);
+    expect(result.spaces.map((s) => s.name)).toEqual(["Home", "Arc bookmarks"]);
+    expect(result.counts).toMatchObject({ spaces: 2, bookmarks: 2, folders: 1 });
+    const urls = Object.values(result.items).flatMap((i) => (i.kind === "tab" ? [i.url] : []));
+    expect(urls.sort()).toEqual(["https://in-sidebar.example/", "https://recipes.example/", "https://wiki.example/"]);
+    const empty = { ...result, spaces: [], items: {}, counts: { ...result.counts } };
+    expect(addArcBookmarks(empty, [], "Arc bookmarks")).toBe(0);
+    expect(empty.spaces).toEqual([]);
+  });
+});

@@ -31,7 +31,7 @@ export interface ImportResult {
   items: Record<string, Item>;
   /** Tabs Arc had archived, newest first, for Cairn's own archive. */
   archive?: ArchivedTab[];
-  counts: { spaces: number; pinned: number; today: number; favorites: number; folders: number; routes?: number; archived?: number };
+  counts: { spaces: number; pinned: number; today: number; favorites: number; folders: number; routes?: number; archived?: number; bookmarks?: number };
 }
 
 type Json = unknown;
