@@ -169,6 +169,11 @@ export function Settings() {
         <section className="mt-10">
           <h2 className="font-display text-[20px] font-semibold">{t("settings.privacy")}</h2>
           <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-ink-2">{t("settings.privacyBody")}</p>
+          <ul className="mt-2 max-w-xl list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-ink-2">
+            {(["settings.sends1", "settings.sends2", "settings.sends3", "settings.sends4", "settings.sends5", "settings.sends6"] as const).map((k) => (
+              <li key={k}>{t(k)}</li>
+            ))}
+          </ul>
           <p className="mt-4 font-mono text-[11px] text-ink-3">Cairn {state.version} · {presetName}</p>
         </section>
       </div>
