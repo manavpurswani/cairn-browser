@@ -20,6 +20,22 @@ function canScrollX(target: EventTarget | null, dx: number): boolean {
   return false;
 }
 
+// Find (⌘F, or whatever it's set to) reaches the page first, as in Chrome. Google Docs and other
+// apps that draw their own text handle it and open their own find; when a page leaves it alone,
+// Cairn's find bar opens. Every frame listens, since Docs takes keys in a frame of its own. Only
+// real key presses with ⌘ or Ctrl count, and only which key it was is sent, never any text.
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (!e.isTrusted || e.repeat || !(e.metaKey || e.ctrlKey) || /^(Meta|Control|Shift|Alt)$/.test(e.key)) return;
+    // Wait until every listener on the page has had the key, then look.
+    window.setTimeout(() => {
+      if (!e.defaultPrevented) ipcRenderer.send("cairn:key-unhandled", e.code);
+    }, 0);
+  },
+  true,
+);
+
 if (window.top === window) {
   let travelled = 0;
   let started = false;

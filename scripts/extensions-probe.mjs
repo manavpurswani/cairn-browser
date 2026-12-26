@@ -75,6 +75,9 @@ const server = createServer((req, res) => {
     : req.url?.startsWith("/grabby")
       ? // Takes every key for itself, as Google Docs does with ⇧⌘E (centre text).
         "<!doctype html><title>Grabby</title><p>Keys</p><script>addEventListener('keydown', (e) => { e.preventDefault(); e.stopImmediatePropagation(); document.body.dataset.got = (document.body.dataset.got || '') + e.key; }, true)</script>"
+      : req.url?.startsWith("/docslike")
+      ? // Takes ⌘F / Ctrl+F in a frame of its own and opens its own find, as Google Docs does.
+        "<!doctype html><title>Docs-like</title><iframe srcdoc=\"<p>inner</p><script>addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); parent.document.body.dataset.own = 'find'; } })</script>\"></iframe>"
       : req.url?.startsWith("/form")
       ? "<!doctype html><title>Form</title><form><label>Message <textarea id=msg name=msg></textarea></label></form>"
       : "<!doctype html><title>Probe page</title><p>Probe</p>";
@@ -385,6 +388,42 @@ try {
   const pageGot = await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("document.body.dataset.got ?? ''"), grabby);
   check("Cairn's shortcut works on a page that takes every key", claimed !== null && !/e/i.test(pageGot ?? ""), JSON.stringify({ notes: claimed !== null, pageGot }));
   await main(() => globalThis.__cairnAct({ type: "notes", op: "close" }));
+
+  // Find goes to the page first (as in Chrome): a page that handles ⌘F keeps it, Docs-style
+  // pages that take it in a frame keep it, and a page that leaves it alone gets Cairn's find bar.
+  const pressFind = (u, inFrame) => main(({ webContents }, [url, frame]) => {
+    const w = webContents.getAllWebContents().find((x) => x.getURL() === url);
+    w.focus();
+    if (frame) void w.executeJavaScript("document.querySelector('iframe').contentWindow.focus()");
+    setTimeout(() => {
+      const mods = process.platform === "darwin" ? ["meta"] : ["control"];
+      w.sendInputEvent({ type: "keyDown", keyCode: "F", modifiers: mods });
+      w.sendInputEvent({ type: "keyUp", keyCode: "F", modifiers: mods });
+    }, frame ? 300 : 0);
+  }, [u, inFrame]);
+  const findOpen = () => main(() => globalThis.__cairnState().overlay?.kind === "find");
+  await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+  await pressFind(grabby, false);
+  await sleep(1200);
+  const grabbyFind = await findOpen();
+  const grabbyGot = await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("document.body.dataset.got ?? ''"), grabby);
+  check("a page that handles ⌘F keeps it, and Cairn's find bar stays shut", !grabbyFind && /f/i.test(grabbyGot ?? ""), JSON.stringify({ grabbyFind, grabbyGot }));
+  const docslike = page.replace("/page", "/docslike");
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), docslike);
+  await waitFor(() => main(({ webContents }, u) => webContents.getAllWebContents().some((w) => w.getURL() === u && !w.isLoading()) || null, docslike));
+  await sleep(300);
+  await pressFind(docslike, true);
+  await sleep(1500);
+  const docsFind = await findOpen();
+  const own = await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("document.body.dataset.own ?? ''"), docslike);
+  check("a Docs-style page opens its own find from a frame, and Cairn's stays shut", !docsFind && own === "find", JSON.stringify({ docsFind, own }));
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), page + "?plainfind");
+  await waitFor(() => main(({ webContents }, u) => webContents.getAllWebContents().some((w) => w.getURL() === u && !w.isLoading()) || null, page + "?plainfind"));
+  await sleep(300);
+  await pressFind(page + "?plainfind", false);
+  const plainFind = await waitFor(findOpen, 25);
+  check("on a page that leaves ⌘F alone, Cairn's find bar opens", plainFind === true, JSON.stringify({ plainFind }));
+  await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
 
   // Watch a page: the first check sets what it looks like, the next one notices a change.
   const watched = page.replace("/page", "/watch");

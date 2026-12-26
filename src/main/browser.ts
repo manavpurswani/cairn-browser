@@ -70,7 +70,7 @@ const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%
 import type { HistoryHit } from "./history";
 import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
-import { normalAccelerator, pressedAccelerator } from "../shared/shortcuts";
+import { keyFor, normalAccelerator, pressedAccelerator } from "../shared/shortcuts";
 import { describePermissions } from "../shared/extensions";
 
 /** The sidebar: its space rail (44) and its list (244). Keep in step with Sidebar.tsx. */
@@ -337,6 +337,13 @@ export class Cairn {
       // Back: the page you leave slides off to the right; forward: to the left.
       if (wc === this.activeContents()) void this.slideAway(wc, dir === -1 ? 1 : -1, navigate, wc);
       else navigate();
+    });
+    // The page didn't handle a page-first key (find): now Cairn does, once.
+    ipcMain.on("cairn:key-unhandled", (e, code: unknown) => {
+      const p = this.pageFirst;
+      if (!p || p.wc !== e.sender.id || p.code !== code || Date.now() - p.at > 1500) return;
+      this.pageFirst = null;
+      if (p.item.enabled) p.item.click();
     });
     // What a page's memory preload reports: typed text, sent forms, how far you've read.
     ipcMain.on("cairn:draft", (e, raw: unknown) => {
@@ -1458,6 +1465,8 @@ export class Cairn {
 
   /** Cairn's menu shortcuts by key ("Cmd+Shift+E"), read again whenever the menu is rebuilt. */
   private shortcutsOf: { menu: Menu | null; items: Map<string, Electron.MenuItem> } = { menu: null, items: new Map() };
+  /** A page-first shortcut (find) waiting to hear whether the page handled it. */
+  private pageFirst: { wc: number; code: string; item: Electron.MenuItem; at: number } | null = null;
 
   /**
    * Every Cairn shortcut works in every page, whatever the site does with the key: Google Docs takes
@@ -1523,6 +1532,13 @@ export class Cairn {
       }
       const item = this.shortcutsOf.items.get(pressed);
       if (!item || !item.enabled) return;
+      // Find goes to the page first, as in Chrome: Google Docs, Sheets, Slides and other apps that
+      // draw their own text open their own find. Only if the page leaves the key alone does
+      // Cairn's find bar open (the page's preload says so: cairn:key-unhandled).
+      if (wc !== this.win.webContents && pressed === normalAccelerator(keyFor(this.setup.keys, "find", mac), mac)) {
+        this.pageFirst = { wc: wc.id, code: input.code, item, at: Date.now() };
+        return;
+      }
       e.preventDefault();
       item.click();
     };
