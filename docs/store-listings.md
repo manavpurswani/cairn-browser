@@ -19,7 +19,7 @@ Everything the App Store and Google Play ask for, ready to paste, with the reaso
 Swipe between the spaces you set up on your computer. Each space keeps its own logins, ads and trackers are blocked, and nothing about you leaves your phone.
 
 **Keywords** [100]:
-browser,spaces,tabs,ad blocker,private,reader,citation,school,arc,tracker,privacy,web
+browser,spaces,tabs,ad blocker,private,reader,citation,school,sidebar,tracker,privacy,web
 
 **Description** [4000]:
 
