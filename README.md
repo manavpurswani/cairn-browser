@@ -85,7 +85,7 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 - **Extensions** are off by default. Turned on, adding one downloads it from the Chrome Web Store's servers (Cairn checks Google's signature before unpacking it), and every five hours Cairn asks those servers whether the extensions you added have updates. Those requests carry each extension's ID and version, and nothing about your browsing. What an extension itself sends is up to its maker.
 - When a space is signed in to Google, Cairn asks Google which address that is (the request Chrome makes for its profile menu), to show it next to the space.
 - Twice a day it asks GitHub for the latest Cairn release. On Windows and the Linux AppImage it downloads a newer one from GitHub and installs it when you restart; on the Mac and the .deb it tells you it's out. Turn this off with `behavior.checkUpdates` or in Settings.
-- **Watched pages** are fetched by Cairn on their own, every 15 minutes to 12 hours as you choose, with that space's logins. Notes, kept text and reading positions stay on your computer and never sync.
+- **Watched pages** are fetched by Cairn on their own, every 5 minutes to 12 hours as you choose, with that space's logins. Notes, kept text and reading positions stay on your computer and never sync.
 - Spell-check uses your operating system's dictionary (Linux has no spell-check for now, because it would download dictionaries from Google).
 
 ## Keyboard

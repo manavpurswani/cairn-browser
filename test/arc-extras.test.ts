@@ -146,7 +146,8 @@ describe("Arc's passwords", () => {
     } finally {
       if (process.platform === "darwin") execFileSync("security", ["delete-generic-password", "-s", "Arc Safe Storage", "-a", "Arc"], { stdio: "ignore" });
     }
-  });
+    // PowerShell takes seconds to start on a Windows runner, and this starts it twice.
+  }, 60_000);
 });
 
 describe("counts of one", () => {
