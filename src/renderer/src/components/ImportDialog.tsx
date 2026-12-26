@@ -37,7 +37,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
     if (!source) return;
     setBusy(true);
     setMessage("");
-    const r = await act({ type: "importBrowser", id: source.id, library: canLibrary && library, history: source.history && history, backup: source.id === "arc" && backup });
+    const r = await act({ type: "importBrowser", id: source.id, library: canLibrary && library, history: source.history && history, backup: source.id === "arc" && source.spaces && backup });
     setBusy(false);
     setMessage(r.message ?? "");
     if (r.ok) {
@@ -89,7 +89,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13.5px] font-medium">{b.name}</span>
-                    <span className="block text-[12px] text-ink-3">{[b.spaces && t("import.spaces"), b.bookmarks && t("import.bookmarks"), b.history && t("import.history")].filter(Boolean).join(" · ")}</span>
+                    <span className="block text-[12px] text-ink-3">{[b.spaces && t("import.spaces"), b.bookmarks && t("import.bookmarks"), b.history && t("import.history"), b.passwords && t("import.passwords")].filter(Boolean).join(" · ")}</span>
                   </span>
                 </label>
               </li>
@@ -121,7 +121,8 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
                     {t("import.history")}
                   </label>
                 )}
-                {source.id === "arc" && (
+                {source.id === "arc" && !source.spaces && <p className="text-[13px] text-ink-2">{t("import.arcNoSidebar")}</p>}
+                {source.id === "arc" && source.spaces && (
                   <>
                     <label className="flex items-center gap-2 text-[13px]">
                       <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} className="accent-[var(--accent)]" />
