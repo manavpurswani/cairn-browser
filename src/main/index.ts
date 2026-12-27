@@ -144,6 +144,7 @@ void app.whenReady().then(() => {
     const hooks = globalThis as Record<string, unknown>;
     hooks.__cairnAct = (a: Action) => instance.act(a);
     hooks.__cairnState = () => instance.state();
+    hooks.__cairnWin = () => instance.win;
     hooks.__cairnOpens = [];
     hooks.__cairnNotified = [];
     hooks.__cairnZoom = [];

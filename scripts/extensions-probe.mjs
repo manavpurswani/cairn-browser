@@ -427,13 +427,14 @@ try {
 
   // A window too narrow for the whole sidebar (a small window, or display zoom at 200%) keeps only
   // the rail of spaces, and the page takes the room; wide again, the whole sidebar comes back.
-  const pageX = () => main(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.isVisible() && x.contentView.children.length > 1);
-    const id = globalThis.__cairnState().activeTabId;
-    const view = w?.contentView.children.find((v) => v.webContents && v.webContents.getURL().startsWith("http") && v.getBounds().width > 200);
-    return { narrow: globalThis.__cairnState().narrow, x: view?.getBounds().x ?? -1, id };
+  const pageX = () => main(() => {
+    const w = globalThis.__cairnWin();
+    const st = globalThis.__cairnState();
+    const views = w.contentView.children.map((v) => ({ url: v.webContents?.getURL().slice(0, 60) ?? "", ...v.getBounds() }));
+    const page = views.find((v) => v.url.startsWith("http") && v.width > 200);
+    return { narrow: st.narrow, x: page?.x ?? -1, window: w.getContentBounds().width, visible: w.isVisible(), views: page ? undefined : views };
   });
-  const sizeTo = (width) => main(({ BrowserWindow }, wd) => BrowserWindow.getAllWindows().find((x) => x.isVisible() && x.contentView.children.length > 1)?.setContentSize(wd, 700), width);
+  const sizeTo = (width) => main((_e, wd) => globalThis.__cairnWin().setContentSize(wd, 700), width);
   const wideBefore = await pageX();
   await sizeTo(720);
   const thin = await waitFor(async () => { const p = await pageX(); return p.narrow ? p : null; }, 25);
