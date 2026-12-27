@@ -13,8 +13,9 @@ export const SHORTCUTS = [
   { id: "duplicate", key: "CmdOrCtrl+Shift+D" },
   { id: "nextTab", key: "Ctrl+Tab", mac: "Cmd+Alt+Down" },
   { id: "prevTab", key: "Ctrl+Shift+Tab", mac: "Cmd+Alt+Up" },
-  { id: "nextSpace", key: "Ctrl+Right" },
-  { id: "prevSpace", key: "Ctrl+Left" },
+  // Arc's keys. Not Ctrl+← →: in a text field that jumps a word, and on a Mac it switches desktops.
+  { id: "nextSpace", key: "Ctrl+Alt+Right", mac: "Cmd+Alt+Right" },
+  { id: "prevSpace", key: "Ctrl+Alt+Left", mac: "Cmd+Alt+Left" },
   { id: "linkHints", key: "CmdOrCtrl+J" },
   { id: "find", key: "CmdOrCtrl+F" },
   { id: "copyUrl", key: "CmdOrCtrl+Shift+C" },
@@ -60,6 +61,18 @@ export function macTabAliases(keys: Record<string, string>, mac: boolean): { key
   if (!mac) return [];
   const taken = new Set(SHORTCUTS.map((s) => keyFor(keys, s.id, mac)).filter(Boolean).map((k) => normalAccelerator(k, mac)));
   return ([["Ctrl+Tab", "nextTab"], ["Ctrl+Shift+Tab", "prevTab"]] as const).filter(([key]) => !taken.has(normalAccelerator(key, mac))).map(([key, id]) => ({ key, id }));
+}
+
+/**
+ * Space 1 to 9 with Arc's keys: Ctrl+1 to Ctrl+9 on a Mac, Alt+1 to Alt+9 on Windows. Not on
+ * Linux, where Alt and a digit already switch tabs in Chrome and Firefox. Left out when a key is
+ * already set to one of them.
+ */
+export function spaceNumberKeys(keys: Record<string, string>, platform: string): { key: string; n: number }[] {
+  const mac = platform === "darwin";
+  if (!mac && platform !== "win32") return [];
+  const taken = new Set(SHORTCUTS.map((s) => keyFor(keys, s.id, mac)).filter(Boolean).map((k) => normalAccelerator(k, mac)));
+  return Array.from({ length: 9 }, (_, i) => ({ key: `${mac ? "Ctrl" : "Alt"}+${i + 1}`, n: i + 1 })).filter(({ key }) => !taken.has(normalAccelerator(key, mac)));
 }
 
 /** "CmdOrCtrl+Shift+T" as people read it: "⇧⌘T" on a Mac, "Ctrl+Shift+T" elsewhere. */

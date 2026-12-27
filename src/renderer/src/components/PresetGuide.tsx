@@ -1,7 +1,9 @@
 import { PRESETS } from "../../../shared/setup";
 import type { PresetId, Setup } from "../../../shared/setup";
 import type { MessageKey } from "../../../shared/i18n";
-import { useT } from "../use-cairn";
+import { keyFor, showKey } from "../../../shared/shortcuts";
+import type { ShortcutId } from "../../../shared/shortcuts";
+import { useApp, useT } from "../use-cairn";
 import { PresetPreview } from "./PresetPreview";
 
 /** The settings that actually differ between layouts, in the order people notice them. */
@@ -17,14 +19,14 @@ const ROWS: { path: string; value: (s: Setup) => string | number | boolean }[] =
   { path: "theme.density", value: (s) => s.theme.density },
 ];
 
-/** Keys worth learning first in the keyboard-only layout. */
-const KEYS: [string, MessageKey][] = [
-  ["⌘T", "keys.newTab"],
-  ["⌘L", "keys.address"],
-  ["⌘S", "keys.sidebar"],
-  ["⌘1–9", "keys.favorites"],
-  ["⌥⌘↓ ↑", "keys.cycle"],
-  ["⌃← →", "keys.spaces"],
+/** Keys worth learning first in the keyboard-only layout: each as this computer shows it, and as the Setup sets it. */
+const KEYS: [ShortcutId[], MessageKey][] = [
+  [["newTab"], "keys.newTab"],
+  [["openLocation"], "keys.address"],
+  [["toggleSidebar"], "keys.sidebar"],
+  [[], "keys.favorites"],
+  [["nextTab", "prevTab"], "keys.cycle"],
+  [["nextSpace", "prevSpace"], "keys.spaces"],
 ];
 
 /**
@@ -33,6 +35,7 @@ const KEYS: [string, MessageKey][] = [
  */
 export function PresetGuide({ id }: { id: PresetId }) {
   const t = useT();
+  const mac = useApp().platform === "darwin";
   const setup = PRESETS[id];
   const base = PRESETS.classic;
   const label = (path: string, v: string | number | boolean) =>
@@ -66,9 +69,9 @@ export function PresetGuide({ id }: { id: PresetId }) {
       </dl>
       {id === "keyboard" && (
         <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-1.5 text-[12.5px]">
-          {KEYS.map(([k, label]) => (
-            <p key={k} className="flex items-center gap-2 text-ink-2">
-              <kbd className="min-w-12 rounded-[6px] bg-hover px-1.5 py-0.5 text-center font-mono text-[11.5px] text-ink">{k}</kbd>
+          {KEYS.map(([ids, label]) => (
+            <p key={label} className="flex items-center gap-2 text-ink-2">
+              <kbd className="min-w-12 rounded-[6px] bg-hover px-1.5 py-0.5 text-center font-mono text-[11.5px] text-ink">{ids.length ? ids.map((i) => showKey(keyFor(setup.keys, i, mac), mac)).join(" ") : mac ? "⌘1–9" : "Ctrl+1–9"}</kbd>
               {t(label)}
             </p>
           ))}

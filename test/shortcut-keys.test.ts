@@ -60,3 +60,28 @@ describe("Ctrl+Tab on a Mac", () => {
   });
 });
 
+
+describe("default keys stay out of the way of typing", () => {
+  it("never take a key that moves the caret or selects text, or that the system keeps for itself", async () => {
+    const { defaultKey, SHORTCUTS, normalAccelerator } = await import("../src/shared/shortcuts");
+    // Word and line jumps in a text field, and on a Mac, switching desktops (⌃← →, ⌃↑ ↓).
+    const typing = { mac: ["Alt+Left", "Alt+Right", "Cmd+Left", "Cmd+Right", "Cmd+Up", "Cmd+Down", "Ctrl+Left", "Ctrl+Right", "Ctrl+Up", "Ctrl+Down", "Alt+Backspace", "Cmd+Backspace", "Cmd+A", "Cmd+C", "Cmd+V", "Cmd+X", "Cmd+Z"], other: ["Ctrl+Left", "Ctrl+Right", "Ctrl+Up", "Ctrl+Down", "Ctrl+Backspace", "Ctrl+Delete", "Ctrl+Home", "Ctrl+End", "Ctrl+A", "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Z"] };
+    for (const mac of [true, false]) {
+      const bad = new Set((mac ? typing.mac : typing.other).map((k) => normalAccelerator(k, mac)));
+      const hits = SHORTCUTS.map((s) => [s.id, normalAccelerator(defaultKey(s.id, mac), mac)]).filter(([, k]) => bad.has(k));
+      expect(hits, mac ? "mac" : "windows/linux").toEqual([]);
+    }
+  });
+  it("switch spaces with Arc's keys", async () => {
+    const { defaultKey, spaceNumberKeys } = await import("../src/shared/shortcuts");
+    expect([defaultKey("nextSpace", true), defaultKey("prevSpace", true)]).toEqual(["Cmd+Alt+Right", "Cmd+Alt+Left"]);
+    expect([defaultKey("nextSpace", false), defaultKey("prevSpace", false)]).toEqual(["Ctrl+Alt+Right", "Ctrl+Alt+Left"]);
+    expect(spaceNumberKeys({}, "darwin").map((k) => k.key)).toEqual(["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+6", "Ctrl+7", "Ctrl+8", "Ctrl+9"]);
+    expect(spaceNumberKeys({}, "win32")[0]).toEqual({ key: "Alt+1", n: 1 });
+    expect(spaceNumberKeys({}, "linux")).toEqual([]);
+    // Alt codes on Windows (Alt+164 types ñ) come from the number pad, which stays the page's.
+    expect(pressedAccelerator(press({ key: "1", code: "Numpad1", alt: true }), false)).not.toBe("Alt+1");
+    expect(pressedAccelerator(press({ key: "1", code: "Digit1", alt: true }), false)).toBe("Alt+1");
+    expect(spaceNumberKeys({ notes: "Ctrl+3" }, "darwin").map((k) => k.n)).toEqual([1, 2, 4, 5, 6, 7, 8, 9]);
+  });
+});

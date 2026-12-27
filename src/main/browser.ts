@@ -2791,6 +2791,12 @@ export class Cairn {
   }
 
   /** Cmd+1..9: the nth favorite, then pinned tabs. */
+  /** Space n (1 to 9) in the rail's order, with Arc's keys. */
+  switchToSpace(n: number): void {
+    const space = this.library.spaces[n - 1];
+    if (space) void this.act({ type: "switchSpace", id: space.id });
+  }
+
   activateNth(n: number): void {
     const space = activeSpace(this.library);
     const order = [...this.library.favorites, ...tabsIn(this.library, space.pinned)];

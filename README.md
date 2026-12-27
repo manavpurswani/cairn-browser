@@ -110,7 +110,8 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 | Click a link with the keyboard | ⌘J | Ctrl+J |
 | Favorites and pinned tabs 1 to 9 | ⌘1 to ⌘9 | Ctrl+1 to Ctrl+9 |
 | Back or forward | ⌘[ / ⌘], or swipe two fingers on the page | Ctrl+[ / Ctrl+] |
-| Next or previous space | Ctrl+→ / Ctrl+←, or swipe two fingers on the sidebar | Ctrl+→ / Ctrl+← |
+| Next or previous space | ⌥⌘→ / ⌥⌘←, or swipe two fingers on the sidebar | Ctrl+Alt+→ / Ctrl+Alt+← |
+| Space 1 to 9 | ⌃1 to ⌃9 | Alt+1 to Alt+9 on Windows |
 | Move a space left or right | ⌥← / ⌥→ on its icon | Alt+← / Alt+→ on its icon |
 | Setup and settings | ⌘, | Ctrl+, |
 
