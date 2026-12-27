@@ -42,7 +42,9 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 
 **Import from another browser** (first run, or Settings) brings over bookmarks and history from Chrome, Brave, Edge, Vivaldi, Opera, Firefox and Safari, and spaces, tabs and history from Arc. Cairn only reads the other browser's files.
 
-Arc stopped opening on December 22, 2026, but its files stay on your computer. Cairn reads them from disk without Arc running: spaces, pinned tabs, folders, favorites, history, Air Traffic Control rules and the archive. It can also save Arc's passwords to a file for Apple's Passwords app or your password manager, then put that file in the Trash. Arc is a trademark of The Browser Company; Cairn isn't affiliated with it.
+Arc stopped opening on December 22, 2026, but its files stay on your computer. Cairn reads them from disk without Arc running: spaces, pinned tabs, folders, favorites, history, Air Traffic Control rules, the archive, and the bookmarks Arc kept outside its sidebar. It lists the Chrome Web Store extensions Arc had, to add again one by one, and can save Arc's passwords to a file for Apple's Passwords app or your password manager, then put that file in the Trash.
+
+**Find on the page first.** ⌘F (Ctrl+F) goes to the page before Cairn: Google Docs, Sheets and Slides open their own find, and Cairn's find bar opens everywhere else. Arc is a trademark of The Browser Company; Cairn isn't affiliated with it.
 
 ### Not in this preview
 
