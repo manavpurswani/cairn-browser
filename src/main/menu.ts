@@ -102,6 +102,7 @@ export function buildMenu(c: Cairn): void {
       submenu: [
         { label: t("menu.pin"), accelerator: k("pin"), click: () => c.togglePin() },
         { label: t("menu.duplicate"), accelerator: k("duplicate"), click: () => c.duplicateTab() },
+        { label: t("menu.clearToday"), accelerator: k("clearToday"), click: () => c.clearUnpinned() },
         { label: t("menu.nextTab"), accelerator: k("nextTab"), click: () => c.cycleTab(1) },
         { label: t("menu.prevTab"), accelerator: k("prevTab"), click: () => c.cycleTab(-1) },
         { type: "separator" },

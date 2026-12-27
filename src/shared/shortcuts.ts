@@ -11,6 +11,8 @@ export const SHORTCUTS = [
   { id: "closeTab", key: "CmdOrCtrl+W" },
   { id: "pin", key: "CmdOrCtrl+D" },
   { id: "duplicate", key: "CmdOrCtrl+Shift+D" },
+  // Arc's "Clear": today's tabs in this space go to the archive.
+  { id: "clearToday", key: "CmdOrCtrl+Shift+K" },
   { id: "nextTab", key: "Ctrl+Tab", mac: "Cmd+Alt+Down" },
   { id: "prevTab", key: "Ctrl+Shift+Tab", mac: "Cmd+Alt+Up" },
   // Arc's keys. Not Ctrl+← →: in a text field that jumps a word, and on a Mac it switches desktops.

@@ -2812,13 +2812,23 @@ export class Cairn {
     if (archived.length) this.saveLibrary();
   }
 
-  /** "Clear": today's tabs in this space go to the archive. */
-  private clearToday(): void {
+  /** "Clear": today's tabs in this space go to the archive. Returns how many went. */
+  private clearToday(): number {
     // Private spaces' tabs are dropped, never archived (archiveTabs skips writing them).
-    for (const id of archiveTabs(this.library, new Date(), this.library.activeSpaceId)) this.unload(id);
+    const gone = archiveTabs(this.library, new Date(), this.library.activeSpaceId);
+    for (const id of gone) this.unload(id);
     if (this.activeTabId && !this.library.items[this.activeTabId]) this.activeTabId = null;
     this.layout();
     this.saveLibrary();
+    return gone.length;
+  }
+
+  /** "Clear" from the menu or its key (Arc's ⌘⇧K): the sidebar may be hidden, so a toast says where the tabs went. */
+  clearUnpinned(): void {
+    const n = this.clearToday();
+    this.emit();
+    const kind = activeSpace(this.library).private ? "clear.closed" : "clear.archived";
+    this.toast(n === 0 ? this.t("clear.none") : this.t((n === 1 ? `${kind}.one` : kind) as MessageKey, { n }));
   }
 
   /** From the menu or its shortcut (no id), a toast says what happened, since the sidebar may be hidden. */

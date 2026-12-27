@@ -79,6 +79,8 @@ describe("default keys stay out of the way of typing", () => {
     expect(spaceNumberKeys({}, "darwin").map((k) => k.key)).toEqual(["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5", "Ctrl+6", "Ctrl+7", "Ctrl+8", "Ctrl+9"]);
     expect(spaceNumberKeys({}, "win32")[0]).toEqual({ key: "Alt+1", n: 1 });
     expect(spaceNumberKeys({}, "linux")).toEqual([]);
+    // Arc's "Clear" for the unpinned tabs.
+    expect([defaultKey("clearToday", true), defaultKey("clearToday", false)]).toEqual(["CmdOrCtrl+Shift+K", "CmdOrCtrl+Shift+K"]);
     // Alt codes on Windows (Alt+164 types ñ) come from the number pad, which stays the page's.
     expect(pressedAccelerator(press({ key: "1", code: "Numpad1", alt: true }), false)).not.toBe("Alt+1");
     expect(pressedAccelerator(press({ key: "1", code: "Digit1", alt: true }), false)).toBe("Alt+1");

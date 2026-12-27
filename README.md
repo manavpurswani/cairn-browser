@@ -101,6 +101,7 @@ The file lives at `~/Library/Application Support/Cairn/setup.json` on macOS, nex
 | Reader mode | ⌥⌘R | Ctrl+Alt+R |
 | Pin or unpin | ⌘D | Ctrl+D |
 | Duplicate the tab | ⌘⇧D | Ctrl+Shift+D |
+| Clear unpinned tabs (to the archive) | ⌘⇧K | Ctrl+Shift+K |
 | Show or hide the sidebar | ⌘S | Ctrl+S |
 | Find in page | ⌘F | Ctrl+F |
 | Copy the page's URL | ⌘⇧C | Ctrl+Shift+C |
