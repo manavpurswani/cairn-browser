@@ -141,3 +141,15 @@ describe("reordering spaces", () => {
     moveSpaceFn(a, "w", 99); expect(a.spaces.map((x) => x.id)).toEqual(["p", "s", "w"]);
   });
 });
+
+describe("a window too narrow for the whole sidebar", () => {
+  it("keeps only the rail below 800 points, and needs 840 to bring the sidebar back", async () => {
+    const { narrowWindow } = await import("../src/shared/sidebar");
+    expect(narrowWindow(1440, false)).toBe(false);
+    expect(narrowWindow(720, false)).toBe(true); // a 1440-point screen at 200% display zoom
+    expect(narrowWindow(360, false)).toBe(true); // and at 400%
+    expect(narrowWindow(820, true)).toBe(true); // no flicker while dragging near the line
+    expect(narrowWindow(820, false)).toBe(false);
+    expect(narrowWindow(840, true)).toBe(false);
+  });
+});

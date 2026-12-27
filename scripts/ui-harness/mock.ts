@@ -13,6 +13,7 @@ import type { Library, Space, TabItem } from "../../src/shared/library";
 import { diffSetup, PRESETS, readSetup, serializeSetup } from "../../src/shared/setup";
 import type { Action, ActionResult, AppState, BrowserSource, CairnBridge, LiveTab } from "../../src/shared/state";
 import { translate } from "../../src/shared/i18n";
+import { narrowWindow } from "../../src/shared/sidebar";
 
 interface Options {
   surface?: "chrome" | "overlay" | "notes";
@@ -110,6 +111,7 @@ export function install(opts: Options = {}) {
     reader: null,
     split: null,
     paneRects: [],
+    narrow: narrowWindow(innerWidth, false),
     overlay: null,
     view: opts.start === "browser" ? "browser" : "onboarding",
     prefs: { lang, onboarded: opts.start === "browser", permissions: {} },
@@ -284,6 +286,9 @@ export function install(opts: Options = {}) {
       case "closeOverlay":
         state.overlay = null;
         break;
+      case "peekSidebar":
+        state.overlay = { kind: "sidebar" };
+        break;
       case "extensions":
         state.extensions = { ...state.extensions, on: a.on };
         break;
@@ -308,6 +313,14 @@ export function install(opts: Options = {}) {
     chrome: { id: "chrome", name: "Google Chrome", spaces: false, bookmarks: true, history: true },
     safari: { id: "safari", name: "Safari", spaces: false, bookmarks: true, history: true, needsAccess: true },
   };
+
+  addEventListener("resize", () => {
+    const next = narrowWindow(innerWidth, state.narrow ?? false);
+    if (next !== state.narrow) {
+      state.narrow = next;
+      emit();
+    }
+  });
 
   const bridge: CairnBridge = {
     surface: opts.surface ?? "chrome",

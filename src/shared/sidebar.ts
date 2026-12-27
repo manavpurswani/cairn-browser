@@ -142,3 +142,13 @@ export function slotEnd(space: Space, now: Date): string | null {
   for (const slot of space.schedule ?? []) if (slot.days.includes(day) && t >= minutes(slot.start) && t < minutes(slot.end)) return slot.end;
   return null;
 }
+
+/** Below this window width (in the system's points, so display zoom counts) only the rail of spaces shows. */
+export const NARROW_BELOW = 800;
+/** Back to the whole sidebar only past this, so a window dragged around the line doesn't flicker. */
+export const WIDE_FROM = 840;
+
+/** Whether the window is too narrow for the whole sidebar, given whether it was last time. */
+export function narrowWindow(width: number, was: boolean): boolean {
+  return was ? width < WIDE_FROM : width < NARROW_BELOW;
+}

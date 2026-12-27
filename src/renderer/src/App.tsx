@@ -22,7 +22,7 @@ export function App() {
 
 /** The window behind the pages: sidebar, and the frame the active page sits in. */
 function Chrome() {
-  const { view, setup, activeTabId, live, paneRects } = useApp();
+  const { view, setup, activeTabId, live, paneRects, narrow } = useApp();
   const activePane = paneRects.find((p) => p.id === activeTabId);
   if (view === "onboarding") return <Onboarding />;
   const right = setup.layout.sidebar === "right";
@@ -32,7 +32,7 @@ function Chrome() {
       {compact ? (
         <div className={`drag absolute top-0 bottom-0 z-10 w-2 ${right ? "right-0" : "left-0"}`} onMouseEnter={() => void act({ type: "peekSidebar" })} />
       ) : (
-        <Sidebar />
+        <Sidebar rail={narrow} />
       )}
       {/* The page fills the rest of the window, flush against the sidebar's edge. */}
       <main className={`relative min-h-0 min-w-0 flex-1 overflow-hidden bg-surface ${compact ? (right ? "mr-2" : "ml-2") : ""}`}>

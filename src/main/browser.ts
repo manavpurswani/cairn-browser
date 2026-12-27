@@ -71,11 +71,14 @@ import type { HistoryHit } from "./history";
 import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
 import { keyFor, normalAccelerator, pressedAccelerator } from "../shared/shortcuts";
+import { narrowWindow } from "../shared/sidebar";
 import { describePermissions } from "../shared/extensions";
 
 /** The sidebar: its space rail (44) and its list (244). Keep in step with Sidebar.tsx. */
 const SIDEBAR_W = 288;
 const COMPACT_EDGE = 8;
+/** The rail of spaces alone, when the window is too narrow for the whole sidebar. */
+const RAIL_W = 44;
 /** With the sidebar hidden, the pointer this close to its edge (in px) brings it back. */
 const REVEAL_EDGE = 6;
 const GAP = 8;
@@ -394,7 +397,15 @@ export class Cairn {
     this.loadSurface(this.overlay.webContents, "overlay");
 
     this.win.once("ready-to-show", () => this.win.show());
-    this.win.on("resize", () => this.layout());
+    this.win.on("resize", () => {
+      const was = this.narrow;
+      this.narrow = narrowWindow(this.win.getContentBounds().width, was);
+      // Wide again: the whole sidebar is back in the window, so the one slid over the page goes.
+      if (was && !this.narrow && !this.setup.layout.compact && this.overlayState?.kind === "sidebar") this.hideOverlay();
+      this.layout();
+      if (this.narrow !== was) this.emit();
+    });
+    this.narrow = narrowWindow(this.win.getContentBounds().width, false);
     this.win.on("enter-full-screen", () => this.layout());
     this.win.on("leave-full-screen", () => this.layout());
     this.win.on("close", () => this.beforeClose());
@@ -886,6 +897,7 @@ export class Cairn {
   state(): AppState {
     return {
       platform: process.platform,
+      narrow: this.narrow,
       switchCause: this.switchCause,
       darkIcons: this.darkIcons,
       dark: nativeTheme.shouldUseDarkColors,
@@ -1074,7 +1086,7 @@ export class Cairn {
     const { width, height } = this.win.getContentBounds();
     if (this.fullscreen) return { x: 0, y: 0, width, height };
     // The page sits flush against the sidebar and the window's edges: no frame around it.
-    const side = this.setup.layout.compact ? COMPACT_EDGE : SIDEBAR_W;
+    const side = this.setup.layout.compact ? COMPACT_EDGE : this.narrow ? RAIL_W : SIDEBAR_W;
     const x = this.setup.layout.sidebar === "left" ? side : 0;
     return { x, y: 0, width: Math.max(100, width - side), height };
   }
@@ -1466,6 +1478,8 @@ export class Cairn {
   /** Cairn's menu shortcuts by key ("Cmd+Shift+E"), read again whenever the menu is rebuilt. */
   private shortcutsOf: { menu: Menu | null; items: Map<string, Electron.MenuItem> } = { menu: null, items: new Map() };
   /** A page-first shortcut (find) waiting to hear whether the page handled it. */
+  /** The window is too narrow for the whole sidebar (a small window, or the system's display zoom): only the rail of spaces shows. */
+  private narrow = false;
   private pageFirst: { wc: number; code: string; item: Electron.MenuItem; at: number } | null = null;
 
   /**
@@ -3935,7 +3949,7 @@ export class Cairn {
         this.hideOverlay();
         break;
       case "peekSidebar":
-        if (this.setup.layout.compact && !this.overlayState && this.view !== "onboarding") this.showOverlay({ kind: "sidebar" });
+        if ((this.setup.layout.compact || this.narrow) && !this.overlayState && this.view !== "onboarding") this.showOverlay({ kind: "sidebar" });
         break;
       case "find": {
         const wc = this.activeContents();

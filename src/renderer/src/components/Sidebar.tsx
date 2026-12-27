@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from "framer-motion";
 import { EASE_OUT, POP, SPRING, SPRING_SOFT } from "../motion";
-import { Archive as ArchiveIcon, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronDown, ChevronRight, Clock, Columns2, Copy, EyeOff, File as FileIcon, Folder, FolderOpen, FolderPlus, Globe, Library as LibraryIcon, Lock, NotebookPen, Plus, Puzzle, RotateCw, Settings2, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { Archive as ArchiveIcon, ArrowDownToLine, ArrowLeft, ArrowRight, BookOpen, Camera, Check, ChevronDown, ChevronRight, Clock, Columns2, Copy, EyeOff, File as FileIcon, Folder, FolderOpen, FolderPlus, Globe, Library as LibraryIcon, Lock, NotebookPen, PanelLeftOpen, PanelRightOpen, Plus, Puzzle, RotateCw, Settings2, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { createElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent, MouseEvent as PointerClick, ReactNode } from "react";
 import type { MessageKey } from "../../../shared/i18n";
@@ -81,7 +81,12 @@ function Unread({ n }: { n: number }) {
   );
 }
 
-export function Sidebar({ floating = false }: { floating?: boolean }) {
+/**
+ * `rail`: the window is too narrow for the whole sidebar (a small window, or the system's display
+ * zoom), so only the rail of spaces shows. Its top button, + and Library slide the whole sidebar
+ * over the page, where the list, the space editor and the Library have room.
+ */
+export function Sidebar({ floating = false, rail = false }: { floating?: boolean; rail?: boolean }) {
   const state = useApp();
   const t = useT();
   const { library, setup } = state;
@@ -497,6 +502,15 @@ export function Sidebar({ floating = false }: { floating?: boolean }) {
     },
     onDrop,
   };
+
+  if (rail) {
+    const peek = () => void act({ type: "peekSidebar" });
+    return (
+      <aside ref={aside} aria-label={t("sidebar.spaces")} className={`relative flex h-full shrink-0 bg-chrome ${right ? "flex-row-reverse" : ""}`}>
+        <SpaceRail right={right} onNew={peek} now={now} libraryOpen={false} onLibrary={peek} onShowAll={peek} />
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -944,7 +958,7 @@ const SPACE_SLIDE = {
  * marked on the edge. The space whose scheduled time is on now wears a small clock. Below them,
  * a new space, downloads and settings.
  */
-function SpaceRail({ right, onNew, now, libraryOpen, onLibrary }: { right: boolean; onNew: () => void; now: number; libraryOpen: boolean; onLibrary: () => void }) {
+function SpaceRail({ right, onNew, now, libraryOpen, onLibrary, onShowAll }: { right: boolean; onNew: () => void; now: number; libraryOpen: boolean; onLibrary: () => void; onShowAll?: () => void }) {
   const { library, setup, switchCause } = useApp();
   const chipMoves = switchCause !== undefined && Date.now() - switchCause.at < 800;
   const t = useT();
@@ -956,6 +970,13 @@ function SpaceRail({ right, onNew, now, libraryOpen, onLibrary }: { right: boole
     void act({ type: "moveSpace", id, to }).then(() => document.querySelector<HTMLElement>(`[data-space="${id}"]`)?.focus());
   return (
     <nav aria-label={t("sidebar.spaces")} className={`drag flex w-11 shrink-0 flex-col items-center bg-chrome-deep pt-11 pb-2 ${right ? "border-l" : "border-r"} border-line`}>
+      {onShowAll && (
+        <div className="no-drag pb-1.5">
+          <IconButton label={t("sidebar.showAll")} onClick={onShowAll}>
+            {right ? <PanelRightOpen size={15} /> : <PanelLeftOpen size={15} />}
+          </IconButton>
+        </div>
+      )}
       <div className="no-drag flex min-h-0 w-full flex-1 flex-col items-center gap-1.5 overflow-y-auto pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-orientation="vertical" aria-label={t("sidebar.spaces")}>
         {library.spaces.map((s, i) => {
           const active = s.id === library.activeSpaceId;

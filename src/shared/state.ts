@@ -207,6 +207,8 @@ export interface AppState {
   split: SplitNode | null;
   /** Where each pane of the split sits in the window, so the UI can mark the active one. */
   paneRects: { id: string; rect: Rect }[];
+  /** The window is too narrow for the whole sidebar: only the rail of spaces shows, and the rest slides over the page. */
+  narrow?: boolean;
   overlay: Overlay | null;
   view: "browser" | "settings" | "onboarding";
   prefs: Prefs;
