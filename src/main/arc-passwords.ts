@@ -164,6 +164,14 @@ function arcKey(arcDir: string): { decrypt: (v: Uint8Array) => string | null } {
   throw new Error("NO_KEY");
 }
 
+/**
+ * The save dialog for the passwords file. `message` shows in the Mac's save panel; Windows and
+ * Linux dialogs have no room for one, so the same line also sits under the Save button.
+ */
+export function passwordSaveOptions(documents: string, note: string): { defaultPath: string; message: string; filters: { name: string; extensions: string[] }[] } {
+  return { defaultPath: join(documents, "Arc passwords.csv"), message: note, filters: [{ name: "CSV", extensions: ["csv"] }] };
+}
+
 /** Arc has saved passwords here (without unlocking anything). */
 export function arcHasPasswords(arcDir: string | null): boolean {
   return Boolean(arcDir && loginFiles(arcDir).length);

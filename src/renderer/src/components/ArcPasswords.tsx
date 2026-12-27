@@ -48,7 +48,8 @@ export function ArcPasswords({ available }: { available: boolean }) {
                 {saved && mac && <Button primary onClick={() => void act({ type: "arcPasswords", op: "openManager" })}>{t("arcpw.openManager")}</Button>}
                 {saved && <Button onClick={() => void trash()}>{t("arcpw.trash")}</Button>}
               </div>
-              <p className="mt-2 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
+              <p className="mt-2 text-[12.5px] leading-relaxed text-ink-2">{t("arcpw.fileNote")}</p>
+              <p className="mt-1 min-h-5 text-[12.5px] text-ink-2" role="status">{message}</p>
             </>
           )}
           {available ? (

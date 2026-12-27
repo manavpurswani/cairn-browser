@@ -178,3 +178,26 @@ describe("Arc's own Bookmarks file", () => {
     expect(empty.spaces).toEqual([]);
   });
 });
+
+describe("the passwords file", () => {
+  it("keeps every value exactly as saved, even ones a spreadsheet would run, so password managers import them as they are", () => {
+    const csv = loginsCsv([
+      { url: "https://a.example/", username: "=HYPERLINK(\"x\")", password: "+1-2,3\"4" },
+      { url: "https://b.example/", username: "@me", password: "-5" },
+    ]);
+    expect(csv.split("\n")[1]).toBe('a.example,https://a.example/,"=HYPERLINK(""x"")","+1-2,3""4",');
+    expect(csv.split("\n")[2]).toBe("b.example,https://b.example/,@me,-5,");
+  });
+  it("says in the save dialog, and under the button, to open it only in a password manager", async () => {
+    const { translate } = await import("../src/shared/i18n");
+    const { passwordSaveOptions } = await import("../src/main/arc-passwords");
+    const note = translate("en", "arcpw.fileNote");
+    expect(note).toBe("Open this file only to import it into a password manager, not in a spreadsheet.");
+    expect(translate("es", "arcpw.fileNote")).toBe("Abre este archivo solo para importarlo en un gestor de contraseñas, no en una hoja de cálculo.");
+    const options = passwordSaveOptions("/Users/you/Documents", note);
+    expect(options.message).toBe(note);
+    expect(options.defaultPath).toBe(join("/Users/you/Documents", "Arc passwords.csv"));
+    const panel = readFileSync(join(__dirname, "../src/renderer/src/components/ArcPasswords.tsx"), "utf8");
+    expect(panel).toContain('t("arcpw.fileNote")');
+  });
+});

@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { execFile } from "node:child_process";
 import { arcRoot, backupArc, readArcMarkdown } from "./arc-files";
-import { exportArcPasswords } from "./arc-passwords";
+import { exportArcPasswords, passwordSaveOptions } from "./arc-passwords";
 import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
 import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, moveSpace, moveToSpace, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, spaceOf, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
@@ -3552,7 +3552,7 @@ export class Cairn {
     }
     const dir = arcRoot();
     if (!dir) return { ok: false, message: this.t("arcpw.noArc") };
-    const r = await dialog.showSaveDialog(this.win, { defaultPath: join(app.getPath("documents"), "Arc passwords.csv"), filters: [{ name: "CSV", extensions: ["csv"] }] });
+    const r = await dialog.showSaveDialog(this.win, passwordSaveOptions(app.getPath("documents"), this.t("arcpw.fileNote")));
     if (r.canceled || !r.filePath) return { ok: false };
     try {
       const { written, unreadable } = exportArcPasswords(dir, r.filePath);
