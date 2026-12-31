@@ -38,6 +38,24 @@ export const SHORTCUTS = [
 export type ShortcutId = (typeof SHORTCUTS)[number]["id"];
 export const SHORTCUT_IDS: readonly string[] = SHORTCUTS.map((s) => s.id);
 
+/**
+ * Shortcuts the page hears first, as in Chrome; Cairn's command runs only if the page leaves the
+ * key alone. Google Docs, Sheets and Slides use these keys themselves: ⌘F opens Docs' own find,
+ * ⇧⌘C counts words, ⌘[ and ⌘] change the indent (going back would leave the document).
+ * Every other Cairn shortcut runs before the page sees the key, so it works on any site and on a
+ * page that has stopped answering.
+ */
+export const PAGE_FIRST: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["find", "copyUrl", "back", "forward"]);
+
+/**
+ * Paste and Match Style, with Chrome's keys: ⇧⌘V on a Mac, and ⌥⇧⌘V as well (Electron's own
+ * default is only ⌥⇧⌘V, so ⇧⌘V did nothing in Google Docs). Elsewhere Chromium handles
+ * Ctrl+Shift+V in the page itself.
+ */
+export function pasteAndMatchStyleKeys(mac: boolean): string[] {
+  return mac ? ["Cmd+Shift+V", "Cmd+Alt+Shift+V"] : ["Ctrl+Shift+V"];
+}
+
 const MOD = "(?:CmdOrCtrl|Cmd|Ctrl|Alt|Shift)";
 const KEY = "(?:[A-Z0-9]|F(?:[1-9]|1[0-9]|2[0-4])|Up|Down|Left|Right|Space|Tab|Backspace|Delete|Enter|Home|End|PageUp|PageDown|[\\[\\]=\\-,./;'`\\\\])";
 /** An Electron accelerator Cairn accepts: at least one modifier (or a function key) and one key. */

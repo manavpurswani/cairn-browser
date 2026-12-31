@@ -87,3 +87,38 @@ describe("default keys stay out of the way of typing", () => {
     expect(spaceNumberKeys({ notes: "Ctrl+3" }, "darwin").map((k) => k.n)).toEqual([1, 2, 4, 5, 6, 7, 8, 9]);
   });
 });
+
+describe("Google Docs, Sheets and Slides keep their keys, as in Chrome", () => {
+  // Their everyday shortcuts and the standard editing keys (Google's shortcut lists for Docs,
+  // Sheets and Slides). Each one must reach the page first, or do what it does in Chrome.
+  const mac = ["Cmd+Shift+V", "Cmd+Alt+Shift+V", "Cmd+K", "Cmd+Alt+M", "Cmd+Shift+7", "Cmd+Shift+8", "Cmd+/", "Cmd+Shift+C", "Cmd+Alt+0", "Cmd+Alt+1", "Cmd+Alt+2", "Cmd+Alt+3", "Cmd+Alt+4", "Cmd+Alt+5", "Cmd+Alt+6", "Cmd+Shift+X", "Cmd+B", "Cmd+I", "Cmd+U", "Cmd+Shift+.", "Cmd+Shift+,", "Cmd+Z", "Cmd+Shift+Z", "Cmd+Y", "Cmd+A", "Cmd+C", "Cmd+V", "Cmd+X", "Cmd+Alt+C", "Cmd+Alt+V", "Cmd+F", "Cmd+Shift+H", "Cmd+G", "Cmd+[", "Cmd+]", "Cmd+Shift+L", "Cmd+Shift+R", "Cmd+Shift+J", "Cmd+Enter", "Cmd+\\", "Cmd+Shift+Y"];
+  const other = ["Ctrl+Shift+V", "Ctrl+K", "Ctrl+Alt+M", "Ctrl+Shift+7", "Ctrl+Shift+8", "Ctrl+/", "Ctrl+Shift+C", "Ctrl+Alt+0", "Ctrl+Alt+1", "Ctrl+Alt+2", "Ctrl+Alt+3", "Ctrl+Alt+4", "Ctrl+Alt+5", "Ctrl+Alt+6", "Alt+Shift+5", "Ctrl+B", "Ctrl+I", "Ctrl+U", "Ctrl+Shift+.", "Ctrl+Shift+,", "Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+Y", "Ctrl+A", "Ctrl+C", "Ctrl+V", "Ctrl+X", "Ctrl+Alt+C", "Ctrl+Alt+V", "Ctrl+F", "Ctrl+H", "Ctrl+G", "Ctrl+[", "Ctrl+]", "Ctrl+Shift+L", "Ctrl+Shift+R", "Ctrl+Shift+J", "Ctrl+Enter", "Ctrl+\\", "Ctrl+Shift+Y"];
+
+  it("every one reaches the page first, on every system", async () => {
+    const { SHORTCUTS, defaultKey, normalAccelerator, PAGE_FIRST, spaceNumberKeys, macTabAliases } = await import("../src/shared/shortcuts");
+    for (const [platform, keys] of [["darwin", mac], ["win32", other], ["linux", other]] as const) {
+      const m = platform === "darwin";
+      const taken = new Map<string, string>();
+      for (const s of SHORTCUTS) taken.set(normalAccelerator(defaultKey(s.id, m), m), s.id);
+      // Favorites (⌘1 to ⌘9), spaces by number, and Ctrl+Tab on a Mac claim keys too.
+      for (let n = 1; n <= 9; n++) taken.set(normalAccelerator(`CmdOrCtrl+${n}`, m), "favorite");
+      for (const { key } of spaceNumberKeys({}, platform)) taken.set(normalAccelerator(key, m), "space number");
+      for (const { key } of macTabAliases({}, m)) taken.set(normalAccelerator(key, m), "tab alias");
+      const blocked = keys.map((k) => [k, taken.get(normalAccelerator(k, m))]).filter(([, id]) => id && !PAGE_FIRST.has(id as never));
+      expect(blocked, platform).toEqual([]);
+    }
+  });
+
+  it("⇧⌘V pastes without formatting on a Mac, with Chrome's keys", async () => {
+    const { pasteAndMatchStyleKeys } = await import("../src/shared/shortcuts");
+    expect(pasteAndMatchStyleKeys(true)).toEqual(["Cmd+Shift+V", "Cmd+Alt+Shift+V"]);
+    const { readFileSync } = await import("node:fs");
+    const menu = readFileSync(new URL("../src/main/menu.ts", import.meta.url), "utf8");
+    expect(menu).toMatch(/pasteAndMatchStyleKeys\(mac\)\.map\(\(key, i\)[^\n]*role: "pasteAndMatchStyle", accelerator: key/);
+  });
+
+  it("the page-first keys are Cairn's find, copy address, back and forward", async () => {
+    const { PAGE_FIRST } = await import("../src/shared/shortcuts");
+    expect([...PAGE_FIRST].sort()).toEqual(["back", "copyUrl", "find", "forward"]);
+  });
+});

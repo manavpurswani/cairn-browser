@@ -46,7 +46,7 @@ Arc stopped opening on December 22, 2026, but its files stay on your computer. C
 
 Arc's keys work too: ⌥⌘← and ⌥⌘→ (Ctrl+Alt+← → on Windows) for the next and previous space, ⌃1 to ⌃9 (Alt+1 to Alt+9 on Windows) to jump to one, ⌥⌘↑ ↓ or Ctrl+Tab for tabs, and ⌘⇧K to clear the unpinned tabs into the archive.
 
-**Find on the page first.** ⌘F (Ctrl+F) goes to the page before Cairn: Google Docs, Sheets and Slides open their own find, and Cairn's find bar opens everywhere else. Arc is a trademark of The Browser Company; Cairn isn't affiliated with it.
+**Find on the page first.** ⌘F (Ctrl+F) goes to the page before Cairn: Google Docs, Sheets and Slides open their own find, and Cairn's find bar opens everywhere else. The same goes for ⇧⌘C (word count in Docs) and ⌘[ ⌘] (indent), and ⇧⌘V pastes without formatting, as in Chrome. Arc is a trademark of The Browser Company; Cairn isn't affiliated with it.
 
 ### Not in this preview
 

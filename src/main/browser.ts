@@ -70,7 +70,7 @@ const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%
 import type { HistoryHit } from "./history";
 import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
-import { keyFor, normalAccelerator, pressedAccelerator } from "../shared/shortcuts";
+import { keyFor, normalAccelerator, PAGE_FIRST, pressedAccelerator } from "../shared/shortcuts";
 import { narrowWindow } from "../shared/sidebar";
 import { describePermissions } from "../shared/extensions";
 
@@ -341,12 +341,19 @@ export class Cairn {
       if (wc === this.activeContents()) void this.slideAway(wc, dir === -1 ? 1 : -1, navigate, wc);
       else navigate();
     });
-    // The page didn't handle a page-first key (find): now Cairn does, once.
+    // The page didn't handle a page-first key (find, ⇧⌘C, ⌘[ ⌘]): now Cairn does, once.
     ipcMain.on("cairn:key-unhandled", (e, code: unknown) => {
       const p = this.pageFirst;
       if (!p || p.wc !== e.sender.id || p.code !== code || Date.now() - p.at > 1500) return;
       this.pageFirst = null;
-      if (p.item.enabled) p.item.click();
+      if (!p.item.enabled) return;
+      this.ranPageFirst = { item: p.item, at: Date.now() };
+      this.clickingPageFirst = true;
+      try {
+        p.item.click();
+      } finally {
+        this.clickingPageFirst = false;
+      }
     });
     // What a page's memory preload reports: typed text, sent forms, how far you've read.
     ipcMain.on("cairn:draft", (e, raw: unknown) => {
@@ -1476,17 +1483,43 @@ export class Cairn {
   }
 
   /** Cairn's menu shortcuts by key ("Cmd+Shift+E"), read again whenever the menu is rebuilt. */
-  private shortcutsOf: { menu: Menu | null; items: Map<string, Electron.MenuItem> } = { menu: null, items: new Map() };
-  /** A page-first shortcut (find) waiting to hear whether the page handled it. */
+  private shortcutsOf: { menu: Menu | null; items: Map<string, Electron.MenuItem>; pageFirst: Set<string> } = { menu: null, items: new Map(), pageFirst: new Set() };
   /** The window is too narrow for the whole sidebar (a small window, or the system's display zoom): only the rail of spaces shows. */
   private narrow = false;
+  /** A page-first shortcut (PAGE_FIRST) waiting to hear whether the page handled it. */
   private pageFirst: { wc: number; code: string; item: Electron.MenuItem; at: number } | null = null;
+  /** The page-first command Cairn ran itself, and whether it's running right now. */
+  private ranPageFirst: { item: Electron.MenuItem; at: number } | null = null;
+  private clickingPageFirst = false;
+
+  /**
+   * Whether a menu command should run. A page-first key the page leaves alone reaches the command
+   * twice, from Cairn (cairn:key-unhandled) and from the menu's own accelerator, in either order:
+   * the first one runs and the second is dropped, so ⌘[ goes back one page, not two.
+   */
+  menuMayRun(mi: Electron.MenuItem): boolean {
+    const same = (a: Electron.MenuItem) => a === mi || (a.label === mi.label && String(a.accelerator) === String(mi.accelerator));
+    const now = Date.now();
+    if (this.clickingPageFirst) return true;
+    const p = this.pageFirst;
+    if (p && same(p.item) && now - p.at < 1500) {
+      this.pageFirst = null;
+      return true;
+    }
+    const r = this.ranPageFirst;
+    if (r && same(r.item) && now - r.at < 1500) {
+      this.ranPageFirst = null;
+      return false;
+    }
+    return true;
+  }
 
   /**
    * Every Cairn shortcut works in every page, whatever the site does with the key: Google Docs takes
    * ⇧⌘E for centring text, which kept the menu from ever seeing it. A key that's one of Cairn's runs
-   * Cairn's command and the page never gets it. Editing keys (copy, paste, undo) are the menu's
-   * roles, not Cairn's commands, so pages keep those.
+   * Cairn's command and the page never gets it, except the PAGE_FIRST ones, which the page hears
+   * first, as in Chrome. Editing keys (copy, paste, undo) are the menu's roles, not Cairn's
+   * commands, so pages keep those.
    */
   /**
    * After the Mac sleeps, a page can stay on screen but stop getting clicks until its view is put
@@ -1542,14 +1575,15 @@ export class Cairn {
           }
         };
         walk(menu?.items ?? []);
-        this.shortcutsOf = { menu, items };
+        const pageFirst = new Set([...PAGE_FIRST].map((id) => keyFor(this.setup.keys, id, mac)).filter(Boolean).map((k) => normalAccelerator(k, mac)));
+        this.shortcutsOf = { menu, items, pageFirst };
       }
       const item = this.shortcutsOf.items.get(pressed);
       if (!item || !item.enabled) return;
-      // Find goes to the page first, as in Chrome: Google Docs, Sheets, Slides and other apps that
-      // draw their own text open their own find. Only if the page leaves the key alone does
-      // Cairn's find bar open (the page's preload says so: cairn:key-unhandled).
-      if (wc !== this.win.webContents && pressed === normalAccelerator(keyFor(this.setup.keys, "find", mac), mac)) {
+      // Find and the other PAGE_FIRST keys go to the page first, as in Chrome: Google Docs, Sheets
+      // and Slides open their own find, count words, change the indent. Only if the page leaves the
+      // key alone does Cairn's command run (the page's preload says so: cairn:key-unhandled).
+      if (wc !== this.win.webContents && this.shortcutsOf.pageFirst.has(pressed)) {
         this.pageFirst = { wc: wc.id, code: input.code, item, at: Date.now() };
         return;
       }

@@ -78,6 +78,9 @@ const server = createServer((req, res) => {
       : req.url?.startsWith("/docslike")
       ? // Takes ⌘F / Ctrl+F in a frame of its own and opens its own find, as Google Docs does.
         "<!doctype html><title>Docs-like</title><iframe srcdoc=\"<p>inner</p><script>addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); parent.document.body.dataset.own = 'find'; } })</script>\"></iframe>"
+      : req.url?.startsWith("/indent")
+      ? // Uses ⌘[ / Ctrl+[ to indent and ⇧⌘C to count words, as Google Docs does, and has a box to paste into.
+        "<!doctype html><title>Indent</title><div id=box contenteditable>x</div><script>addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if ((e.metaKey || e.ctrlKey) && (k === '[' || (e.shiftKey && k === 'c'))) { e.preventDefault(); document.body.dataset.got = (document.body.dataset.got || '') + (k === '[' ? 'indent ' : 'words '); } })</script>"
       : req.url?.startsWith("/form")
       ? "<!doctype html><title>Form</title><form><label>Message <textarea id=msg name=msg></textarea></label></form>"
       : "<!doctype html><title>Probe page</title><p>Probe</p>";
@@ -424,6 +427,64 @@ try {
   const plainFind = await waitFor(findOpen, 25);
   check("on a page that leaves ⌘F alone, Cairn's find bar opens", plainFind === true, JSON.stringify({ plainFind }));
   await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+
+  // Docs' own keys reach the page first, as in Chrome: ⌘[ indents there instead of going back,
+  // ⇧⌘C counts words instead of copying the address. On a page that leaves them alone, Cairn's
+  // commands run, once each: ⌘[ goes back one page, not two.
+  const press = (u, key, shift = false) => main(({ webContents }, [url, k, s]) => {
+    const w = webContents.getAllWebContents().find((x) => x.getURL() === url);
+    if (!w) return false;
+    w.focus();
+    const mods = [process.platform === "darwin" ? "meta" : "control", ...(s ? ["shift"] : [])];
+    w.sendInputEvent({ type: "keyDown", keyCode: k, modifiers: mods });
+    w.sendInputEvent({ type: "keyUp", keyCode: k, modifiers: mods });
+    return true;
+  }, [u, key, shift]);
+  const loaded = (u) => waitFor(() => main(({ webContents }, x) => webContents.getAllWebContents().some((w) => w.getURL() === x && !w.isLoading()) || null, u), 50);
+  const indent = page.replace("/page", "/indent");
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), indent);
+  await loaded(indent);
+  await main(({ clipboard }) => clipboard.writeText("before"));
+  await press(indent, "[");
+  await press(indent, "C", true);
+  await sleep(1500);
+  const docsKeys = await main(({ webContents, clipboard }, u) => ({ open: webContents.getAllWebContents().some((w) => w.getURL() === u), got: null, clip: clipboard.readText() }), indent);
+  docsKeys.got = await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("document.body.dataset.got ?? ''"), indent);
+  check("Docs-style pages keep ⌘[ and ⇧⌘C (indent, word count)", docsKeys.open && /indent/.test(docsKeys.got ?? "") && /words/.test(docsKeys.got ?? "") && docsKeys.clip === "before", JSON.stringify(docsKeys));
+  // Paste and Match Style: ⇧⌘V on a Mac, as in Chrome, and it pastes plain text.
+  const pasteItems = await main(({ Menu }) => {
+    const out = [];
+    const walk = (items) => items.forEach((i) => (i.submenu ? walk(i.submenu.items) : String(i.role).toLowerCase() === "pasteandmatchstyle" && out.push(String(i.accelerator ?? ""))));
+    walk(Menu.getApplicationMenu()?.items ?? []);
+    return out;
+  });
+  await main(({ webContents, clipboard }, u) => {
+    clipboard.write({ text: "Bold words", html: "<b>Bold words</b>" });
+    const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
+    w.focus();
+    return w.executeJavaScript("const b = document.getElementById('box'); b.textContent = ''; b.focus(); true");
+  }, indent);
+  await main(({ webContents }, u) => webContents.getAllWebContents().find((x) => x.getURL() === u)?.pasteAndMatchStyle(), indent);
+  await sleep(500);
+  const pasted = await main(({ webContents }, u) => webContents.getAllWebContents().find((x) => x.getURL() === u)?.executeJavaScript("document.getElementById('box').innerHTML"), indent);
+  const macKeys = process.platform !== "darwin" || (pasteItems.includes("Cmd+Shift+V") && pasteItems.includes("Cmd+Alt+Shift+V"));
+  check("Paste and Match Style has Chrome's keys and pastes plain text", macKeys && /Bold words/.test(pasted ?? "") && !/<b>/i.test(pasted ?? ""), JSON.stringify({ pasteItems, pasted }));
+  // A page that leaves ⌘[ alone: back one page, not two.
+  const hop = (n) => `${page}?hop=${n}`;
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), hop(1));
+  await loaded(hop(1));
+  for (const n of [2, 3]) {
+    await main(({ webContents }, [from, to]) => webContents.getAllWebContents().find((w) => w.getURL() === from)?.loadURL(to), [hop(n - 1), hop(n)]);
+    await loaded(hop(n));
+  }
+  await press(hop(3), "[");
+  await sleep(1500);
+  const backTo = await main(({ webContents }, us) => us.find((u) => webContents.getAllWebContents().some((w) => w.getURL() === u)) ?? null, [hop(2), hop(1), hop(3)]);
+  check("⌘[ on a page that leaves it alone goes back one page", backTo === hop(2), JSON.stringify({ backTo }));
+  await main(({ clipboard }) => clipboard.writeText("before"));
+  await press(hop(2), "C", true);
+  const copiedUrl = await waitFor(() => main(({ clipboard }) => (clipboard.readText() !== "before" ? clipboard.readText() : null)), 25);
+  check("⇧⌘C on a page that leaves it alone copies the address", copiedUrl === hop(2), JSON.stringify({ copiedUrl }));
 
   // A window too narrow for the whole sidebar (a small window, or display zoom at 200%) keeps only
   // the rail of spaces, and the page takes the room; wide again, the whole sidebar comes back.

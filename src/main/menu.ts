@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
 import type { Cairn } from "./browser";
-import { keyFor, macTabAliases, spaceNumberKeys } from "../shared/shortcuts";
+import { keyFor, macTabAliases, pasteAndMatchStyleKeys, spaceNumberKeys } from "../shared/shortcuts";
 import type { ShortcutId } from "../shared/shortcuts";
 
 export function buildMenu(c: Cairn): void {
@@ -65,7 +65,11 @@ export function buildMenu(c: Cairn): void {
         { role: "cut" },
         { role: "copy" },
         { role: "paste" },
-        { role: "pasteAndMatchStyle" },
+        // Chrome's keys for it on a Mac (Electron's default there is only ⌥⇧⌘V); the second is hidden.
+        // Elsewhere the role keeps Ctrl+Shift+V, which Chromium handles in the page.
+        ...(mac
+          ? pasteAndMatchStyleKeys(mac).map((key, i): MenuItemConstructorOptions => ({ role: "pasteAndMatchStyle", accelerator: key, visible: i === 0 }))
+          : [{ role: "pasteAndMatchStyle" } as MenuItemConstructorOptions]),
         { role: "selectAll" },
         { type: "separator" },
         { label: t("menu.find"), accelerator: k("find"), click: () => c.openFind() },
@@ -116,5 +120,15 @@ export function buildMenu(c: Cairn): void {
     { label: t("menu.window"), role: "windowMenu" },
     help,
   ];
+  // A page-first key the page left alone can reach a command twice: once from Cairn (the page's
+  // preload says the key went unhandled) and once from the menu's own accelerator. It runs once.
+  const guard = (items: MenuItemConstructorOptions[]): void => {
+    for (const item of items) {
+      if (Array.isArray(item.submenu)) guard(item.submenu);
+      const click = item.click;
+      if (click && !item.role) item.click = (mi, w, e) => void (c.menuMayRun(mi) && click(mi, w, e));
+    }
+  };
+  guard(template);
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
