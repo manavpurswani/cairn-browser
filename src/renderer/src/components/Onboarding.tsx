@@ -16,6 +16,7 @@ import { ImportDialog } from "./ImportDialog";
 import { ArcExtensions } from "./ArcExtensions";
 import { ArcPasswords } from "./ArcPasswords";
 import { accountName } from "./Sidebar";
+import { keyFor, showKey } from "../../../shared/shortcuts";
 
 /** First run: language, a layout, bring your tabs from another browser, then which account each space uses. */
 export function Onboarding() {
@@ -213,6 +214,9 @@ function ArcFound({ source, onDone, onFresh }: { source: BrowserSource; onDone: 
 /** Two things people miss: swiping the sidebar between spaces, and letting reminders reach you. */
 function KnowStep() {
   const t = useT();
+  const { platform, setup } = useApp();
+  const mac = platform === "darwin";
+  const spaceKeys = (["prevSpace", "nextSpace"] as const).map((id) => keyFor(setup.keys, id, mac)).filter(Boolean).map((k) => showKey(k, mac));
   const [sent, setSent] = useState<boolean | null>(null);
   return (
     <>
@@ -223,6 +227,7 @@ function KnowStep() {
           <div>
             <h2 className="text-[15px] font-semibold">{t("onboard.swipeTitle")}</h2>
             <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">{t("onboard.swipeBody")}</p>
+            {spaceKeys.length === 2 && <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">{t("onboard.swipeKeys", { keys: spaceKeys.join(" / ") })}</p>}
           </div>
         </section>
         <section className="flex gap-4 rounded-[14px] p-4 ring-1 ring-line">
