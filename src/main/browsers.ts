@@ -14,6 +14,7 @@ import type { ImportResult } from "../shared/arc";
 import type { BrowserSource } from "../shared/state";
 import { arcCounts, arcFolder, arcRoot, readArc } from "./arc-files";
 import { arcHasPasswords } from "./arc-passwords";
+import { cookieFiles } from "./arc-cookies";
 import { arcExtensions } from "./arc-extensions";
 import type { History } from "./history";
 
@@ -106,7 +107,7 @@ export function detectBrowsers(): BrowserSource[] {
   for (const b of KNOWN) {
     const dir = b.dir();
     if (!dir) continue;
-    if (b.kind === "arc") out.push({ id: b.id, name: b.name, spaces: arcFolder() !== null, bookmarks: hasUrl(arcBookmarkRoots(dir, { other: "", mobile: "" })), history: existsSync(join(dir, "User Data")), passwords: arcHasPasswords(dir), counts: arcCounts(), extensions: arcExtensions(dir) });
+    if (b.kind === "arc") out.push({ id: b.id, name: b.name, spaces: arcFolder() !== null, bookmarks: hasUrl(arcBookmarkRoots(dir, { other: "", mobile: "" })), history: existsSync(join(dir, "User Data")), passwords: arcHasPasswords(dir), signIns: cookieFiles(dir).length > 0, counts: arcCounts(), extensions: arcExtensions(dir) });
     else if (b.kind === "chromium") {
       const profiles = chromiumProfiles(dir);
       if (profiles.length) out.push({ id: b.id, name: b.name, spaces: false, bookmarks: profiles.some((p) => existsSync(join(p, "Bookmarks"))), history: profiles.some((p) => existsSync(join(p, "History"))) });

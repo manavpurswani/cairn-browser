@@ -42,7 +42,7 @@ Cairn Browser is a calm, local-only browser. Its whole shape (layout, behaviour,
 
 **Import from another browser** (first run, or Settings) brings over bookmarks and history from Chrome, Brave, Edge, Vivaldi, Opera, Firefox and Safari, and spaces, tabs and history from Arc. Cairn only reads the other browser's files.
 
-Arc stopped opening on December 22, 2026, but its files stay on your computer. Cairn reads them from disk without Arc running: spaces, pinned tabs, folders, favorites, history, Air Traffic Control rules, the archive, and the bookmarks Arc kept outside its sidebar. It lists the Chrome Web Store extensions Arc had, to add again one by one, and can save Arc's passwords to a file for Apple's Passwords app or your password manager, then put that file in the Trash.
+Arc stopped opening on December 22, 2026, but its files stay on your computer. Cairn reads them from disk without Arc running: spaces, pinned tabs, folders, favorites, history, Air Traffic Control rules, the archive, and the bookmarks Arc kept outside its sidebar. It lists the Chrome Web Store extensions Arc had, to add again one by one, and can save Arc's passwords to a file for Apple's Passwords app or your password manager, then put that file in the Trash. If you choose, it also brings over your sign-ins, so pinned tabs open signed in: Arc's cookies go straight into the Cairn account each Arc profile's spaces use, and nowhere else.
 
 Arc's keys work too: ⌥⌘← and ⌥⌘→ (Ctrl+Alt+← → on Windows) for the next and previous space, ⌃1 to ⌃9 (Alt+1 to Alt+9 on Windows) to jump to one, ⌥⌘↑ ↓ or Ctrl+Tab for tabs, and ⌘⇧K to clear the unpinned tabs into the archive.
 

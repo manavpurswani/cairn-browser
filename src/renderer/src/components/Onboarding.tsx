@@ -15,6 +15,7 @@ import { PresetGuide } from "./PresetGuide";
 import { ImportDialog } from "./ImportDialog";
 import { ArcExtensions } from "./ArcExtensions";
 import { ArcPasswords } from "./ArcPasswords";
+import { ArcSignIns } from "./ArcSignIns";
 import { accountName } from "./Sidebar";
 import { keyFor, showKey } from "../../../shared/shortcuts";
 
@@ -124,6 +125,7 @@ export function Onboarding() {
             {imported ? (
               <>
                 <ImportedSpaces message={imported} />
+                {arcImported && arc?.signIns && <ArcSignIns />}
                 {arcImported && <ArcPasswords available={Boolean(arc?.passwords)} />}
                 {arcImported && <ArcExtensions list={arc?.extensions ?? []} />}
               </>

@@ -13,7 +13,7 @@
   <header class="top"><a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28"> Cairn Browser</a></header>
   <main class="doc">
     <h1>Privacy</h1>
-    <p><span class="draft">Draft, pending legal review</span> Last updated 26 December 2026.</p>
+    <p><span class="draft">Draft, pending legal review</span> Last updated 31 December 2026.</p>
     <p>Written from what the code does. If the two ever disagree, the code is the source of truth and this page is wrong. Cairn is open source, so you can check any of this in <a href="https://github.com/manavpurswani/cairn-browser">its code</a>.</p>
 
     <h2>The short version</h2>
@@ -31,6 +31,7 @@
       <li>Pages you watch for changes. Every 5 minutes to 12 hours, as you choose for each one, Cairn loads the page in a hidden tab, signed in as the space you watched it from, and compares the part you picked. To the site it looks like you opening the page. Stop watching it and the checks stop.</li>
       <li>Link hints, citations, the JSON viewer, the focus timer and the localhost check all run on your computer. The localhost check only knocks on ports of your own machine.</li>
       <li>Importing from another browser reads that browser's files on your computer. Nothing is uploaded. The Arc import can save a copy of Arc's layout files (spaces, tabs, archive, Air Traffic Control) to <code>Documents/Arc backup &lt;date&gt;</code>, never Arc's sign-in or key files.</li>
+      <li>Arc's sign-ins, only if you choose "Bring over your sign-ins". Cairn unlocks Arc's cookies with Arc's key (your Mac asks you first) and puts them straight into the cookie store of the Cairn account each Arc profile's spaces use, encrypted with Cairn's own key. They're never written to any other file and never leave your computer.</li>
       <li>Arc's saved passwords, only when you click Save. Cairn asks your system for Arc's key (macOS shows its own keychain prompt) and decrypts the passwords in memory, straight into a CSV file you choose, readable only by your user account. The file is unencrypted until you delete it. Cairn never stores, sends or logs the passwords.</li>
     </ul>
 

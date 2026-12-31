@@ -8,7 +8,10 @@ import { afterAll, describe, expect, it } from "vitest";
 import { applyArcRouting, parseArcArchive } from "../src/shared/arc";
 import type { ImportedSpace } from "../src/shared/arc";
 import { ARC_BACKUP } from "../src/main/arc-files";
-import { decryptMac, decryptWin, exportArcPasswords, loginsCsv, macKey, mergeLogins, readLoginData } from "../src/main/arc-passwords";
+import { arcKey, decryptMac, decryptWin, exportArcPasswords, loginsCsv, macKey, mergeLogins, readLoginData } from "../src/main/arc-passwords";
+import { importArcCookies } from "../src/main/arc-cookies";
+import type { CookieToSet } from "../src/main/arc-cookies";
+import { cookieDb, hashed, macEncrypt as macEncryptBytes, winEncrypt as winEncryptBytes } from "./fixtures/arc-cookies-db";
 
 const space = (arcId: string, name: string): ImportedSpace => ({ name, icon: "", tint: "#888888", pinned: [], today: [], arcId });
 
@@ -122,13 +125,15 @@ describe("Arc's passwords", () => {
   // The whole path on a real runner: the key from the system (keychain or DPAPI), a file only you can read.
   // Only in CI: on someone's own computer this would touch their real keychain.
   const ci = process.env.GITHUB_ACTIONS === "true";
-  it.runIf(ci && (process.platform === "darwin" || process.platform === "win32"))("exports with the key from the system, readable only by you", () => {
+  it.runIf(ci && (process.platform === "darwin" || process.platform === "win32"))("exports passwords and brings sign-ins over with the key from the system", async () => {
     const arc = join(temp, "Arc");
-    mkdirSync(join(arc, "User Data", "Default"), { recursive: true });
+    mkdirSync(join(arc, "User Data", "Default", "Network"), { recursive: true });
     let value: Buffer;
+    let cookie: Buffer;
     if (process.platform === "darwin") {
       execFileSync("security", ["add-generic-password", "-U", "-A", "-s", "Arc Safe Storage", "-a", "Arc", "-w", "ci-secret"]);
       value = macEncrypt("ci-password", macKey("ci-secret"));
+      cookie = macEncryptBytes(hashed(".ci.example.com", "ci-token"), macKey("ci-secret"));
     } else {
       const key = randomBytes(32);
       const script = "Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser'))";
@@ -136,17 +141,24 @@ describe("Arc's passwords", () => {
       const blob = Buffer.concat([Buffer.from("DPAPI"), Buffer.from(wrapped, "base64")]).toString("base64");
       writeFileSync(join(arc, "User Data", "Local State"), JSON.stringify({ os_crypt: { encrypted_key: blob } }));
       value = winEncrypt("ci-password", key);
+      cookie = winEncryptBytes(hashed(".ci.example.com", "ci-token"), key);
     }
+    cookieDb(join(arc, "User Data", "Default", process.platform === "win32" ? join("Network", "Cookies") : "Cookies"), 24, [{ host: ".ci.example.com", name: "ci", encrypted: cookie }]);
     loginDb(join(arc, "User Data", "Default", "Login Data"), [{ url: "https://ci.example.com/", user: "ci", value }]);
     const out = join(temp, "Arc passwords.csv");
     try {
       expect(exportArcPasswords(arc, out)).toEqual({ written: 1, unreadable: 0 });
       expect(readFileSync(out, "utf8")).toContain("ci.example.com,https://ci.example.com/,ci,ci-password,");
       if (process.platform === "darwin") expect(statSync(out).mode & 0o077).toBe(0);
+      const set: CookieToSet[] = [];
+      const store = { get: async () => [], set: async (c: CookieToSet) => void set.push(c), flushStore: async () => undefined };
+      const r = await importArcCookies(arc, () => store, () => arcKey(arc));
+      expect(r).toMatchObject({ added: 1, unreadable: 0 });
+      expect(set[0]).toMatchObject({ url: "https://ci.example.com/", domain: ".ci.example.com", name: "ci", value: "ci-token" });
     } finally {
       if (process.platform === "darwin") execFileSync("security", ["delete-generic-password", "-s", "Arc Safe Storage", "-a", "Arc"], { stdio: "ignore" });
     }
-    // PowerShell takes seconds to start on a Windows runner, and this starts it twice.
+    // PowerShell takes seconds to start on a Windows runner, and this starts it three times.
   }, 60_000);
 });
 

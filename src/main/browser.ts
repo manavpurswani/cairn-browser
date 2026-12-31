@@ -17,7 +17,8 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { execFile } from "node:child_process";
 import { arcRoot, backupArc, readArcMarkdown } from "./arc-files";
-import { exportArcPasswords, passwordSaveOptions } from "./arc-passwords";
+import { arcKey, exportArcPasswords, passwordSaveOptions } from "./arc-passwords";
+import { importArcCookies } from "./arc-cookies";
 import { detectBrowsers, importBrowser } from "./browsers";
 import { debouncedWriter, readJson, watchFile, writeAtomic } from "./store";
 import { accountOf, activeSpace, archiveStale, cleanRoute, focusOn, MAIN_ACCOUNT, MAIN_PARTITION, archiveTabs, moveSpace, moveToSpace, isTab, locate, mergeSynced, newId, persistable, readLibrary, removeItem, routeFor, scheduledSpace, spaceOf, SPACE_TINTS, syncedView, tabsIn, TEXT_SIZES, validSlot } from "../shared/library";
@@ -257,6 +258,9 @@ export class Cairn {
       ...(prefs?.screenshots && typeof prefs.screenshots === "object" ? { screenshots: { copy: prefs.screenshots.copy !== false } } : {}),
       ...(prefs?.notes && typeof prefs.notes === "object" && prefs.notes.frame && typeof prefs.notes.frame.width === "number"
         ? { notes: { frame: { x: Number(prefs.notes.frame.x) || 0, y: Number(prefs.notes.frame.y) || 0, width: Number(prefs.notes.frame.width) || 360, height: Number(prefs.notes.frame.height) || 520 }, opacity: Math.min(1, Math.max(0.35, Number(prefs.notes.opacity) || 0.92)) } }
+        : {}),
+      ...(prefs?.arcProfiles && typeof prefs.arcProfiles === "object"
+        ? { arcProfiles: Object.fromEntries(Object.entries(prefs.arcProfiles).filter(([k, v]) => (k === "default" || /^Profile \d+$/.test(k)) && typeof v === "string").slice(0, 50)) }
         : {}),
     };
     if (this.prefs.screenshots) void this.startShots();
@@ -3554,9 +3558,14 @@ export class Cairn {
       if (s.profile && s.profile !== "default") {
         if (!byProfile.has(s.profile)) byProfile.set(s.profile, this.accountFor("new", s.name));
         space.account = byProfile.get(s.profile);
-      }
+      } else if (s.profile === "default") byProfile.set("default", MAIN_ACCOUNT);
       return space;
     });
+    // Remembered so Arc's sign-ins, if the person brings them over, go to the same accounts.
+    if (byProfile.size) {
+      this.prefs.arcProfiles = { ...this.prefs.arcProfiles, ...Object.fromEntries(byProfile) };
+      this.savePrefs();
+    }
     if (fresh && spaces.length) this.library.spaces = spaces;
     else this.library.spaces.push(...spaces);
     const known = new Set(this.library.favorites.map((id) => this.tab(id)?.url));
@@ -3614,6 +3623,33 @@ export class Cairn {
     } catch (e) {
       if (e instanceof Error && e.message === "NO_KEY") return { ok: false, message: this.t("arcpw.noKey") };
       return { ok: false, message: this.t("arcpw.failed") };
+    }
+  }
+
+  /**
+   * Arc's sign-ins into Cairn, on the person's click: each Arc profile's cookies go to the account
+   * its spaces use, decrypted in memory and written only to that account's own (encrypted) store.
+   */
+  private async arcSignIns(): Promise<ActionResult> {
+    const dir = arcRoot();
+    if (!dir) return { ok: false, message: this.t("arcpw.noArc") };
+    const accounts = this.prefs.arcProfiles ?? { default: MAIN_ACCOUNT };
+    const jarFor = (profile: string) => {
+      const id = accounts[profile];
+      const account = id ? this.library.accounts.find((x) => x.id === id) : undefined;
+      return account ? session.fromPartition(account.partition).cookies : null;
+    };
+    try {
+      const r = await importArcCookies(dir, jarFor, () => arcKey(dir));
+      if (r.added === 0 && r.kept === 0) return { ok: false, message: this.t(r.unreadable ? "arcsign.unreadableAll" : "arcsign.none") };
+      const parts = [r.added ? this.t(r.sites === 1 ? "arcsign.done.one" : "arcsign.done", { n: r.sites }) : this.t("arcsign.already")];
+      if (r.unreadable) parts.push(this.t(r.unreadable === 1 ? "arcpw.unreadable.one" : "arcpw.unreadable", { n: r.unreadable }));
+      // Pages already open read their cookies when they load: load them again, signed in.
+      if (r.added) for (const view of this.views.values()) if (view.webContents.getURL().startsWith("http")) view.webContents.reload();
+      return { ok: true, message: parts.join(" ") };
+    } catch (e) {
+      if (e instanceof Error && e.message === "NO_KEY") return { ok: false, message: this.t("arcsign.noKey") };
+      return { ok: false, message: this.t("arcsign.failed") };
     }
   }
 
@@ -4236,6 +4272,8 @@ export class Cairn {
         break;
       case "arcPasswords":
         return this.arcPasswords(a.op);
+      case "arcSignIns":
+        return this.arcSignIns();
       case "clearArchive":
         this.library.archive = [];
         this.saveLibrary();

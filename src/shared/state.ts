@@ -147,6 +147,8 @@ export interface BrowserSource {
   needsAccess?: boolean;
   /** Arc left saved passwords that Cairn can write to a file for a password manager. */
   passwords?: boolean;
+  /** Arc left cookies (sign-ins) that Cairn can bring into the accounts its spaces use. */
+  signIns?: boolean;
   /** What Arc left, counted before importing (Arc only). */
   counts?: { spaces: number; pinned: number; today: number; favorites: number; folders: number; routes?: number; archived?: number };
   /** Chrome Web Store extensions Arc had, to add again by name (Arc only). */
@@ -184,6 +186,8 @@ export interface Prefs {
   screenshots?: { copy: boolean };
   /** The notebook panel: where it sits over the page (from the page area's top left) and how solid it is. */
   notes?: { frame: Rect; opacity: number };
+  /** Which Cairn account each imported Arc profile's spaces use ("default" or "Profile 1" → account id), for bringing over its sign-ins. */
+  arcProfiles?: Record<string, string>;
 }
 
 export interface AppState {
@@ -352,6 +356,8 @@ export type Action =
   | { type: "fullDiskAccess" }
   /** Save Arc's passwords to a file (Arc no longer opens to export them), open the Passwords app, or bin the file. */
   | { type: "arcPasswords"; op: "export" | "openManager" | "trash" }
+  /** Bring Arc's sign-ins (cookies) into the accounts its spaces use. Only when the person asks. */
+  | { type: "arcSignIns" }
   | { type: "download"; id: number; op: "open" | "reveal" | "cancel" }
   | { type: "clearDownloads" }
   | { type: "privateSpace" }

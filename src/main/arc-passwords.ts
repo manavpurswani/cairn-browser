@@ -36,11 +36,16 @@ export function macKey(secret: string): Buffer {
 }
 
 export function decryptMac(value: Uint8Array, key: Buffer): string | null {
+  return decryptMacBytes(value, key)?.toString("utf8") ?? null;
+}
+
+/** The same, as bytes: a cookie's plaintext starts with 32 bytes of hash, which aren't text. */
+export function decryptMacBytes(value: Uint8Array, key: Buffer): Buffer | null {
   const buf = Buffer.from(value);
   if (buf.length < 19 || buf.subarray(0, 3).toString("latin1") !== "v10") return null;
   try {
     const d = createDecipheriv("aes-128-cbc", key, Buffer.alloc(16, 0x20));
-    return Buffer.concat([d.update(buf.subarray(3)), d.final()]).toString("utf8");
+    return Buffer.concat([d.update(buf.subarray(3)), d.final()]);
   } catch {
     return null;
   }
@@ -48,13 +53,17 @@ export function decryptMac(value: Uint8Array, key: Buffer): string | null {
 
 /** Windows Chromium: "v10"/"v11", a 12-byte nonce, AES-256-GCM ciphertext and its 16-byte tag. "v20" (app-bound) can't be read by another app. */
 export function decryptWin(value: Uint8Array, key: Buffer): string | null {
+  return decryptWinBytes(value, key)?.toString("utf8") ?? null;
+}
+
+export function decryptWinBytes(value: Uint8Array, key: Buffer): Buffer | null {
   const buf = Buffer.from(value);
   const tag = buf.subarray(0, 3).toString("latin1");
   if ((tag !== "v10" && tag !== "v11") || buf.length < 3 + 12 + 16) return null;
   try {
     const d = createDecipheriv("aes-256-gcm", key, buf.subarray(3, 15));
     d.setAuthTag(buf.subarray(buf.length - 16));
-    return Buffer.concat([d.update(buf.subarray(15, buf.length - 16)), d.final()]).toString("utf8");
+    return Buffer.concat([d.update(buf.subarray(15, buf.length - 16)), d.final()]);
   } catch {
     return null;
   }
@@ -128,8 +137,8 @@ export function loginsCsv(logins: SavedLogin[]): string {
   return ["name,url,username,password,note", ...logins.map((l) => [name(l.url), l.url, l.username, l.password, ""].map(cell).join(","))].join("\n") + "\n";
 }
 
-/** The key that unlocks Arc's passwords on this computer. Throws "NO_KEY" if the person said no or there isn't one. */
-function arcKey(arcDir: string): { decrypt: (v: Uint8Array) => string | null } {
+/** The key that unlocks Arc's passwords and cookies on this computer. Throws "NO_KEY" if the person said no or there isn't one. */
+export function arcKey(arcDir: string): { decrypt: (v: Uint8Array) => string | null; decryptBytes: (v: Uint8Array) => Buffer | null } {
   if (process.platform === "darwin") {
     let secret: string;
     try {
@@ -138,7 +147,7 @@ function arcKey(arcDir: string): { decrypt: (v: Uint8Array) => string | null } {
       throw new Error("NO_KEY");
     }
     const key = macKey(secret);
-    return { decrypt: (v) => decryptMac(v, key) };
+    return { decrypt: (v) => decryptMac(v, key), decryptBytes: (v) => decryptMacBytes(v, key) };
   }
   if (process.platform === "win32") {
     let wrapped: Buffer;
@@ -159,7 +168,7 @@ function arcKey(arcDir: string): { decrypt: (v: Uint8Array) => string | null } {
       throw new Error("NO_KEY");
     }
     if (key.length !== 32) throw new Error("NO_KEY");
-    return { decrypt: (v) => decryptWin(v, key) };
+    return { decrypt: (v) => decryptWin(v, key), decryptBytes: (v) => decryptWinBytes(v, key) };
   }
   throw new Error("NO_KEY");
 }

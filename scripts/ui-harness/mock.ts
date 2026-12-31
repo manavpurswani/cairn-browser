@@ -222,6 +222,9 @@ export function install(opts: Options = {}) {
         if (a.op === "export") result = opts.passwords === "denied" ? { ok: false, message: t("arcpw.noKey") } : { ok: true, message: t("arcpw.saved", { n: 87, file: "Arc passwords.csv" }) };
         else if (a.op === "trash") result = { ok: true, message: t("arcpw.trashed") };
         break;
+      case "arcSignIns":
+        result = { ok: true, message: t("arcsign.done", { n: 23 }) };
+        break;
       case "notifyTest":
         result = { ok: true };
         break;
@@ -308,7 +311,7 @@ export function install(opts: Options = {}) {
   const arcPreview = parseArcSidebar(exampleArc());
   const counts = { ...arcPreview.counts, routes: applyArcRouting(exampleRouting, arcPreview.spaces).added, archived: parseArcArchive(exampleArchive, arcPreview.spaces).length };
   const sources: Record<string, BrowserSource> = {
-    arc: { id: "arc", name: "Arc", spaces: true, bookmarks: false, history: true, passwords: true, counts, extensions: arcExtensionsExample },
+    arc: { id: "arc", name: "Arc", spaces: true, bookmarks: false, history: true, passwords: true, signIns: true, counts, extensions: arcExtensionsExample },
     "arc-no-sidebar": { id: "arc", name: "Arc", spaces: false, bookmarks: false, history: true, passwords: true },
     chrome: { id: "chrome", name: "Google Chrome", spaces: false, bookmarks: true, history: true },
     safari: { id: "safari", name: "Safari", spaces: false, bookmarks: true, history: true, needsAccess: true },
