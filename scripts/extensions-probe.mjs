@@ -519,14 +519,17 @@ try {
   });
   const afterLink = await waitFor(async () => ((await activeId()) !== linked ? activeId() : null), 25);
   check("⌘W on a tab a link opened goes back to that link's tab", linkParent === ct2 && afterLink === ct2, JSON.stringify({ linkParent, ct2, afterLink }));
-  // A page that closes itself (window.close()) goes back to the tab that opened it.
+  // A page that closes itself (window.close()) goes back to the tab that opened it: you're on ct3,
+  // its link opens a tab, and that page closes itself.
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), ct3);
   await main(({ webContents }, [from, to]) => webContents.getAllWebContents().find((w) => w.getURL() === from)?.executeJavaScript(`window.open(${JSON.stringify(to)}, "_blank"); true`, true), [`${page}?close=t3`, `${page}?close=self`]);
   await loaded(`${page}?close=self`);
   const selfTab = await waitFor(() => findTab(`${page}?close=self`), 25);
+  const selfShown = (await activeId()) === selfTab;
   await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("window.close(); true", true), `${page}?close=self`);
   const selfGone = await waitFor(() => main((_e, i) => (globalThis.__cairnState().library.items[i] ? null : true), selfTab), 25);
   const afterSelf = await activeId();
-  check("a page that closes itself closes its tab and goes back to the tab that opened it", selfGone === true && afterSelf === ct3, JSON.stringify({ selfGone, afterSelf, ct3 }));
+  check("a page that closes itself closes its tab and goes back to the tab that opened it", selfGone === true && afterSelf === ct3, JSON.stringify({ selfShown, selfGone, afterSelf, ct3 }));
   // Closing a tab that isn't on screen changes nothing on screen.
   await main((_e, i) => globalThis.__cairnAct({ type: "close", id: i }), ct1);
   const afterOther = await activeId();
