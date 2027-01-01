@@ -487,6 +487,51 @@ try {
   const copiedUrl = await waitFor(() => main(async ({ clipboard }) => { const text = await clipboard.readText(); return text !== "before" ? text : null; }), 25);
   check("⇧⌘C on a page that leaves it alone copies the address", copiedUrl === hop(2), JSON.stringify({ copiedUrl }));
 
+  // Closing the tab on screen goes back where you came from: the tab that opened it, else the tab
+  // you were on before it. Never the top of the space. Closing another tab leaves you where you are.
+  const activeId = () => main(() => globalThis.__cairnState().activeTabId);
+  const openNew = async (u) => {
+    await main((_e, x) => globalThis.__cairnAct({ type: "open", input: x, where: "new" }), u);
+    await loaded(u);
+    return waitFor(() => findTab(u), 25);
+  };
+  const ct1 = await openNew(`${page}?close=t1`);
+  const ct2 = await openNew(`${page}?close=t2`);
+  const ct3 = await openNew(`${page}?close=t3`);
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), ct1);
+  const freshTab = await openNew(`${page}?close=fresh`);
+  await main((_e, i) => globalThis.__cairnAct({ type: "close", id: i }), freshTab);
+  const afterFresh = await activeId();
+  check("closing a new tab goes back to the tab you were on", afterFresh === ct1, JSON.stringify({ afterFresh, ct1, top: ct3 }));
+  // A link in ct2 opens a tab; you look at ct1 and come back; ⌘W on it goes to ct2, the tab it came from.
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), ct2);
+  await main(({ webContents }, [from, to]) => webContents.getAllWebContents().find((w) => w.getURL() === from)?.executeJavaScript(`window.open(${JSON.stringify(to)}, "_blank"); true`, true), [`${page}?close=t2`, `${page}?close=child`]);
+  await loaded(`${page}?close=child`);
+  const linked = await waitFor(() => findTab(`${page}?close=child`), 25);
+  const linkParent = await main((_e, i) => globalThis.__cairnState().library.items[i]?.parent ?? null, linked);
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), ct1);
+  await main((_e, i) => globalThis.__cairnAct({ type: "activate", id: i }), linked);
+  // ⌘W closes an open card or panel first, as in Chrome: start with none.
+  await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+  await main(({ Menu }) => {
+    const walk = (items) => items.flatMap((i) => (i.submenu ? walk(i.submenu.items) : [i]));
+    walk(Menu.getApplicationMenu()?.items ?? []).find((i) => String(i.accelerator ?? "") === "CmdOrCtrl+W")?.click();
+  });
+  const afterLink = await waitFor(async () => ((await activeId()) !== linked ? activeId() : null), 25);
+  check("⌘W on a tab a link opened goes back to that link's tab", linkParent === ct2 && afterLink === ct2, JSON.stringify({ linkParent, ct2, afterLink }));
+  // A page that closes itself (window.close()) goes back to the tab that opened it.
+  await main(({ webContents }, [from, to]) => webContents.getAllWebContents().find((w) => w.getURL() === from)?.executeJavaScript(`window.open(${JSON.stringify(to)}, "_blank"); true`, true), [`${page}?close=t3`, `${page}?close=self`]);
+  await loaded(`${page}?close=self`);
+  const selfTab = await waitFor(() => findTab(`${page}?close=self`), 25);
+  await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("window.close(); true", true), `${page}?close=self`);
+  const selfGone = await waitFor(() => main((_e, i) => (globalThis.__cairnState().library.items[i] ? null : true), selfTab), 25);
+  const afterSelf = await activeId();
+  check("a page that closes itself closes its tab and goes back to the tab that opened it", selfGone === true && afterSelf === ct3, JSON.stringify({ selfGone, afterSelf, ct3 }));
+  // Closing a tab that isn't on screen changes nothing on screen.
+  await main((_e, i) => globalThis.__cairnAct({ type: "close", id: i }), ct1);
+  const afterOther = await activeId();
+  check("closing a tab that isn't on screen keeps you where you are", afterOther === ct3, JSON.stringify({ afterOther, ct3 }));
+
   // A window too narrow for the whole sidebar (a small window, or display zoom at 200%) keeps only
   // the rail of spaces, and the page takes the room; wide again, the whole sidebar comes back.
   const pageX = () => main(() => {

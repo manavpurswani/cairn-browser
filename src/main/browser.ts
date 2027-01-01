@@ -73,6 +73,7 @@ import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
 import { keyFor, normalAccelerator, PAGE_FIRST, pressedAccelerator } from "../shared/shortcuts";
 import { narrowWindow } from "../shared/sidebar";
+import { nextAfterClose, touchRecent } from "../shared/close";
 import { describePermissions } from "../shared/extensions";
 
 /** The sidebar: its space rail (44) and its list (244). Keep in step with Sidebar.tsx. */
@@ -160,6 +161,10 @@ export class Cairn {
   /** Which partition each tab's web contents lives in, so its popups (sign-in windows) share it. */
   private readonly partitions = new Map<number, string>();
   private readonly lru: string[] = [];
+  /** Tabs you went to this session, most recent first (not emptied when a page sleeps, unlike lru). */
+  private readonly recent: string[] = [];
+  /** When Cairn started: tabs last used before this came from a restored window. */
+  private readonly startedAt = Date.now();
   private readonly insertedCss = new Map<string, string[]>();
   private readonly lastTabInSpace = new Map<string, string>();
   private readonly closed: { url: string; title: string }[] = [];
@@ -1600,6 +1605,13 @@ export class Cairn {
 
   private wireTab(id: string, wc: WebContents): void {
     this.claimShortcuts(wc);
+    // A page that closes itself (window.close(), which Chromium allows a page with one history
+    // entry, like a sign-in page's "you can close this tab"): the tab closes, as in Chrome, and
+    // you land where you came from. While Cairn quits, pages close too: those tabs stay.
+    // Electron emits "close" just before it destroys the page (WebContents::CloseContents); it isn't in its types.
+    (wc as unknown as NodeJS.EventEmitter).once("close", () => {
+      if (!this.closing && this.views.get(id)?.webContents === wc) this.closeTab(id);
+    });
     // Pinch on a trackpad zooms into the page, as in Chrome and Safari (Electron leaves it off).
     // Set again on each page, since a new document can start back at the default.
     const pinch = () => void wc.setVisualZoomLevelLimits(1, 4).catch(() => undefined);
@@ -1913,6 +1925,7 @@ export class Cairn {
     // Opened on purpose (from the command bar, a notification): it's back from its snooze.
     if (item.snoozeUntil) delete item.snoozeUntil;
     this.activeTabId = id;
+    touchRecent(this.recent, id);
     this.lastTabInSpace.set(this.library.activeSpaceId, id);
     item.lastActive = new Date().toISOString();
     const i = this.lru.indexOf(id);
@@ -1992,6 +2005,9 @@ export class Cairn {
     const where = locate(this.library, id);
     if (!item || !where) return;
     const secret = where.space?.private === true;
+    // The list it sits in, in order, while it's still there: the last choice of where to go next.
+    const space = activeSpace(this.library);
+    const list = where.zone === "favorites" ? [...this.library.favorites] : where.zone === "today" ? [...where.list] : where.space ? tabsIn(this.library, where.space.pinned) : [...where.list];
     // Closing a tab removes it, pinned ones too (⇧⌘T brings it back). A favorite stays in the
     // dock: closing one only puts its page to sleep.
     if (where.zone !== "favorites") {
@@ -2006,17 +2022,42 @@ export class Cairn {
     }
     const wasActive = this.activeTabId === id;
     this.unload(id, secret);
+    const at = this.recent.indexOf(id);
+    if (at >= 0 && where.zone !== "favorites") this.recent.splice(at, 1);
     if (wasActive) {
       this.activeTabId = null;
-      const space = activeSpace(this.library);
-      // Back to the tab it was opened from, as in Chrome; failing that, the next in Tabs, then the
-      // space's most recent tab (a pinned one too). Never a blank window while tabs are open.
-      const opener = item.parent && item.parent !== id && this.tab(item.parent) && !this.tab(item.parent)?.snoozeUntil ? item.parent : undefined;
-      const next = where.zone !== "favorites" ? (opener ?? space.today.find((t) => t !== id && !this.tab(t)?.snoozeUntil) ?? this.mostRecentTab(space) ?? undefined) : undefined;
+      // Back where you came from (src/shared/close.ts): the tab it was opened from or sits under,
+      // then the tab you were on before it, and only then the tab next to it.
+      const next = nextAfterClose({
+        closed: id,
+        parent: item.parent,
+        space: space.id,
+        spaceOf: (x) => {
+          const w = locate(this.library, x);
+          return !w ? undefined : w.zone === "favorites" ? null : (w.space?.id ?? spaceOf(this.library, x)?.id);
+        },
+        usable: (x) => {
+          const t = this.tab(x);
+          return Boolean(t && !t.snoozeUntil);
+        },
+        recent: this.recent,
+        earlier: this.earlierTabs(space),
+        list,
+      });
       if (next) this.activate(next);
       else this.layout();
     }
     this.saveLibrary();
+  }
+
+  /** The space's tabs by when you last used them before Cairn started this time (a restored window), newest first. */
+  private earlierTabs(space: Space): string[] {
+    const all = [...space.today, ...tabsIn(this.library, space.pinned), ...this.library.favorites];
+    return all
+      .map((x) => this.tab(x))
+      .filter((t): t is TabItem => Boolean(t && t.lastActive && Date.parse(t.lastActive) < this.startedAt))
+      .sort((a, b) => Date.parse(b.lastActive) - Date.parse(a.lastActive))
+      .map((t) => t.id);
   }
 
   reopenClosed(): void {
