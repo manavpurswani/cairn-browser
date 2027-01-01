@@ -487,6 +487,34 @@ try {
   const copiedUrl = await waitFor(() => main(async ({ clipboard }) => { const text = await clipboard.readText(); return text !== "before" ? text : null; }), 25);
   check("⇧⌘C on a page that leaves it alone copies the address", copiedUrl === hop(2), JSON.stringify({ copiedUrl }));
 
+  // In Google Docs, Sheets and Slides, ⇧⌘E (centre) and ⌘D (fill down) reach the editor first;
+  // ⇧⌘F and ⌘S stay Cairn's. The Docs address is served locally, for this check only.
+  const docUrl = "https://docs.google.com/document/d/cairn-probe/edit";
+  const editorHtml = "<!doctype html><title>Doc</title><div contenteditable id=ed>text</div><script>document.getElementById('ed').focus(); addEventListener('keydown', (e) => { if (!(e.metaKey || e.ctrlKey)) return; const k = e.key.toLowerCase(); document.body.dataset.got = (document.body.dataset.got || '') + (e.shiftKey ? 'shift-' : '') + k + ' '; if (k === 'e' || k === 'd' || k === 's' || k === 'f') e.preventDefault(); }, true)</script>";
+  await main(({ session, net }, [partition, url, html]) => {
+    session.fromPartition(partition).protocol.handle("https", (req) => (req.url.startsWith(url) ? new Response(html, { headers: { "content-type": "text/html" } }) : net.fetch(req, { bypassCustomProtocolHandlers: true })));
+  }, ["persist:cairn", docUrl, editorHtml]);
+  await main(() => globalThis.__cairnAct({ type: "notes", op: "close" }));
+  await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), docUrl);
+  await loaded(docUrl);
+  const docTab = await waitFor(() => findTab(docUrl), 25);
+  const compactBefore = await main(() => globalThis.__cairnState().setup.layout.compact);
+  await press(docUrl, "E", true);
+  await press(docUrl, "D");
+  await press(docUrl, "S");
+  await press(docUrl, "F", true);
+  await sleep(1500);
+  const editor = await main((_e, [u, id]) => {
+    const st = globalThis.__cairnState();
+    return { notes: st.notes.book !== null, pinned: st.library.spaces.some((x) => x.pinned.includes(id)), compact: st.setup.layout.compact, overlay: st.overlay?.kind ?? null };
+  }, [docUrl, docTab]);
+  editor.got = await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("document.body.dataset.got ?? ''"), docUrl);
+  check("in Google Docs, ⇧⌘E and ⌘D reach the editor; ⇧⌘F and ⌘S stay Cairn's", !editor.notes && !editor.pinned && /shift-e/.test(editor.got) && /\bd\b/.test(editor.got) && !/\bs\b/.test(editor.got) && !/shift-f/.test(editor.got) && editor.compact !== compactBefore && editor.overlay === "findAll", JSON.stringify({ ...editor, compactBefore }));
+  await main(() => globalThis.__cairnAct({ type: "closeOverlay" }));
+  if (editor.compact !== compactBefore) await press(docUrl, "S");
+  await main((_e, i) => globalThis.__cairnAct({ type: "close", id: i }), docTab);
+  await main(({ session }, partition) => session.fromPartition(partition).protocol.unhandle("https"), "persist:cairn");
+
   // Closing the tab on screen goes back where you came from: the tab that opened it, else the tab
   // you were on before it. Never the top of the space. Closing another tab leaves you where you are.
   const activeId = () => main(() => globalThis.__cairnState().activeTabId);

@@ -122,3 +122,50 @@ describe("Google Docs, Sheets and Slides keep their keys, as in Chrome", () => {
     expect([...PAGE_FIRST].sort()).toEqual(["back", "copyUrl", "find", "forward"]);
   });
 });
+
+describe("in Google Docs, Sheets and Slides", () => {
+  const doc = "https://docs.google.com/document/d/abc/edit";
+  const sheet = "https://docs.google.com/spreadsheets/d/abc/edit#gid=0";
+  const slides = "https://docs.google.com/presentation/d/abc/edit";
+  const other = "https://example.com/notes";
+
+  it("⇧⌘E (centre text) and ⌘D (fill down) reach the editor first; elsewhere Cairn's notes and pin win", async () => {
+    const { pageHearsFirst } = await import("../src/shared/shortcuts");
+    for (const url of [doc, sheet, slides]) {
+      expect(pageHearsFirst("notes", url), url).toBe(true);
+      expect(pageHearsFirst("pin", url), url).toBe(true);
+    }
+    expect(pageHearsFirst("notes", other)).toBe(false);
+    expect(pageHearsFirst("pin", other)).toBe(false);
+    // Only the editors, not Google's other pages, and never a look-alike host.
+    expect(pageHearsFirst("notes", "https://docs.google.com/forms/d/abc/edit")).toBe(false);
+    expect(pageHearsFirst("notes", "https://docs.google.com.example.net/document/d/abc")).toBe(false);
+    expect(pageHearsFirst("pin", "http://docs.google.com/document/d/abc")).toBe(false);
+  });
+
+  it("⇧⌘F (find in all tabs) and ⌘S (sidebar) stay Cairn's, and all four are in Cairn's menus", async () => {
+    const { pageHearsFirst } = await import("../src/shared/shortcuts");
+    for (const url of [doc, sheet, slides]) {
+      expect(pageHearsFirst("findAll", url)).toBe(false);
+      expect(pageHearsFirst("toggleSidebar", url)).toBe(false);
+    }
+    const { readFileSync } = await import("node:fs");
+    const menu = readFileSync(new URL("../src/main/menu.ts", import.meta.url), "utf8");
+    for (const id of ["findAll", "toggleSidebar", "notes", "pin"]) expect(menu, id).toMatch(new RegExp(`accelerator: k\\("${id}"\\)(?![^\\n]*visible: false)`));
+  });
+
+  it("the whole table: every Docs, Sheets and Slides key reaches the editor unless Cairn keeps it on purpose", async () => {
+    const { SHORTCUTS, defaultKey, normalAccelerator, pageHearsFirst } = await import("../src/shared/shortcuts");
+    const kept = new Set(["findAll", "toggleSidebar"]);
+    const editorKeys = ["Cmd+Shift+E", "Cmd+D", "Cmd+Shift+L", "Cmd+Shift+R", "Cmd+Shift+J", "Cmd+Shift+C", "Cmd+[", "Cmd+]", "Cmd+F", "Cmd+K", "Cmd+Alt+M", "Cmd+Shift+7", "Cmd+Shift+8", "Cmd+/", "Cmd+B", "Cmd+I", "Cmd+U", "Cmd+Shift+X", "Cmd+Alt+1", "Cmd+Alt+2", "Cmd+Alt+0", "Cmd+Shift+F", "Cmd+S"];
+    for (const m of [true, false]) {
+      const taken = new Map(SHORTCUTS.map((s) => [normalAccelerator(defaultKey(s.id, m), m), s.id]));
+      for (const key of editorKeys) {
+        const k = normalAccelerator(m ? key : key.replace("Cmd", "Ctrl"), m);
+        const id = taken.get(k);
+        if (!id) continue;
+        expect(pageHearsFirst(id, doc) || kept.has(id), `${k} → ${id}`).toBe(true);
+      }
+    }
+  });
+});

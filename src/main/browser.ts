@@ -71,7 +71,8 @@ const GOOGLE_SIGN_IN = "https://accounts.google.com/ServiceLogin?continue=https%
 import type { HistoryHit } from "./history";
 import { displayName, Extensions } from "./extensions";
 import { isExtensionId } from "./crx";
-import { keyFor, normalAccelerator, PAGE_FIRST, pressedAccelerator } from "../shared/shortcuts";
+import { keyFor, normalAccelerator, pageHearsFirst, pressedAccelerator, SHORTCUTS } from "../shared/shortcuts";
+import type { ShortcutId } from "../shared/shortcuts";
 import { narrowWindow } from "../shared/sidebar";
 import { nextAfterClose, touchRecent } from "../shared/close";
 import { describePermissions } from "../shared/extensions";
@@ -1492,7 +1493,7 @@ export class Cairn {
   }
 
   /** Cairn's menu shortcuts by key ("Cmd+Shift+E"), read again whenever the menu is rebuilt. */
-  private shortcutsOf: { menu: Menu | null; items: Map<string, Electron.MenuItem>; pageFirst: Set<string> } = { menu: null, items: new Map(), pageFirst: new Set() };
+  private shortcutsOf: { menu: Menu | null; items: Map<string, Electron.MenuItem>; ids: Map<string, ShortcutId> } = { menu: null, items: new Map(), ids: new Map() };
   /** The window is too narrow for the whole sidebar (a small window, or the system's display zoom): only the rail of spaces shows. */
   private narrow = false;
   /** A page-first shortcut (PAGE_FIRST) waiting to hear whether the page handled it. */
@@ -1524,10 +1525,10 @@ export class Cairn {
   }
 
   /**
-   * Every Cairn shortcut works in every page, whatever the site does with the key: Google Docs takes
-   * ⇧⌘E for centring text, which kept the menu from ever seeing it. A key that's one of Cairn's runs
-   * Cairn's command and the page never gets it, except the PAGE_FIRST ones, which the page hears
-   * first, as in Chrome. Editing keys (copy, paste, undo) are the menu's roles, not Cairn's
+   * Cairn's shortcuts run before the page sees the key, so they work on any site (a page that takes
+   * every key can't keep them) and on a page that has stopped answering. The exceptions hear the
+   * key first, as in Chrome, and Cairn runs only if the page leaves it alone: PAGE_FIRST everywhere,
+   * and EDITOR_FIRST in Google Docs, Sheets and Slides. Editing keys (copy, paste, undo) are the menu's roles, not Cairn's
    * commands, so pages keep those.
    */
   /**
@@ -1584,15 +1585,20 @@ export class Cairn {
           }
         };
         walk(menu?.items ?? []);
-        const pageFirst = new Set([...PAGE_FIRST].map((id) => keyFor(this.setup.keys, id, mac)).filter(Boolean).map((k) => normalAccelerator(k, mac)));
-        this.shortcutsOf = { menu, items, pageFirst };
+        const ids = new Map<string, ShortcutId>();
+        for (const s of SHORTCUTS) {
+          const key = keyFor(this.setup.keys, s.id, mac);
+          if (key) ids.set(normalAccelerator(key, mac), s.id);
+        }
+        this.shortcutsOf = { menu, items, ids };
       }
       const item = this.shortcutsOf.items.get(pressed);
       if (!item || !item.enabled) return;
       // Find and the other PAGE_FIRST keys go to the page first, as in Chrome: Google Docs, Sheets
       // and Slides open their own find, count words, change the indent. Only if the page leaves the
       // key alone does Cairn's command run (the page's preload says so: cairn:key-unhandled).
-      if (wc !== this.win.webContents && this.shortcutsOf.pageFirst.has(pressed)) {
+      const id = this.shortcutsOf.ids.get(pressed);
+      if (wc !== this.win.webContents && id && pageHearsFirst(id, wc.getURL())) {
         this.pageFirst = { wc: wc.id, code: input.code, item, at: Date.now() };
         return;
       }

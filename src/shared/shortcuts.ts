@@ -48,6 +48,25 @@ export const SHORTCUT_IDS: readonly string[] = SHORTCUTS.map((s) => s.id);
 export const PAGE_FIRST: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["find", "copyUrl", "back", "forward"]);
 
 /**
+ * In Google Docs, Sheets and Slides, two more keys go to the page first, since they're everyday
+ * editing there: ⇧⌘E centres text, ⌘D fills down in Sheets. Where the page leaves them alone (out
+ * of the editor), Cairn's notes and pin run as everywhere else. ⇧⌘F (find in all tabs) and ⌘S (the
+ * sidebar) stay Cairn's: Docs saves by itself and its compact mode is rarely used. All four are
+ * also in Cairn's menus, so each command stays a click away.
+ */
+export const EDITOR_FIRST: ReadonlySet<ShortcutId> = new Set<ShortcutId>(["notes", "pin"]);
+
+/** A Google Docs, Sheets or Slides file (the editors that use Cairn's keys for their own). */
+export function googleEditor(url: string): boolean {
+  return /^https:\/\/docs\.google\.com\/(document|spreadsheets|presentation)\//.test(url);
+}
+
+/** Whether the page hears a Cairn shortcut before Cairn does, on this page. */
+export function pageHearsFirst(id: ShortcutId, url: string): boolean {
+  return PAGE_FIRST.has(id) || (EDITOR_FIRST.has(id) && googleEditor(url));
+}
+
+/**
  * Paste and Match Style, with Chrome's keys: ⇧⌘V on a Mac, and ⌥⇧⌘V as well (Electron's own
  * default is only ⌥⇧⌘V, so ⇧⌘V did nothing in Google Docs). Elsewhere Chromium handles
  * Ctrl+Shift+V in the page itself.
