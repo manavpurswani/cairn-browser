@@ -458,9 +458,9 @@ try {
     walk(Menu.getApplicationMenu()?.items ?? []);
     return out;
   });
-  await main(async ({ webContents, clipboard }, u) => {
-    // Awaited: on some systems the clipboard calls return promises.
-    await clipboard.write({ text: "Bold words", html: "<b>Bold words</b>" });
+  await main(async ({ webContents, clipboard, ClipboardItem }, u) => {
+    // This Electron's clipboard is the async, web-style one (ClipboardItem, promises).
+    await clipboard.write([new ClipboardItem({ "text/plain": "Bold words", "text/html": "<b>Bold words</b>" })]);
     const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
     w.focus();
     return w.executeJavaScript("const b = document.getElementById('box'); b.textContent = ''; b.focus(); true");
