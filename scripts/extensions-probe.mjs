@@ -444,11 +444,11 @@ try {
   const indent = page.replace("/page", "/indent");
   await main((_e, u) => globalThis.__cairnAct({ type: "open", input: u, where: "new" }), indent);
   await loaded(indent);
-  await main(({ clipboard }) => clipboard.writeText("before"));
+  await main(async ({ clipboard }) => void (await clipboard.writeText("before")));
   await press(indent, "[");
   await press(indent, "C", true);
   await sleep(1500);
-  const docsKeys = await main(({ webContents, clipboard }, u) => ({ open: webContents.getAllWebContents().some((w) => w.getURL() === u), got: null, clip: clipboard.readText() }), indent);
+  const docsKeys = await main(async ({ webContents, clipboard }, u) => ({ open: webContents.getAllWebContents().some((w) => w.getURL() === u), got: null, clip: await clipboard.readText() }), indent);
   docsKeys.got = await main(({ webContents }, u) => webContents.getAllWebContents().find((w) => w.getURL() === u)?.executeJavaScript("document.body.dataset.got ?? ''"), indent);
   check("Docs-style pages keep ⌘[ and ⇧⌘C (indent, word count)", docsKeys.open && /indent/.test(docsKeys.got ?? "") && /words/.test(docsKeys.got ?? "") && docsKeys.clip === "before", JSON.stringify(docsKeys));
   // Paste and Match Style: ⇧⌘V on a Mac, as in Chrome, and it pastes plain text.
@@ -458,8 +458,9 @@ try {
     walk(Menu.getApplicationMenu()?.items ?? []);
     return out;
   });
-  await main(({ webContents, clipboard }, u) => {
-    clipboard.write({ text: "Bold words", html: "<b>Bold words</b>" });
+  await main(async ({ webContents, clipboard }, u) => {
+    // Awaited: on some systems the clipboard calls return promises.
+    await clipboard.write({ text: "Bold words", html: "<b>Bold words</b>" });
     const w = webContents.getAllWebContents().find((x) => x.getURL() === u);
     w.focus();
     return w.executeJavaScript("const b = document.getElementById('box'); b.textContent = ''; b.focus(); true");
@@ -481,9 +482,9 @@ try {
   await sleep(1500);
   const backTo = await main(({ webContents }, us) => us.find((u) => webContents.getAllWebContents().some((w) => w.getURL() === u)) ?? null, [hop(2), hop(1), hop(3)]);
   check("⌘[ on a page that leaves it alone goes back one page", backTo === hop(2), JSON.stringify({ backTo }));
-  await main(({ clipboard }) => clipboard.writeText("before"));
+  await main(async ({ clipboard }) => void (await clipboard.writeText("before")));
   await press(hop(2), "C", true);
-  const copiedUrl = await waitFor(() => main(({ clipboard }) => (clipboard.readText() !== "before" ? clipboard.readText() : null)), 25);
+  const copiedUrl = await waitFor(() => main(async ({ clipboard }) => { const text = await clipboard.readText(); return text !== "before" ? text : null; }), 25);
   check("⇧⌘C on a page that leaves it alone copies the address", copiedUrl === hop(2), JSON.stringify({ copiedUrl }));
 
   // A window too narrow for the whole sidebar (a small window, or display zoom at 200%) keeps only
